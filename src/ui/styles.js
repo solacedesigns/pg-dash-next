@@ -17,6 +17,53 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .tile .ic ha-icon{--mdc-icon-size:22px}
 .alert{animation:none}
 /* ── tabs ── */
+.custom-page-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(280px,var(--card-min,280px))),1fr));grid-auto-rows:1fr;gap:var(--gap);align-items:stretch}
+#view[data-home-cards]{overflow-y:auto;scrollbar-width:none}
+#view[data-home-cards]>.custom-page-grid{margin-top:var(--gap);padding-bottom:var(--gap);grid-auto-rows:auto}
+.pg:is([data-layout=portrait],[data-layout=phone]) #view[data-home-cards]>.view{padding-bottom:0;min-height:0}
+.pg:is([data-layout=portrait],[data-layout=phone]) #view[data-home-cards]>.custom-page-grid{padding-bottom:110px}
+.home-carousel{margin-top:var(--gap);padding-bottom:var(--gap);max-width:520px}
+.home .home-carousel-column,.pg[data-layout=wide] .home .col:has(>.roomcard[data-key=room]){overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.home-carousel-column>.card,.home-carousel-column>.home-carousel{flex-shrink:0}
+.home-carousel-column>.roomcard[data-key=house]:not(.folded){min-height:330px}
+.home .home-carousel{grid-area:sports;margin-top:0;max-width:none;min-width:0;flex:none}
+#view>.home-nowplaying{margin-top:var(--gap)}
+.home-nowplaying{grid-area:nowplaying;min-width:0;flex:none}
+.home-nowplaying .card-h{margin-bottom:8px}
+.home-nowplaying.folded .card-h{margin-bottom:0}
+.home-nowplaying .custom-page-card{padding:0;border:0;box-shadow:none;background:none;--ha-card-border-radius:var(--r-lg)}
+.home-nowplaying lh-now-playing-card{display:block;min-width:0}
+.media-detected-only>.bigplayer{height:calc(100% - 58px);min-height:max-content}
+.home-carousel .page-h{align-items:center}
+.home-carousel .page-h h2{margin:0}
+.home-carousel .page-h .end{align-items:center}
+.home-carousel [data-act=carousel-prev] svg{rotate:180deg}
+.home-carousel-slides{display:grid}
+.home-carousel-slides>.card{grid-area:1/1}
+.home-carousel-slides>.card[inert]{visibility:hidden}
+.pg:is([data-layout=portrait],[data-layout=phone]) #view[data-home-cards]>.home-carousel:last-child{padding-bottom:110px}
+.custom-page-grid .custom-page-card,.home-carousel-slides .custom-page-card{
+  min-width:0;
+  padding:4px;
+  color:var(--ink);
+  --primary-text-color:var(--ink);
+  --secondary-text-color:var(--ink2);
+  --disabled-text-color:var(--ink3);
+  --divider-color:var(--stroke-hi);
+  --primary-color:var(--accent);
+  --accent-color:var(--accent);
+  --card-background-color:transparent;
+  --ha-card-background:transparent;
+  --ha-card-border-color:transparent;
+  --ha-card-border-width:0px;
+  --ha-card-border-radius:var(--r-xl);
+  --ha-card-box-shadow:none;
+}
+.custom-page-card:has(>teamtracker-card),.custom-page-card>teamtracker-card{display:grid}
+.custom-page-card.card:has(>teamtracker-card){padding:0;overflow:hidden}
+.custom-page-card>teamtracker-card{font:inherit;letter-spacing:0}
+.pg[data-layout=wide] .custom-page{overflow-y:auto;padding-bottom:4px}
+.custom-card-error{margin:0;padding:12px}
 .pg[data-layout=wide] .climate{grid-template-columns:var(--cols,1fr 1fr 320px)}
 .fanrow{display:flex;align-items:center;gap:12px;margin-top:10px;width:100%;justify-content:center;color:var(--ink2);font-size:13px;font-weight:600}
 .fanrow>span{display:flex;align-items:center;gap:6px}.fanrow svg.i{width:16px;height:16px}.fanrow .seg{margin:0}
@@ -25,7 +72,6 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .bigplayer .bg{background-size:cover;background-position:center}
 .bp-empty{flex:1;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;color:var(--ink2);font-size:16px;font-weight:550}
 .bp-empty>svg.i{width:48px;height:48px;color:var(--ink3)}
-.scrub-gap{margin-top:auto}
 .volpct{width:44px;text-align:right;font-size:13px;color:var(--ink2);font-weight:600}
 .transport button[disabled]{opacity:.3;pointer-events:none}
 .player.picked{border-color:rgba(var(--glow),.55);background:rgba(var(--glow),.12)}
@@ -48,10 +94,6 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 :is([data-layout=mini],[data-layout=compact]) .tstat .dial{width:min(230px,100%)}
 [data-layout=mini] .tstat .dial{width:min(190px,100%)}
 [data-layout=mini] .dial .big{font-size:40px}
-:is([data-layout=mini],[data-layout=compact]) .bigplayer .art{width:120px;height:120px;border-radius:20px}
-:is([data-layout=mini],[data-layout=compact]) .bigplayer h2{font-size:20px}
-:is([data-layout=mini],[data-layout=compact]) .bigplayer{min-height:340px}
-.pg:not([data-layout=wide]) .bigplayer{min-height:420px}
 [data-layout=mini] .cams{grid-auto-rows:minmax(120px,auto)}[data-layout=mini] .cam:first-child{min-height:190px}
 .player>div span .eq{display:inline-flex;height:11px;vertical-align:-1px}
 .cam-stream{position:absolute;inset:0;display:block;pointer-events:none;overflow:hidden}.cam-stream hui-picture-card{display:block;width:100%;height:100%;--ha-card-border-width:0;--ha-card-border-radius:0}
@@ -290,7 +332,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* An arrangement of one's own (Home layout, landscape): any cards can share a column, so each keeps a usable height and a full column scrolls. */
 .home.own .col{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;margin:-12px;padding:12px}
 .home.own .col>.card{flex-shrink:0!important}
-.home.own .roomcard:not(.folded){min-height:330px}
+.home.own .roomcard[data-key=house]:not(.folded){min-height:330px}
 .home.own .a-agenda:not(.folded){min-height:220px}
 .home.own .a-sc:not(.folded,.none){min-height:230px}
 /* Arranging Home: cards as equal blocks in their columns */
@@ -333,22 +375,75 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg:is([data-layout=portrait],[data-layout=phone]) .hcols{padding-bottom:70px}
 .row-end{display:flex;gap:8px;flex:none}
 /* Media: shuffle and repeat beside the transport, a position bar to drag, and volume in the list */
-.transport{align-items:flex-start}
-.transport>.iconbtn{margin-top:11px}
-.mode{display:grid;justify-items:center;gap:5px;width:76px;margin-top:11px;color:var(--ink2);background:none;border:0;font:inherit}
+.pg[data-layout=wide] .media:not(.pgrid){grid-template-columns:minmax(0,2.5fr) minmax(260px,1fr)}
+.pg[data-layout=wide] .media .player{grid-template-columns:44px minmax(0,1fr) auto;gap:10px}
+.pg[data-layout=wide] .media .player .art{width:44px;height:44px}
+.pg[data-layout=wide] .media .player b{overflow-wrap:anywhere}
+/* Scale the selected player to its column, including when Media is rearranged. */
+.bigplayer{
+  display:flex;flex-direction:column;min-width:0;container-type:inline-size;
+  overflow:clip; /* Keep the blurred background from scrolling when a control receives focus. */
+}
+.bp-top{
+  --media-art-size:min(58cqw,540px,max(180px,calc(var(--pg-h,100vh) / var(--z,1) * .60)));
+  display:flex;align-items:flex-start;gap:clamp(14px,3cqw,36px);
+  flex:1 0 auto;margin-block:clamp(12px,2cqw,24px);
+}
+.bp-top>.art{inline-size:var(--media-art-size);block-size:auto;aspect-ratio:1;flex:none;border-radius:var(--r-lg)}
+button.artwork-open{cursor:zoom-in;padding:0;border:0}
+.artwork-open span{
+  position:absolute;right:8px;bottom:8px;z-index:1;display:grid;place-items:center;
+  width:32px;height:32px;border-radius:10px;background:#0009;color:#fff
+}
+.pg #sheet-root .sheet.artwork-sheet[aria-modal]{
+  inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:clamp(12px,2vw,32px);
+  display:grid;grid-template-rows:minmax(0,1fr) auto;gap:12px;
+  transform:none;border:0;border-radius:0;background:#0b0c10;color:#fff;animation:fade .2s both
+}
+.pg #sheet-root .sheet.artwork-sheet::before{display:none}
+.artwork-image{width:100%;height:100%;min-height:0;object-fit:contain}
+.artwork-caption{justify-self:center;min-width:0;text-align:center;overflow-wrap:anywhere}
+.artwork-caption span{display:block;color:#bbb;margin-top:3px}
+.artwork-close{position:absolute;z-index:1;top:12px;right:12px;background:#15161dd9;color:#fff}
+.bp-top .meta{min-width:0;overflow-wrap:anywhere}
+.pg[data-layout=wide] .bp-top .meta{flex:1}
+.release-details{display:grid;gap:4px;margin-top:10px;color:var(--ink2);font-size:clamp(13px,2cqw,20px);line-height:1.25}
+.release-album{color:var(--ink);font-weight:550}
+.bigplayer h2{font-size:clamp(19px,3cqw,30px);line-height:1.16}
+.bigplayer .artist{font-size:clamp(14px,2.2cqw,22px)}
+.bigplayer .scrub{margin-top:0}
+.transport{
+  --media-button:clamp(30px,8cqw,64px);
+  --media-play:clamp(46px,12cqw,96px);
+  display:flex;align-items:flex-start;justify-content:center;
+  gap:clamp(5px,2.5cqw,30px);margin-top:clamp(10px,2cqw,22px);
+}
+.transport :is(.iconbtn,.playbtn){flex:none}
+.transport .iconbtn{width:var(--media-button);height:var(--media-button)}
+.transport .playbtn{width:var(--media-play);height:var(--media-play)}
+.transport>.iconbtn,.transport>.mode{margin-top:calc((var(--media-play) - var(--media-button)) / 2)}
+.transport .iconbtn svg.i{width:45%;height:45%}
+.transport .playbtn svg.i{width:40%;height:40%}
+.bigplayer .vol{min-height:40px;margin-top:0;padding-top:clamp(12px,2.5cqw,24px)}
+.pg:is([data-layout=mini],[data-layout=compact]) .bp-top{--media-art-size:min(48cqw,260px,max(112px,calc(var(--pg-h,100vh) / var(--z,1) * .53)))}
+.pg[data-layout=phone] .bp-top{--media-art-size:min(88cqw,380px);flex-direction:column;align-items:stretch}
+.pg[data-layout=phone] .bp-top>.art{align-self:center}
+@container (max-width:360px){
+  .bp-top .groups .pc{max-width:92px}
+  .transport{gap:5px}
+  .transport .mode small{max-width:50px;white-space:normal;text-align:center}
+}
+.mode{display:grid;justify-items:center;gap:5px;padding:0;color:var(--ink2);background:none;border:0;font:inherit}
 .mode small{font-size:11.5px;font-weight:600;white-space:nowrap}
 .mode.on{color:var(--accent)}
 .mode.on .iconbtn{background:rgba(var(--glow),.22);color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}
 .mode:active .iconbtn{transform:scale(.9)}
 .groups .pc{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bigplayer{overflow:clip} /* its blurred artwork is larger than the card: hidden would still let focus scroll it */
 .player{cursor:pointer}
 .player>.vrow{grid-column:2/-1;margin-top:-6px}
 .player>.vrow .chip{height:38px}
 .mpick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .pg[data-layout=phone] .mpick{grid-template-columns:minmax(0,1fr)}
-.pg[data-layout=phone] .transport{gap:8px}
-.pg[data-layout=phone] .mode{width:66px}
 
 /* settings */
 /* The list of sections: the whole page on narrow screens, the left side on wide ones. */
@@ -509,6 +604,12 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .roomcard .tiles.many .tile b{margin-top:4px;font-size:14px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .roomcard .tiles.many .tile .pct{font-size:17px}
 .roomcard .tiles.many .cbtn{width:36px;height:36px}
+/* In a scrollable Home column, let the room card and its controls take their natural height. */
+.pg[data-layout=wide] .home .col:has(>.roomcard[data-key=room])>.card{flex-shrink:0}
+.pg[data-layout=wide] .home .roomcard[data-key=room]{flex:none}
+.pg[data-layout=wide] .home .roomcard[data-key=room] .tiles{flex:none;max-height:none;overflow:visible}
+.roomcard[data-key=room] .rscenes{margin-top:0}
+
 [data-layout=phone] .room-panel .tiles{grid-template-columns:repeat(2,1fr)!important}
 /* Home room card in portrait and landscape (Follow-up 3; very short mini screens keep their own tiles): shorter light and fan tiles, so more controls fit above the fold.
    Icon on the left; the name across the top (up to two lines); status, level and the color button below it.
@@ -530,7 +631,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 /* A fan's status line already names its speed; its level shows only while dragging */
 .pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile.fan:not(.dragging) .pct{display:none}
 /* Landscape: as many columns as keep a tile about as wide as it is in portrait */
-.pg:is([data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))!important}
+.pg:is([data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))!important}
 /* Players on Home and in room panels: transport, then volume and Browse along the bottom */
 .home-media{display:flex;flex-direction:column;gap:8px;flex:none}
 .home-media.none{margin-top:12px}
@@ -573,7 +674,6 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .vrow.big .hslider{height:40px;border-radius:20px}.vrow.big .hslider i{border-radius:20px}
 .vrow.big .iconbtn.sm{width:44px;height:44px}
 .vrow.big .volpct{font-size:14px}
-.bigplayer .vol{min-height:40px}
 .bigplayer .vrow.big:not(.step){flex:1}
 .np.multi{grid-template-columns:52px 1fr auto;gap:10px;padding:9px 10px}
 .np.multi .art{width:52px;height:52px;border-radius:12px}

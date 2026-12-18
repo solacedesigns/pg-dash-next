@@ -112,7 +112,7 @@ In **Settings → Backup & Reset**:
 Everything is optional. Most homes need none of these.
 
 ```yaml
-type: custom:pg-dash-next
+type: custom:pg-dash-solace
 weather: weather.home              # the weather entity to show (default: the first one with a forecast)
 calendars:                         # calendars for the agenda and Calendar page (default: all)
   - calendar.family
@@ -127,3 +127,71 @@ names:                             # rename entities for every display
 ```
 
 Rooms in `common_rooms` are area ids, shown in each area's settings page in Home Assistant.
+
+### Custom pages
+
+Add `custom_pages` to the PG Dash card configuration to put Lovelace cards on their own pages. Each page has a lowercase ID, a title, and a list of standard Lovelace card configurations. Small displays list extra pages under **More**. Install any third-party card as a Home Assistant dashboard resource first.
+
+```yaml
+type: custom:pg-dash-solace
+custom_pages:
+  sports:
+    title: Sports
+    cards:
+      - type: custom:teamtracker-card
+        entity: sensor.team_tracker_wild
+      - type: custom:teamtracker-card
+        entity: sensor.team_tracker_mnufc
+```
+
+Use the same entity IDs and card options you would use in a regular Lovelace dashboard.
+
+### Home cards
+
+Add `home_cards` to embed Lovelace cards below the built-in content on PG Dash Home. Scroll down to see them on displays where the main Home layout fills the screen. Cards appear in the order listed and use standard Lovelace options.
+
+```yaml
+type: custom:pg-dash-solace
+home_cards:
+  - type: entities
+    title: Room conditions
+    entities:
+      - sensor.living_room_temperature
+      - sensor.living_room_humidity
+```
+
+Replace the entity IDs with ones from your Home Assistant instance.
+
+Use `home_card_carousel: sports` to show the cards from the `sports` custom page
+one at a time on Home. The carousel advances every ten seconds while visible and
+offers previous, next, and pause controls. Use another custom page ID to rotate
+a different set of cards.
+
+On each display, use **Settings → Sports** to show or hide the Home carousel and
+choose which Team Tracker sensors to show. The **Sports page** section has its own team list and cards-per-row limit. It follows the Home team list until you edit it, and **Match Home teams** restores that link. **Arrange Home** can move the carousel on
+layouts that support rearranging Home. These settings are saved in the display
+profile so displays can share the same dashboard YAML.
+
+Hold a team card on the Sports page to move or hide it on that display. Drag cards
+in Arrange Sports and tap **Done**. Restore hidden teams from **Settings → Sports**
+or **Hidden Items**.
+
+### Media release details
+
+The Media player uses Home Assistant's media attributes and Music Assistant's
+current queue item for release details. For missing fields, it searches iTunes first and fills any remaining gaps from MusicBrainz. It matches the track title, artist, and known album. When iTunes supplies a recording copyright credit, that can fill the label line. Set
+`metadata_lookup: false` on the PG Dash card to use local metadata only.
+
+### Listening Habits Now Playing
+
+When `sensor.now_playing` is available, Home includes the Listening Habits
+`custom:lh-now-playing-card` widget. Install its Lovelace resource in Home
+Assistant first. Set `now_playing_entity` on the PG Dash card to use a different
+sensor with the same attributes.
+
+Use **Arrange Home** to move the widget. **Settings → Now Playing** controls
+visibility, compact layout, artwork overlay, and vinyl alignment for the current
+display. The optional **Show detected tracks in Media** setting uses fresh
+listener detections when the sensor reports recognition or vinyl playback.
+The selected Music Assistant player's live track takes priority. Media controls
+still target the selected Home Assistant player.

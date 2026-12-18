@@ -3,6 +3,1073 @@
 (() => {
 'use strict';
 const PG_DASH_VERSION = '2.13.0';
+// \u2500\u2500 src/core/now-playing.js
+const activeMedia = new Set(['playing', 'buffering']);
+const tidyNowPlaying = value => typeof value === 'string' ? value.trim() : '';
+
+function nowPlayingActive(entity) {
+  if (!entity || ['unknown', 'unavailable', 'idle', 'off', 'stopped'].includes(entity.state)) return false;
+  const a = entity.attributes || {};
+  const stale = ['true', 'on', '1'].includes(String(a.fallback_stale).toLowerCase());
+  return !stale && activeMedia.has(a.playback_state || entity.state) && !!tidyNowPlaying(a.media_title);
+}
+
+/** The aggregate sensor declares which source owns the live display. */
+function detectedNowPlaying(entity, player, enabled) {
+  if (!enabled || !nowPlayingActive(entity)) return null;
+  const a = entity.attributes;
+  const owner = tidyNowPlaying(a.display_owner).toLowerCase();
+  const source = tidyNowPlaying(a.media_type || a.service_domain).toLowerCase();
+  if (owner ? !['recognized', 'vinyl'].includes(owner) : !['shazam', 'shazamio', 'vinyl'].includes(source)) return null;
+  if (player?.title && activeMedia.has(player.state) && ['music_assistant', 'mass'].includes(player.platform)) return null;
+  const title = tidyNowPlaying(a.media_title), artist = tidyNowPlaying(a.media_artist);
+  return {
+    id: entity.entity_id,
+    title, artist, trackArtist: artist, mediaType: 'track', state: a.playback_state || entity.state, picture: tidyNowPlaying(a.entity_picture),
+    source: tidyNowPlaying(a.source_label),
+    release: {album: tidyNowPlaying(a.media_album), label: tidyNowPlaying(a.label),
+      year: String(a.release ?? '').match(/^([12]\d{3})(?:-|$)/)?.[1] || ''},
+  };
+}
+
+function nowPlayingWidget(entity, options) {
+  return {type: 'custom:lh-now-playing-card', entity, compact: options.compact,
+    artwork_overlay: options.overlay, vinyl_alignment: options.vinylAlignment};
+}
+
+// \u2500\u2500 src/ui/icons.js
+// Line icons (24\u00d724, stroke) shared with the design demo, plus name \u2192 icon guesses for tiles and shortcuts.
+const ICON_PATHS = {
+  layout:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M9 10h12"/>',
+  info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.1"/>',
+  home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/>',
+  grip:'<path d="M5 8h14M5 12h14M5 16h14"/>',
+  eyeoff:'<path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c5.5 0 9 5.5 9 7a12 12 0 0 1-2.7 3.6M6.6 6.6C4.4 8 3 10.6 3 12c0 1.5 3.5 7 9 7 1.8 0 3.4-.6 4.7-1.4"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  pencil:'<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+    grid:'<rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.2"/>',
+  thermo:'<path d="M14 14.76V4.5a2.5 2.5 0 0 0-5 0v10.26a4.5 4.5 0 1 0 5 0Z"/><path d="M11.5 9v7"/>',
+  music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  shield:'<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/>',
+  shieldalert:'<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="M12 8v4.5M12 15.6v.1"/>',
+  calendar:'<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  tasks:'<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+  settings:'<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
+  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3Z"/>',
+  lamp:'<path d="M8 3h8l3 7H5l3-7Z"/><path d="M12 10v10M8 21h8"/>',
+  desk:'<path d="M6 21h10M9 21v-6l5-5"/><path d="m12 7 4.5-3.5 3.5 4.5-4.5 3.5Z"/>',
+  ceiling:'<path d="M12 3v4"/><path d="M5 14a7 7 0 0 1 14 0H5Z"/><path d="M10 17.5a2 2 0 0 0 4 0"/>',
+  fan:'<circle cx="12" cy="12" r="1.8"/><path d="M12 10.2c-1-3.2-.4-6.2 2.2-6.7 2.6-.4 3.2 3 .2 5.3M13.6 12.9c3.2.8 5.6 2.9 4.6 5.3-1 2.4-4.1 1-4.6-2.6M10.4 12.9c-2.3 2.4-5.2 3.4-6.6 1.2-1.4-2.2 1.6-4.2 5-3.1"/>',
+  tv:'<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 17v4"/>',
+  group:'<rect x="2.5" y="4" width="8.5" height="16" rx="2.2"/><circle cx="6.75" cy="14.5" r="2"/><path d="M6.75 8h.01"/><rect x="13" y="4" width="8.5" height="16" rx="2.2"/><circle cx="17.25" cy="14.5" r="2"/><path d="M17.25 8h.01"/>',
+  speaker:'<rect x="6" y="3" width="12" height="18" rx="3"/><circle cx="12" cy="14" r="3"/><path d="M12 7.5h.01"/>',
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  unlock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 7.7-1.5"/>',
+  garage:'<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-9h10v9M7 15h10M7 18h10"/>',
+  door:'<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M4 21h16"/><path d="M14.5 12h.01"/>',
+  dooropen:'<path d="M4 21h16M14 3h3a1 1 0 0 1 1 1v17"/><path d="M6 21V3l8 1.6v14.8L6 21Z"/><path d="M11 12h.01"/>',
+  window:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 3v18M4 12h16"/>',
+  camera:'<path d="m15 10 5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="2.5"/>',
+  battery:'<rect x="2.5" y="7" width="17" height="10" rx="2.5"/><path d="M22 11v2"/><path d="M6 10.5v3"/>',
+  wifioff:'<path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M10.7 5.1A15 15 0 0 1 22 8.8"/><path d="M5 12.5a10 10 0 0 1 4.4-2.3"/><path d="M15.3 10.7A10 10 0 0 1 19 12.5"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M12 20h.01"/><path d="m3 3 18 18"/>',
+  belloff:'<path d="M6 16v-5a6 6 0 0 1 9.6-4.8"/><path d="M18 11v5l2 2H8.5"/><path d="M10 21h4"/><path d="m3 3 18 18"/>',
+  upload:'<path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>',
+  refresh:'<path d="M20 11a8 8 0 0 0-14.3-4L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4L20 15"/><path d="M20 20v-5h-5"/>',
+  download:'<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
+  wrench:'<path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 0-5-5L14 2l-1 1"/><path d="M14.5 3.5a4 4 0 0 1 6 6"/>',
+  archive:'<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/>',
+  bell:'<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4l2-2Z"/><path d="M10 21h4"/>',
+  heart:'<path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.5 4.3 4.3 0 0 1 19.5 10C19.5 15.6 12 20 12 20Z"/>',
+  bed:'<path d="M3 19V6M3 13h18v6M21 13v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="10" r="1.8"/>',
+  tree:'<path d="M12 21v-5"/><path d="M12 3 6 11h3l-4 5h14l-4-5h3L12 3Z"/>',
+  flame:'<path d="M12 21a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 3.5-3 6-1-1-1.5-2-1.5-3C7.5 10 6 12.3 6 15a6 6 0 0 0 6 6Z"/>',
+  snow:'<path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11"/>',
+  power:'<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>',
+  play:'<path d="M7 4.5v15l12.5-7.5L7 4.5Z" fill="currentColor"/>',
+  pause:'<rect x="6.5" y="4.5" width="3.8" height="15" rx="1" fill="currentColor"/><rect x="13.7" y="4.5" width="3.8" height="15" rx="1" fill="currentColor"/>',
+  next:'<path d="M5 5.5v13L15 12 5 5.5Z" fill="currentColor"/><path d="M19 5v14"/>',
+  prev:'<path d="M19 5.5v13L9 12l10-6.5Z" fill="currentColor"/><path d="M5 5v14"/>',
+  vol:'<path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4v-5Z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
+  volLow:'<path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4v-5Z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>', x:'<path d="M6 6l12 12M18 6 6 18"/>',
+  chev:'<path d="m9 6 6 6-6 6"/>', up:'<path d="m6 15 6-6 6 6"/>', down:'<path d="m6 9 6 6 6-6"/>',
+  cloud:'<path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 18H7Z"/>',
+  cloudsun:'<path d="M12 2.5v1.5M5.6 5.1l1 1M3 11.5h1.5M18.4 5.1l-1 1"/><path d="M8.3 10a4 4 0 0 1 7.4-1.6"/><path d="M8.5 21a3.5 3.5 0 0 1-.4-7 4.7 4.7 0 0 1 9 1.2A3 3 0 0 1 16.8 21H8.5Z"/>',
+  rain:'<path d="M7 15a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 15H7Z"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>',
+  droplet:'<path d="M12 3s6 6.3 6 11a6 6 0 0 1-12 0c0-4.7 6-11 6-11Z"/>',
+  alert:'<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4M12 17.2v.1"/>',
+  check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  sparkle:'<path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7Z"/>',
+  mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+  micoff:'<path d="M15 9.3V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.6 2.5"/><path d="M18.5 11a6.5 6.5 0 0 1-1.1 3.6M5.5 11a6.5 6.5 0 0 0 10.2 5.4M12 17.5V21"/><path d="m3 3 18 18"/>',
+  bear:'<circle cx="12" cy="13.5" r="6.5"/><circle cx="6.3" cy="6.8" r="2.3"/><circle cx="17.7" cy="6.8" r="2.3"/><path d="M10 16c1.2 1 2.8 1 4 0"/><path d="M9.5 12.5h.01M14.5 12.5h.01"/>',
+  bath:'<path d="M4 12h16v3a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-3Z"/><path d="M6 12V5.5A2.5 2.5 0 0 1 10.5 4"/>',
+  game:'<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7 11v3M5.5 12.5h3"/><path d="M15.5 11.5h.01M17.5 13.8h.01"/>',
+  search:'<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/>',
+  sofa:'<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3v-5Z"/><path d="M5 18v2M19 18v2"/>',
+  utensils:'<path d="M7 3v8M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 11v10M17 21V3c-2.5 1.5-3.5 4-3.5 7.5h3.5"/>',
+  monitor:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
+  stairs:'<path d="M3 20h5v-5h5v-5h5V5h3"/>',
+  closet:'<path d="M8 3 4 6l2 4 2-1v12h8V9l2 1 2-4-4-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3Z"/>',
+  chandelier:'<path d="M12 3v5M5 11a7 3 0 0 0 14 0"/><path d="M5 11v3M12 11v4M19 11v3"/><circle cx="5" cy="16" r="1.2"/><circle cx="12" cy="17" r="1.2"/><circle cx="19" cy="16" r="1.2"/>',
+  boot:'<path d="M7 3h6v8l6 3a2 2 0 0 1 1 1.7V19H4V3h3Z"/><path d="M4 16h16"/>',
+  sparkles:'<path d="M10 3c.5 3.5 2 5 5.5 5.5C12 9 10.5 10.5 10 14c-.5-3.5-2-5-5.5-5.5C8 8 9.5 6.5 10 3Z"/><path d="M18 13c.3 2 1.2 3 3 3.3-1.8.3-2.7 1.2-3 3.2-.3-2-1.2-2.9-3-3.2 1.8-.3 2.7-1.3 3-3.3Z"/>',
+  sleep:'<path d="M4 4h5L4 10h5M13 9h4l-4 5h4"/><path d="M20 15.5A7.5 7.5 0 0 1 9.5 21"/>',
+  tablet:'<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M11 16h2"/>',
+  wind:'<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h7"/>',
+  car:'<path d="M5 17h14v-4l-2-5H7l-2 5v4Z"/><circle cx="8" cy="17" r="2"/><circle cx="16" cy="17" r="2"/>',
+  brush:'<path d="M14.5 4.5 19.5 9.5 11 18l-5-5 8.5-8.5Z"/><path d="M6 13c-2 0-3 1.5-3 3.5V20h3.5c2 0 3.5-1 3.5-3"/>',
+  swing:'<path d="M4 12a8 8 0 0 1 16 0"/><path d="m17 9 3 3 3-3M7 9l-3 3-3-3"/><circle cx="12" cy="15" r="2"/>',
+  rotate:'<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>',
+  talk:'<path d="M21 12a8 8 0 0 1-11.8 7L4 20l1-4.6A8 8 0 1 1 21 12Z"/>',
+  volOff:'<path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4v-5Z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+  shuffle:'<path d="M3 7h3.2c5.2 0 5.4 10 10.6 10H21M3 17h3.2c1.7 0 2.9-1.1 3.8-2.6M13.4 9.6C14.2 8.1 15.2 7 16.8 7H21"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/>',
+  repeat:'<path d="m17 3 3.5 3.5L17 10"/><path d="M3.5 11.5V10A3.5 3.5 0 0 1 7 6.5h13.5"/><path d="m7 21-3.5-3.5L7 14"/><path d="M20.5 12.5V14a3.5 3.5 0 0 1-3.5 3.5H3.5"/>',
+  repeat1:'<path d="m17 3 3.5 3.5L17 10"/><path d="M3.5 11.5V10A3.5 3.5 0 0 1 7 6.5h13.5"/><path d="m7 21-3.5-3.5L7 14"/><path d="M20.5 12.5V14a3.5 3.5 0 0 1-3.5 3.5H3.5"/><path d="m10.8 10.6 1.5-1v5"/>',
+  stop:'<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
+  input:'<path d="M3 12h11M10.5 8l4 4-4 4"/><path d="M13 4.5h5A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5h-5"/>',
+  library:'<path d="M5 4v16M9 4v16"/><path d="m13 4.8 3.9-1 4 15.5-3.9 1Z"/>',
+  swap:'<path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/>',
+  back:'<path d="m15 6-6 6 6 6"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
+  film:'<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+  radio:'<rect x="3" y="8" width="18" height="12" rx="2.5"/><path d="m7 8 9-5"/><circle cx="15.5" cy="14" r="2.5"/><path d="M6.5 12.5h3M6.5 15.5h3"/>',
+  pin:'<path d="M12 21s-6.5-6.1-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.8" r="2.4"/>',
+  gauge:'<path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="m12 13 3.5-4"/><circle cx="12" cy="13" r="1.3"/>',
+  tabletup:'<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M10 18.5h4"/>',
+  android:'<path d="M4 17a8 8 0 0 1 16 0Z"/><path d="m7.5 10.5-2-3.5M16.5 10.5l2-3.5"/><path d="M9 14h.01M15 14h.01"/>',
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.9a3.5 3.5 0 0 1 0 6.2M18 14.6c2.1.8 3.5 2.7 3.5 5.4"/>',
+  phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  plug:'<path d="M9 3v5M15 3v5"/><path d="M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 17v4"/>',
+  blinds:'<path d="M3.5 4h17"/><path d="M5.5 4v11h13V4"/><path d="M5.5 7.7h13M5.5 11.3h13"/><path d="M12 15v4"/><circle cx="12" cy="20" r="1"/>',
+  hand:'<path d="M9 11.5V5a1.6 1.6 0 0 1 3.2 0v5"/><path d="M12.2 10.5a1.6 1.6 0 0 1 3.2 0v1"/><path d="M15.4 11.8a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.8a6 6 0 0 1-4.6-2.2L4.2 15a1.6 1.6 0 0 1 2.4-2.1L9 15"/>',
+  expand:'<path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/>',
+  trophy:'<path d="M8 21h8M12 17v4M7 4h10v7a5 5 0 0 1-10 0V4ZM7 6H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4"/>',
+  apps:'<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
+};
+
+function icon(name, cls = '') {
+  return `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name] || ICON_PATHS.bulb}</svg>`;
+}
+
+const GUESSES = [
+  [/fan/i, 'fan'], [/ceiling|overhead|recess|can light|chandelier/i, 'ceiling'], [/desk/i, 'desk'], [/lamp|bedside|nightstand/i, 'lamp'],
+  [/closet|wardrobe/i, 'closet'], [/stair/i, 'stairs'], [/tv|television|theater|shield|roku/i, 'tv'], [/speaker|sonos|echo|nest|audio|sound/i, 'speaker'],
+  [/monitor|screen|display/i, 'monitor'], [/bath|shower|vanity|tub/i, 'bath'], [/bed|sleep/i, 'bed'], [/good ?night|night/i, 'moon'],
+  [/morning|wake|sun|bright/i, 'sun'], [/kid|playroom|toy/i, 'bear'], [/yard|garden|tree|porch/i, 'tree'], [/grill|fire|heat/i, 'flame'],
+  [/garage/i, 'garage'], [/door|lock/i, 'lock'], [/movie|game/i, 'game'], [/music|play/i, 'music'], [/love|sexy|romance/i, 'heart'],
+  [/kitchen|dinner|cook/i, 'utensils'], [/sofa|relax|living|family/i, 'sofa'], [/car|drive/i, 'car'], [/clean|vacuum/i, 'sparkles'],
+  [/away|leave|security/i, 'shield'], [/zz|nap/i, 'sleep'],
+];
+/** Best line icon for an entity, from its name and kind. */
+function guessIcon(e) {
+  if (e.kind === 'cover') return e.access ? 'garage' : 'blinds';
+  if (e.kind === 'switch' && e.deviceClass === 'outlet') return 'plug';
+  if (e.kind === 'reading') return {temperature: 'thermo', humidity: 'droplet', door: 'door', window: 'window', battery: 'battery', motion: 'people', occupancy: 'people'}[e.deviceClass] || 'gauge';
+  const text = `${e.name || ''} ${e.id || ''}`;
+  for (const [re, ic] of GUESSES) if (re.test(text)) return ic;
+  return {light: 'bulb', switch: 'plug', fan: 'fan', media: 'speaker', script: 'sparkle', scene: 'sparkles', input_boolean: 'power', button: 'power', input_button: 'power'}[e.kind === 'action' ? e.domain : e.kind] || 'sparkle';
+}
+
+// \u2500\u2500 src/ui/html.js
+// Small rendering helpers: escaping, entity icons, light colors, and a DOM morph so updates don't
+// rebuild (and re-animate) the page \u2014 tiles under a finger stay the same element.
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); }
+
+/** HA's own icon when the entity has one set (mdi:\u2026), otherwise a matching line icon. */
+/** Home Assistant's icon element is there (always inside HA; not on a plain page such as the demo). */
+const haIcons = () => typeof customElements === 'undefined' || !!customElements.get('ha-icon');
+
+function entityIcon(e, preferHa = true) {
+  if (preferHa && e?.icon && /^mdi:[\w-]+$/.test(e.icon) && haIcons()) return `<ha-icon icon="${esc(e.icon)}"></ha-icon>`;
+  return icon(guessIcon(e || {}));
+}
+
+/** Approximate glow color "r,g,b" for a light's current color or white temperature. */
+function glowOf(e) {
+  if (e?.rgb && !e.kelvin) return e.rgb.join(',');
+  const k = e?.kelvin || 2700;
+  if (k <= 2300) return '255,160,70';
+  if (k <= 3000) return '255,183,98';
+  if (k <= 4000) return '255,214,160';
+  if (k <= 5000) return '255,236,214';
+  return '214,230,255';
+}
+
+/** Hue (0\u2013360) and saturation (0\u2013100) \u2192 [r, g, b] at full brightness. */
+function hsToRgb(h, s) {
+  const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - (s / 100) * Math.max(0, Math.min(k, 4 - k, 1)))); };
+  return [f(5), f(3), f(1)];
+}
+/** [r, g, b] \u2192 [hue, saturation], ignoring brightness. */
+function rgbToHs([r, g, b]) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  if (!max) return [0, 0];
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round((h * 60 + 360) % 360), Math.round((d / max) * 100)];
+}
+
+/** Replaces `parent`'s children with `html`, reusing existing nodes where the structure matches. */
+function morph(parent, html) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  patchChildren(parent, tpl.content);
+}
+
+function patchChildren(a, b) {
+  const an = [...a.childNodes], bn = [...b.childNodes];
+  for (let i = 0; i < bn.length; i++) {
+    const x = an[i], y = bn[i];
+    if (!x) a.appendChild(y);
+    else if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.nodeType === 1 && x.dataset.key !== y.dataset.key)) a.replaceChild(y, x);
+    else if (x.nodeType === 3 || x.nodeType === 8) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; }
+    else patchElement(x, y);
+  }
+  for (let i = an.length - 1; i >= bn.length; i--) an[i].remove();
+}
+
+function patchElement(x, y) {
+  for (const {name} of [...x.attributes]) if (!y.hasAttribute(name) && !(name === 'open' && y.hasAttribute('data-preserve-open'))) x.removeAttribute(name);
+  for (const {name, value} of [...y.attributes]) if (x.getAttribute(name) !== value) x.setAttribute(name, value);
+  if (x.tagName === 'INPUT' || x.tagName === 'SELECT') {
+    if (x !== x.getRootNode().activeElement && 'value' in y && x.value !== y.value) x.value = y.value;
+    if (x.tagName === 'SELECT') { patchChildren(x, y); x.value = [...y.options].find(o => o.selected)?.value ?? x.value; return; }
+  }
+  if (x.tagName === 'HA-ICON' || x.hasAttribute('data-keep')) return;   // data-keep: content mounted by script (a map)
+  patchChildren(x, y);
+}
+
+// \u2500\u2500 src/core/homelayout.js
+// Where Home's cards sit on a display. Each kind of layout keeps its own arrangement, so a display that turns doesn't lose one:
+// three columns on a wide screen, one list from top to bottom in portrait and on a phone. Short landscape screens (compact, mini)
+// have room for one fixed arrangement only.
+const HOME_DEFAULTS = {
+  wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'sc']],
+  portrait: ['clock', 'glance', 'status', 'room', 'sc', 'agenda', 'people'],
+  phone: ['glance', 'status', 'sc', 'agenda', 'people'],
+};
+/** The kind of arrangement a layout uses, or null when its Home is fixed. */
+const homeKind = name => (HOME_DEFAULTS[name] ? name : null);
+
+// Older arrangements gain optional cards beside Shortcuts until the user gives them a position.
+function withHomeCard(kind, layout, id) {
+  if (layout.flat().includes(id)) return layout;
+  const lists = kind === 'wide' ? layout : [layout];
+  const column = lists.findIndex(list => list.includes('sc'));
+  const out = lists.map((list, i) => {
+    if (i !== (column < 0 ? lists.length - 1 : column)) return list;
+    const at = column < 0 ? list.length : list.indexOf('sc') + 1;
+    return [...list.slice(0, at), id, ...list.slice(at)];
+  });
+  return kind === 'wide' ? out : out[0];
+}
+
+/** Cleans a saved arrangement: every card exactly once. One that's missing goes back to where it started (its column, or the end of the list). */
+function cleanArrangement(kind, v) {
+  const base = ['sports', 'nowplaying'].reduce((layout, id) => v.flat().includes(id) ? withHomeCard(kind, layout, id) : layout, HOME_DEFAULTS[kind]);
+  const all = base.flat(), seen = new Set();
+  // People used to be part of Up next, and the weather part of the clock: an arrangement saved before each had its own card keeps it right below.
+  const after = (list, id, card) => list.flatMap(x => (Array.isArray(x) ? [after(x, id, card)] : x === id ? [id, card] : [x]));
+  for (const [id, card] of [['agenda', 'people'], ['clock', 'glance']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card)) v = after(v, id, card);
+  const take = list => (Array.isArray(list) ? list : []).filter(x => all.includes(x) && !seen.has(x) && seen.add(x));
+  if (kind !== 'wide') { const out = take(v); return [...out, ...all.filter(x => !seen.has(x))]; }
+  const cols = base.map((_, i) => take(Array.isArray(v) ? v[i] : null));
+  base.forEach((col, i) => cols[i].push(...col.filter(x => !seen.has(x))));
+  return cols;
+}
+const sameAs = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** {wide, portrait, phone}: only those that differ from the standard arrangement are kept. */
+function normalizeHomeLayout(v) {
+  const out = {};
+  if (v && typeof v === 'object' && !Array.isArray(v)) for (const kind of Object.keys(HOME_DEFAULTS)) {
+    if (!Array.isArray(v[kind])) continue;
+    const a = cleanArrangement(kind, v[kind]);
+    if (!sameAs(a, HOME_DEFAULTS[kind])) out[kind] = a;
+  }
+  return out;
+}
+/** Every card an arrangement can hold. */
+const homeCards = (kind, sports, nowPlaying) => homeArrangement({}, kind, sports, nowPlaying).flat();
+/** The columns (or the one list) after a drag. Cards hidden from Home weren't on screen: they keep their place for when they're shown again. */
+function keepHidden(kind, before, lists) {
+  const old = kind === 'wide' ? before : [before], on = lists.flat();
+  const out = lists.map((l, i) => { const next = [...l]; (old[i] || []).forEach((id, at) => { if (!on.includes(id)) next.splice(Math.min(at, next.length), 0, id); }); return next; });
+  return kind === 'wide' ? out : out[0];
+}
+function homeArrangement(p, kind, sports = false, nowPlaying = false) {
+  const saved = p.homeLayout?.[kind] || HOME_DEFAULTS[kind];
+  const layout = sports ? withHomeCard(kind, saved, 'sports') : saved;
+  return nowPlaying ? withHomeCard(kind, layout, 'nowplaying') : layout;
+}
+const homeMoved = (p, kind) => !!p.homeLayout?.[kind];
+
+/** Column widths for a wide Home: the one with the room's devices gets the most. Columns with no cards are left out. */
+function homeColumns(cols) {
+  return cols.filter(c => c.length).map(c => (c.includes('room') ? 'minmax(420px,1.5fr)' : 'minmax(300px,1fr)')).join(' ');
+}
+/** Grid areas for a portrait Home: full-width rows, except that Shortcuts and Up next, and the clock and the weather, share one when they're neighbors. */
+function homeAreas(list) {
+  const PAIRS = ['sc agenda', 'agenda sc', 'clock glance', 'glance clock'], rows = [];
+  for (let i = 0; i < list.length; i++) {
+    if (PAIRS.includes(`${list[i]} ${list[i + 1]}`)) { rows.push(`"${list[i]} ${list[i + 1]}"`); i++; } else rows.push(`"${list[i]} ${list[i]}"`);
+  }
+  return rows.join(' ');
+}
+
+// \u2500\u2500 src/ui/cards.js
+// What Home's cards share: holding one to move it, and collapsing one to its title.
+
+
+
+/** Each Home card's name and icon. The room card goes by its room where that's known (homeCardName in home.js). */
+const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], sc: ['Shortcuts', 'grid'], sports: ['Sports', 'trophy'], nowplaying: ['Now Playing', 'music']};
+
+/**
+ * Home's own cards can be held by any part that isn't a control, for a menu with Move. Not where the layout is fixed
+ * (short landscape screens), except Shortcuts, whose menu is also how more are added, and the room, whose menu changes the Home room; nor while something on Home is being arranged.
+ */
+const cardHold = (ctx, id) => ((homeKind(ctx.layout?.name) || id === 'sc' || id === 'room') && !ctx.arrange ? ` data-hold="card.${id}"` : '');
+
+/** What a collapsed card's number counts, in words. */
+const needAttention = n => `${n} need${n === 1 ? 's' : ''} attention`;
+/** The number beside a collapsed card's title. Open, or with nothing to count, it's there but hidden. */
+function foldCount(p, k, count, counted = needAttention) {
+  const n = p[k] !== false ? 0 : count;
+  return `<span class="fold-n num"${n ? ` aria-label="${counted(n)}"` : ' hidden'}>${n || ''}</span>`;
+}
+
+/** The chevron that collapses or expands a card on Home. `k` is the setting that remembers it. */
+function foldButton(p, k, title) {
+  const open = p[k] !== false, label = `${open ? 'Collapse' : 'Expand'} ${title}`;
+  return `<button class="fold" data-act="set" data-k="${k}" data-v="${!open}" data-key="fold-${k}" aria-expanded="${open}" aria-label="${label}" title="${label}">${icon(open ? 'up' : 'down')}</button>`;
+}
+/**
+ * The title row of a card that collapses. Open or not, the markup up to the chevron has the same shape, so it stays the same
+ * button and keeps the keyboard's focus. `count` is what a collapsed card still says, in the accent color (`counted` puts it in words); `keep` leaves `sub` there too.
+ */
+function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, keep = false} = {}) {
+  const open = p[k] !== false;
+  return `<div class="card-h st-h"><h3>${title}</h3>${foldCount(p, k, count, counted)}<span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${foldButton(p, k, title)}</div>`;
+}
+
+// \u2500\u2500 src/core/arrange.js
+// Per-display arrangement of each section on the dashboard: the order items appear in and which are hidden.
+// A section is one list or grid: a room's devices ("room:kitchen"), the Rooms page floors ("rooms:upstairs"),
+// the Media player list ("players"), Security's lists ("doors-out", "cameras"\u2026). Hiding an item in one section
+// leaves it everywhere else (a light hidden from its room can still be a shortcut). Home Assistant is never changed.
+
+const SECTION_ID = /^[a-z]+(-[a-z]+)*(:[\w-]+)?$/;   // "doors-out", "room:kitchen"
+const ITEM_ID = /^[a-z_]+\.[\w]+$/;     // entity ids, plus "area.<id>" for rooms
+
+const HOME_CARDS = 'home-cards';        // Home's own cards, as "card.<id>" (homelayout.js)
+
+/** `ids` in this display's order for the section, without the hidden ones. New items go after ordered ones. */
+function arranged(p, section, ids) {
+  const hidden = new Set((p.hidden || {})[section] || []);
+  const order = (p.order || {})[section] || [];
+  const at = new Map(order.map((id, i) => [id, i]));
+  return ids.filter(id => !hidden.has(id))
+    .map((id, i) => [id, at.has(id) ? at.get(id) : order.length + i])
+    .sort((a, b) => a[1] - b[1]).map(x => x[0]);
+}
+
+function hiddenIn(p, section) {
+  const list = ((p.hidden || {})[section] || []).slice();
+  if (section === HOME_CARDS && p.statusCard === false) list.push('card.status');   // has a setting of its own
+  return list;
+}
+function isHidden(p, section, id) { return hiddenIn(p, section).includes(id); }
+
+/** Profile patch that hides or shows `id` in `section`. */
+function hidePatch(p, section, id, hide) {
+  if (section === HOME_CARDS && id === 'card.status') return {statusCard: !hide};
+  const list = ((p.hidden || {})[section] || []).filter(x => x !== id);
+  if (hide) list.push(id);
+  const hidden = {...(p.hidden || {})};
+  if (list.length) hidden[section] = list; else delete hidden[section];
+  return {hidden};
+}
+
+/** Profile patch that saves a new order for the section. */
+function orderPatch(p, section, ids) {
+  return {order: {...(p.order || {}), [section]: ids.slice(0, 300)}};
+}
+
+/** Cleans the hidden/order maps read from storage. */
+function cleanSections(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  const out = {};
+  for (const [k, ids] of Object.entries(v).slice(0, 80)) {
+    if (!SECTION_ID.test(k) || !Array.isArray(ids)) continue;
+    const list = [...new Set(ids.filter(x => typeof x === 'string' && ITEM_ID.test(x)))].slice(0, 300);
+    if (list.length) out[k] = list;
+  }
+  return out;
+}
+
+// \u2500\u2500 src/core/units.js
+// Regional formats: the units and clock this display shows, whatever Home Assistant uses (Settings \u2192 This Device).
+// Readings are converted when they're read (model.js, weather, history). A thermostat keeps its own values, in Home Assistant's
+// unit: they're converted only to be shown, and a new setpoint is converted back (actions.js) before it's sent.
+
+const TEMP_UNITS = ['auto', 'F', 'C'];
+const TIME_FORMATS = ['auto', '12', '24'];
+const MEASURES = ['auto', 'imperial', 'metric'];
+
+/** 'F' or 'C' from any way of writing it ("\u00b0F", "F", "\u00b0C"); null for anything else. */
+const tempUnit = u => { const m = /^\u00b0?\s*([FC])$/i.exec(String(u ?? '').trim()); return m ? m[1].toUpperCase() : null; };
+
+/** A temperature from one unit to another. Unknown units and missing values come back as they were. */
+function convertTemp(v, from, to) {
+  if (v == null || !Number.isFinite(+v) || !from || !to || from === to) return v;
+  return to === 'C' ? (v - 32) * 5 / 9 : v * 9 / 5 + 32;
+}
+
+/**
+ * What this display shows: {temp, chosen, ha, measure}. `temp` is the unit shown, `chosen` the one picked in Settings (null: it follows
+ * Home Assistant, and weather keeps the unit its service uses) and `ha` the one Home Assistant works in ('F', 'C', or null when it doesn't say).
+ * `measure` is null while it follows Home Assistant: wind, pressure, visibility and rain then keep the units they arrive in.
+ */
+function displayUnits(p, config) {
+  const ha = tempUnit(config?.unit_system?.temperature);
+  const chosen = tempUnit(p?.unitTemp);
+  return {ha, chosen, temp: chosen || ha, measure: ['imperial', 'metric'].includes(p?.unitMeasure) ? p.unitMeasure : null};
+}
+
+/** 24-hour time? This display's choice, else what Home Assistant (or, through it, the device) uses. */
+const shows24 = (p, auto) => (p?.timeFormat === '24' ? true : p?.timeFormat === '12' ? false : !!auto);
+
+// Each measured quantity: the units it can arrive in, as how many of the base unit one is, and the unit shown for each system.
+const QUANTITIES = {
+  wind: {units: {'km/h': 1, 'm/s': 3.6, mph: 1.609344, 'ft/s': 1.09728}, imperial: 'mph', metric: 'km/h', keep: {imperial: ['mph', 'ft/s'], metric: ['km/h', 'm/s']}},
+  pressure: {units: {hPa: 1, mbar: 1, kPa: 10, mmHg: 1.333224, inHg: 33.86389, psi: 68.94757}, imperial: 'inHg', metric: 'hPa', keep: {imperial: ['inHg', 'psi'], metric: ['hPa', 'mbar', 'kPa', 'mmHg']}},
+  distance: {units: {km: 1, m: 0.001, mi: 1.609344, ft: 0.0003048}, imperial: 'mi', metric: 'km', keep: {imperial: ['mi', 'ft'], metric: ['km', 'm']}},
+  rain: {units: {mm: 1, cm: 10, in: 25.4}, imperial: 'in', metric: 'mm', keep: {imperial: ['in'], metric: ['mm', 'cm']}},
+};
+
+/** {value, unit} in the chosen system. One already in it (m/s for metric) or in a unit not known here stays as it is. */
+function convertMeasure(value, unit, kind, measure) {
+  const q = QUANTITIES[kind];
+  if (!measure || !q || !q.units[unit] || q.keep[measure].includes(unit)) return {value, unit};
+  const to = q[measure];
+  return {value: value == null || !Number.isFinite(+value) ? value : value * q.units[unit] / q.units[to], unit: to};
+}
+
+const WEATHER_TEMPS = ['temperature', 'apparent_temperature', 'dew_point', 'templow'];
+const WEATHER_MEASURES = [['wind_speed', 'wind_speed_unit', 'wind'], ['wind_gust_speed', 'wind_speed_unit', 'wind'], ['pressure', 'pressure_unit', 'pressure'],
+  ['visibility', 'visibility_unit', 'distance'], ['precipitation', 'precipitation_unit', 'rain']];
+/**
+ * A weather entity's attributes, or one of its forecasts, in this display's units. A forecast has no units of its own:
+ * it uses those of the entity it came from (`from`, the attributes as Home Assistant gives them).
+ */
+function weatherIn(values, u, from = values) {
+  if (!values || !u) return values;
+  if (!u.chosen && !u.measure) return values;
+  const out = {...values}, t = tempUnit(from.temperature_unit) || u.ha;
+  for (const k of WEATHER_TEMPS) if (u.chosen && out[k] != null) out[k] = convertTemp(out[k], t, u.chosen);
+  if (values.temperature_unit && u.chosen) out.temperature_unit = `\u00b0${u.chosen}`;
+  for (const [k, unitKey, kind] of WEATHER_MEASURES) {
+    const c = convertMeasure(values[k], from[unitKey], kind, u.measure);
+    if (values[k] != null) out[k] = c.value;
+    if (values[unitKey]) out[unitKey] = c.unit;
+  }
+  return out;
+}
+
+/**
+ * A thermostat as this display shows it: the same entity with its temperatures converted, setpoints to the step used in that unit
+ * (1 \u00b0F or 0.5 \u00b0C). Only for drawing; commands use the entity itself.
+ */
+function shownClimate(e) {
+  if (!e || !e.show || e.show === e.unit) return e;
+  const step = e.show === 'C' ? 0.5 : 1, at = grid => v => (v == null ? v : Math.round(convertTemp(v, e.unit, e.show) / grid) * grid), set = at(step);
+  return {...e, unit: e.show, step, current: e.current == null ? null : Math.round(at(0.1)(e.current) * 10) / 10, target: set(e.target), low: set(e.low), high: set(e.high), min: set(e.min), max: set(e.max)};
+}
+
+/** Comfort marks in a unit: below `cool` a room is cold, above `warm` it's hot; the dial runs from `lo` to `hi`. */
+const tempMarks = unit => (unit === 'C' ? {cool: 18, warm: 23.5, lo: 13, hi: 29} : {cool: 64, warm: 74, lo: 55, hi: 85});
+
+// \u2500\u2500 src/core/vehicles.js
+// Cars and other vehicles in Home Assistant. A car's thermostat, locks, doors and batteries aren't the house's, so the house lists leave them out.
+// Decided for a whole device, in this order: what someone chose on this display, the integration it comes from, then what its sensors measure.
+// When unsure it stays a house device: losing a real thermostat or lock is worse than showing a car.
+
+// Integrations that are only ever for vehicles. Ones that also bring house devices (a home battery, a wall charger) are judged by their sensors instead.
+const VEHICLE_PLATFORMS = new Set(['audiconnect', 'bmw_connected_drive', 'fordpass', 'jlrincontrol', 'kia_uvo', 'leapmotor', 'mazda', 'mbapi2020', 'mercedesmeapi',
+  'myskoda', 'nissan_connect', 'nissan_leaf', 'nissan_leaf_obd_ble', 'onstar', 'onstar2mqtt', 'polestar_api', 'porscheconnect', 'renault', 'rivian', 'skodaconnect', 'starline', 'stellantis_vehicles',
+  'subaru', 'toyota', 'toyota_na', 'uconnect', 'volkswagen_we_connect_id', 'volkswagencarnet', 'volvo', 'volvo_cars', 'volvooncall', 'vw_connect', 'cupra_connect', 'mg_saic', 'saic_mg', 'bluelink']);
+// What only a road vehicle reports. One of these is needed, with a second sign of any kind, before an unknown device counts as one.
+const ROAD_SIGNS = [/\bodometer\b|\bmileage\b/, /\b(tire|tyre)s?\b/];
+const OTHER_SIGNS = [/\bfuel\b/, /\b(ignition|engine)\b/, /\b(trunk|bonnet|tailgate|frunk|windshield)\b/, /\b(ev battery|driving range|battery range|charge port|charging cable)\b/, /\bparking brake\b|\bgear (lever|position)\b/];
+/** What a device can be set to by hand: a vehicle, or part of the house. */
+const VEHICLE_KINDS = ['car', 'house'];
+
+/**
+ * The devices that are vehicles, as a Set of device ids.
+ * @param {Record<string, object>} states
+ * @param {Array} entities  registry [{entity_id, device_id, platform}]. The answer is kept for as long as this list is the same one.
+ * @param {Record<string, string>} [chosen]  device id \u2192 VEHICLE_KINDS, set by hand on this display
+ */
+function vehicleDevices(states, entities = [], chosen = {}) {
+  if (!foundVehicles.has(entities)) foundVehicles.set(entities, findVehicles(states, entities));
+  const out = new Set(foundVehicles.get(entities));
+  for (const [d, kind] of Object.entries(chosen)) { if (kind === 'car') out.add(d); else if (kind === 'house') out.delete(d); }
+  return out;
+}
+const foundVehicles = new WeakMap();   // thousands of names to read, and it's asked on every update
+
+function findVehicles(states, entities) {
+  const out = new Set(), signs = new Map();
+  for (const r of entities) {
+    const id = r.entity_id;
+    if (!r.device_id || out.has(r.device_id)) continue;
+    if (VEHICLE_PLATFORMS.has(r.platform)) { out.add(r.device_id); continue; }
+    const text = `${id.split('.')[1]} ${states[id]?.attributes?.friendly_name || ''}`.toLowerCase().replace(/[_.]/g, ' ');
+    let s = signs.get(r.device_id);
+    const mark = k => { if (!s) signs.set(r.device_id, s = new Set()); s.add(k); };
+    ROAD_SIGNS.forEach((re, i) => { if (re.test(text)) mark(`road${i}`); });
+    OTHER_SIGNS.forEach((re, i) => { if (re.test(text)) mark(`other${i}`); });
+    if (id.startsWith('device_tracker.')) mark('where');
+  }
+  for (const [d, s] of signs) if (s.size > 1 && [...s].some(k => k.startsWith('road'))) out.add(d);
+  return out;
+}
+
+// \u2500\u2500 src/core/health.js
+// House status for the Alerts page: devices with a low battery and devices that have gone offline.
+// One issue per device and type ("battery" or "offline"), keyed `${type}|${deviceId}`, so a display can ignore
+// a sensor's low battery and still hear when that sensor goes offline.
+//
+// (A fridge or freezer reading is shown in the display's own unit; its limits are checked in the sensor's.)
+// What counts, and what doesn't (checked against the live house, 2026-12-11):
+// - Offline: every main entity of the device is `unavailable` (Zigbee, Z-Wave, ESPHome, Hue, WLED, MQTT, Wi-Fi plugs\u2026),
+//   a Z-Wave node reported dead, or the device's own connectivity sensor is off. `unknown` is not offline.
+// - A short grace period covers Home Assistant restarts, integration reloads and Wi-Fi blips. Battery devices outside
+//   Zigbee and Z-Wave (which apply their own sleep-aware timeouts) get a long one, since they may sleep between reports.
+//   A Z-Wave node that's "asleep" is normal and never counts.
+// - Left out: phones and watches (the people strip covers them), TVs, speakers and cast groups (they drop off when
+//   switched off; the Media page lists them), cars (they sleep, and their batteries aren't ones to replace), Bluetooth beacons, 3D printers, and the Android TV bridge's made-up batteries.
+// - Low battery: a battery level at or below 20%, or a "replace battery" sensor that's on, unless it's charging.
+
+const HEALTH_TYPES = {offline: 'Offline', battery: 'Low battery', temp: 'Too warm', update: 'Update available', repair: 'Repair', backup: 'Backup'};
+// Within a room: what's broken first, then what's worth doing.
+const TYPE_RANK = {offline: 0, battery: 1, temp: 2, update: 3, repair: 4, backup: 5};
+/** Issues that belong to Home Assistant itself rather than a room: shown under a "Home Assistant" heading. */
+const SYSTEM_ROOM = 'Home Assistant';
+// Fridge and freezer air: too warm for this long (a door left open briefly is normal).
+const TEMP_LIMITS = {freezer: {f: 10, c: -12}, fridge: {f: 41, c: 5}};
+const TEMP_GRACE = 20 * 60000;
+// Automatic backups: a missed run is worth a mention after a few days; a failed one at once.
+const BACKUP_STALE_DAYS = 3;
+const LOW_BATTERY = 20;
+const OFFLINE_GRACE = 10 * 60000;          // restarts, reloads, a dropped connection
+const SLEEPY_GRACE = 6 * 3600000;          // battery devices that sleep between reports
+const SELF_TIMEOUT = new Set(['zha', 'zwave_js']);   // these mark a sleeping device unavailable only after their own timeout
+const SKIP_PLATFORMS = new Set(['mobile_app', 'ibeacon', 'private_ble_device', 'bluetooth_le_tracker', 'bluetooth_tracker',
+  'cast', 'music_assistant', 'mass', 'androidtv', 'androidtv_remote', 'androidtv_ha_bridge', 'dlna_dmr', 'dlna_dms', 'upnp',
+  'webostv', 'samsungtv', 'braviatv', 'roku', 'apple_tv', 'plex', 'jellyfin', 'kodi', 'spotify', 'sonos', 'heos', 'denonavr',
+  'yamaha_musiccast', 'bluesound', 'linkplay', 'vizio', 'elegoo_printer', 'octoprint', 'bambu_lab', 'prusalink', 'moonraker']);
+// Devices that are only a player (a TV or speaker under any integration).
+const MEDIA_DOMAINS = new Set(['media_player', 'remote', 'button', 'camera']);
+const OFFLINE_STATES = new Set(['unavailable']);
+
+
+
+/** The key a display ignores: one device, one kind of problem. */
+const issueKey = (type, device) => `${type}|${device}`;
+const ISSUE_KEY = /^(battery|offline|temp|update|repair|backup)\|[\w.:-]{1,160}$/;
+/** A Home Assistant repair's key: `repair|<domain>.<issue id>`, kept to the characters a key allows. */
+const repairKey = r => issueKey('repair', `${r.domain}.${r.issue_id}`.replace(/[^\w.:-]/g, '_').slice(0, 160));
+
+const levelOf = v => (v === '' || v == null || Number.isNaN(+v) ? null : +v);
+const changedAt = s => Date.parse(s?.last_changed || '') || 0;
+
+/**
+ * @param {object} ha
+ * @param {Record<string, object>} ha.states
+ * @param {Array} ha.entities  registry [{entity_id, device_id, platform, entity_category}]
+ * @param {Array} ha.devices   [{id, name, area_id, entry_type}]
+ * @param {Array} [ha.areas]
+ * @param {object} [opts]
+ * @param {string[]} [opts.exclude]  entity ids PG Dash ignores everywhere
+ * @param {Record<string,string>} [opts.vehicleKinds]  devices set by hand to be a car or part of the house
+ * @param {number} [opts.now]
+ * @param {Array} [opts.repairs]  active repairs [{domain, issue_id, severity, title}] (admin only; see index.js)
+ * @param {Map} [opts.seen]  remembers when a fridge or freezer was first seen too warm (kept by the caller)
+ * @param {'F'|'C'|null} [opts.temp]  the temperature unit this display shows; null for the sensor's own
+ * @param {boolean} [opts.admin]  backups and repairs open Home Assistant's own pages (admins only)
+ * @returns {Array<{key:string, type:string, device:string|null, name:string, room:string|null, system?:boolean,
+ *   detail:string, reading:string|null, severity:'bad'|'warn', entity:string|null, page?:string, since:number|null}>}
+ */
+function findHealth(ha, {exclude = [], vehicleKinds = {}, now = Date.now(), repairs = [], seen = new Map(), admin = true, temp = null} = {}) {
+  const states = ha.states || {}, skip = new Set(exclude);
+  const areas = new Map((ha.areas || []).map(a => [a.area_id, a.name]));
+  const byDevice = new Map();
+  for (const r of ha.entities || []) {
+    const s = r.device_id && states[r.entity_id];
+    if (!s || skip.has(r.entity_id)) continue;
+    let list = byDevice.get(r.device_id);
+    if (!list) byDevice.set(r.device_id, list = []);
+    list.push([r, s]);
+  }
+  const cars = vehicleDevices(states, ha.entities, vehicleKinds);
+  const out = [], offlineDevices = new Set();
+  for (const d of ha.devices || []) {
+    const list = byDevice.get(d.id);
+    if (!list || d.entry_type === 'service' || cars.has(d.id)) continue;
+    if (list.every(([r]) => SKIP_PLATFORMS.has(r.platform))) continue;
+    const main = list.filter(([r]) => !r.entity_category), use = main.length ? main : list;
+    const domains = new Set(use.map(([r]) => r.entity_id.split('.')[0]));
+    if (domains.has('media_player') && [...domains].every(x => MEDIA_DOMAINS.has(x))) continue;
+    const name = d.name || 'Device', room = areas.get(d.area_id) || null;
+    const platform = mostCommon(list.map(([r]) => r.platform));
+    const cls = s => s.attributes?.device_class;
+    const batteries = list.filter(([r, s]) => cls(s) === 'battery' && !SKIP_PLATFORMS.has(r.platform));
+    const base = {device: d.id, name, room, platform};
+
+    // \u2500\u2500 offline \u2500\u2500
+    const dead = list.find(([r, s]) => r.platform === 'zwave_js' && /_node_status$/.test(r.entity_id) && s.state === 'dead');
+    const conn = list.find(([r, s]) => r.entity_id.startsWith('binary_sensor.') && cls(s) === 'connectivity' && s.state === 'off');
+    const grace = batteries.length && !SELF_TIMEOUT.has(platform) ? SLEEPY_GRACE : OFFLINE_GRACE;
+    const allOff = use.every(([, s]) => OFFLINE_STATES.has(s.state));
+    const offSince = allOff ? Math.max(...use.map(([, s]) => changedAt(s))) : null;
+    let offline = null;
+    const face = pickFace(use);
+    if (dead && now - changedAt(dead[1]) > OFFLINE_GRACE) offline = {since: changedAt(dead[1]), detail: 'Z-Wave reports it as dead', entity: face};
+    else if (allOff && now - offSince > grace) offline = {since: offSince, detail: 'Not responding', entity: face};
+    else if (conn && now - changedAt(conn[1]) > grace) offline = {since: changedAt(conn[1]), detail: 'Lost its connection', entity: conn[0].entity_id};
+    if (offline) {
+      out.push({...base, key: issueKey('offline', d.id), type: 'offline', severity: 'bad', reading: null, ...offline});
+      offlineDevices.add(d.id);
+      continue;   // a battery reading from a device that isn't reporting is stale
+    }
+
+    // \u2500\u2500 low battery \u2500\u2500
+    if (!batteries.length) continue;
+    const charging = list.some(([, s]) => (cls(s) === 'battery_charging' && s.state === 'on') || (cls(s) === 'enum' && /battery_state$/.test(s.entity_id) && /^(charging|full)$/i.test(s.state)));
+    if (charging) continue;
+    const levels = batteries.filter(([r, s]) => r.entity_id.startsWith('sensor.') && s.attributes?.unit_of_measurement === '%' && levelOf(s.state) != null);
+    const level = levels.length ? levels.reduce((a, b) => (levelOf(b[1].state) < levelOf(a[1].state) ? b : a)) : null;
+    const pct = level ? Math.round(levelOf(level[1].state)) : null;
+    const flag = batteries.find(([r, s]) => r.entity_id.startsWith('binary_sensor.') && s.state === 'on');
+    const word = batteries.find(([r, s]) => r.entity_id.startsWith('sensor.') && /^(low|critical|empty)$/i.test(s.state));
+    if ((pct != null && pct <= LOW_BATTERY) || flag || word) {
+      const reading = pct != null ? `${pct}%` : word ? word[1].state.toLowerCase() : null;
+      const detail = flag && !(pct != null && pct <= LOW_BATTERY) ? 'Replace the battery soon' : pct != null && pct <= 5 ? 'Battery almost empty' : 'Battery low';
+      const src = level && pct <= LOW_BATTERY ? level : flag || word || level;
+      out.push({...base, key: issueKey('battery', d.id), type: 'battery', severity: pct != null && pct <= 5 ? 'bad' : 'warn', reading, detail,
+        entity: src[0].entity_id, since: changedAt(src[1]) || null});
+    }
+  }
+  out.push(...findSystem(ha, {skip, now, repairs, seen, admin, offlineDevices, areas, temp}));
+  // By type, then room (devices with no room last), then name. The Alerts page regroups by room.
+  const roomOrder = (x, y) => (x.room ? 0 : 1) - (y.room ? 0 : 1) || (x.room || '').localeCompare(y.room || '');
+  return out.sort((a, b) => TYPE_RANK[a.type] - TYPE_RANK[b.type] || roomOrder(a, b) || a.name.localeCompare(b.name));
+}
+
+/**
+ * Updates, fridge and freezer temperatures, automatic backups and Home Assistant repairs. Nothing here acts on its
+ * own: an update opens Home Assistant's update dialog (Install or Skip there), a backup or repair opens its HA page.
+ */
+function findSystem(ha, {skip, now, repairs, seen, admin, offlineDevices, areas, temp}) {
+  const states = ha.states || {}, out = [];
+  const devices = new Map((ha.devices || []).map(d => [d.id, d]));
+  const placeOf = r => {
+    const d = devices.get(r.device_id), room = areas.get(r.area_id || d?.area_id) || null;
+    return {device: r.device_id || null, room, system: !room};
+  };
+  const backup = {};
+  for (const r of ha.entities || []) {
+    const s = states[r.entity_id];
+    if (!s || skip.has(r.entity_id)) continue;
+    const id = r.entity_id, a = s.attributes || {};
+    if (id.startsWith('update.')) {
+      // On means a newer version; a skipped version turns it off. An offline device's update can wait.
+      if (s.state !== 'on' || offlineDevices.has(r.device_id)) continue;
+      const d = devices.get(r.device_id), title = a.title || '';
+      const name = d?.name || a.friendly_name || id;
+      const versions = a.installed_version && a.latest_version ? `${a.installed_version} \u2192 ${a.latest_version}` : a.latest_version || '';
+      out.push({...placeOf(r), key: issueKey('update', id), type: 'update', name, severity: 'warn', entity: id, since: null, reading: null,
+        detail: a.in_progress ? 'Installing\u2026' : [title && title !== name ? title : '', versions].filter(Boolean).join(' ') || 'A new version is ready'});
+    } else if (id.startsWith('sensor.') && a.device_class === 'temperature') {
+      const text = `${id} ${a.friendly_name || ''}`;
+      const kind = /freez/i.test(text) ? 'freezer' : /fridge|refrigerat/i.test(text) ? 'fridge' : null;
+      if (!kind || /target|setpoint|set_point/i.test(text)) continue;
+      const v = levelOf(s.state), f = /F/.test(a.unit_of_measurement || '');
+      const limit = TEMP_LIMITS[kind][f ? 'f' : 'c'];
+      if (v == null || v <= limit) { seen.delete(id); continue; }
+      if (!seen.has(id)) seen.set(id, now);
+      if (now - seen.get(id) < TEMP_GRACE) continue;
+      const show = t => `${Math.round(convertTemp(t, f ? 'F' : 'C', temp || (f ? 'F' : 'C')))}\u00b0${temp || (f ? 'F' : 'C')}`;
+      out.push({...placeOf(r), key: issueKey('temp', id), type: 'temp', name: a.friendly_name || id, severity: 'bad', entity: id, since: seen.get(id),
+        reading: show(v), detail: `${kind === 'freezer' ? 'Freezer' : 'Fridge'} above ${show(limit)}`});
+    } else if (r.platform === 'backup' && id.startsWith('sensor.')) {
+      if (/last_successful_automatic_backup$/.test(id)) backup.ok = [id, Date.parse(s.state)];
+      else if (/last_attempted_automatic_backup$/.test(id)) backup.tried = [id, Date.parse(s.state)];
+      else if (/next_scheduled_automatic_backup$/.test(id)) backup.next = Date.parse(s.state);
+      else if (/backup_manager_state$/.test(id)) backup.state = s.state;
+    }
+  }
+  // Automatic backups: only when they're set up (a next run is scheduled, or one has run before).
+  if (backup.ok || backup.tried) {
+    const ok = backup.ok?.[1] || 0, tried = backup.tried?.[1] || 0, busy = backup.state && backup.state !== 'idle';
+    const base = {key: issueKey('backup', 'automatic'), type: 'backup', name: 'Automatic backups', device: null, room: null, system: true,
+      entity: (backup.ok || backup.tried)[0], page: admin ? '/config/backup/overview' : null, reading: null};
+    const days = ok ? Math.floor((now - ok) / 864e5) : null;
+    if (!busy && tried > ok + 10 * 60000) out.push({...base, severity: 'bad', since: tried, detail: `The last automatic backup failed${ok ? ` \u00b7 last good one ${days === 0 ? 'today' : `${days} day${days === 1 ? '' : 's'} ago`}` : ''}`});
+    else if (!busy && ok && days >= BACKUP_STALE_DAYS) out.push({...base, severity: 'warn', since: ok, detail: `No backup for ${days} days`});
+  }
+  // Repairs Home Assistant suggests (Settings \u2192 Repairs). Ignored or dismissed ones are already left out.
+  for (const r of repairs) {
+    out.push({key: repairKey(r), type: 'repair', name: r.title || humanize(r.issue_id), device: null, room: null, system: true, entity: null,
+      page: '/config/repairs', reading: null, since: Date.parse(r.created || '') || null,
+      severity: r.severity === 'error' || r.severity === 'critical' ? 'bad' : 'warn', detail: `Suggested by ${humanize(r.domain)}`});
+  }
+  return out;
+}
+
+const humanize = s => String(s || '').replace(/[_-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
+
+// The entity whose details best stand for the device (opened by a tap on the issue).
+const FACE = ['lock', 'light', 'switch', 'fan', 'cover', 'climate', 'binary_sensor', 'sensor'];
+function pickFace(list) {
+  const rank = ([r]) => { const i = FACE.indexOf(r.entity_id.split('.')[0]); return i < 0 ? 99 : i; };
+  return list.reduce((a, b) => (rank(b) < rank(a) ? b : a))[0].entity_id;
+}
+
+function mostCommon(xs) {
+  const n = new Map();
+  for (const x of xs) n.set(x, (n.get(x) || 0) + 1);
+  let best = null, top = 0;
+  for (const [x, c] of n) if (c > top) { best = x; top = c; }
+  return best;
+}
+
+/** Active issues split by whether this display ignores them. */
+function splitIgnored(issues, ignored = []) {
+  const set = new Set(ignored);
+  return {active: issues.filter(i => !set.has(i.key)), ignored: issues.filter(i => set.has(i.key))};
+}
+
+/** A name and type for an ignored key, whether or not it's happening now (the device may even be gone). */
+function describeKey(key, devices = [], states = {}) {
+  const [type, id] = key.split('|');
+  const label = HEALTH_TYPES[type] || type;
+  if (type === 'update' || type === 'temp') {
+    const s = states[id];
+    return {type, label, name: s?.attributes?.friendly_name || id, device: null};
+  }
+  if (type === 'backup') return {type, label, name: 'Automatic backups', device: null};
+  if (type === 'repair') return {type, label, name: humanize(id.split('.').slice(1).join('.')) || 'A Home Assistant repair', device: null};
+  const d = devices.find(x => x.id === id);
+  return {type, label, name: d?.name || 'A removed device', device: id};
+}
+
+// \u2500\u2500 src/core/pagelayout.js
+// Where the blocks of each page sit on a display (Home has its own file, homelayout.js). A page's blocks are its thermostats, lists,
+// floors and so on; which ones there are can change, so an arrangement is read against the page's standard one every time it's drawn.
+// Saved per page and per kind of layout, as columns of block ids: {climate: {wide: [['climate.up'], ['card.rooms'], ['climate.down']]}}.
+const LAYOUT_PAGES = ['rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts'];
+const LAYOUT_KINDS = ['wide', 'compact', 'mini', 'portrait', 'phone'], BLOCK_ID = /^[a-z_]+\.[\w-]+$/, MOST_COLUMNS = 4;
+
+/** Cleans what's saved: known pages and layouts, up to four columns, every block once. */
+function normalizePageLayouts(v) {
+  const out = {}, isMap = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  if (!isMap(v)) return out;
+  for (const page of LAYOUT_PAGES) for (const kind of LAYOUT_KINDS) {
+    const cols = isMap(v[page]) && v[page][kind], seen = new Set();
+    if (!Array.isArray(cols)) continue;
+    const clean = cols.slice(0, MOST_COLUMNS).map(c => (Array.isArray(c) ? c : []).filter(id => typeof id === 'string' && BLOCK_ID.test(id) && !seen.has(id) && seen.add(id)).slice(0, 100));
+    if (seen.size) (out[page] ||= {})[kind] = clean;
+  }
+  return out;
+}
+
+/** The columns to draw: the saved ones, without blocks that aren't here now. A block that's new goes where the standard layout has it. */
+function arrangeBlocks(saved, std) {
+  if (!saved) return std;
+  const here = new Set(std.flat()), seen = new Set(), out = std.map(() => []);
+  saved.forEach((col, i) => col.forEach(id => { if (here.has(id) && !seen.has(id)) { seen.add(id); out[Math.min(i, out.length - 1)].push(id); } }));
+  std.forEach((col, i) => col.forEach(id => { if (!seen.has(id)) out[i].push(id); }));
+  return out;
+}
+const sameColumns = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** This display's columns for a page, or null while they're the standard ones. */
+function ownColumns(p, page, layoutName, std) {
+  const saved = p?.pageLayouts?.[page]?.[layoutName], cols = saved && arrangeBlocks(saved, std);
+  return cols && !sameColumns(cols, std) ? cols : null;
+}
+
+/** Profile patch for a page's new columns; null (or the standard ones) goes back to standard. Blocks that aren't here now keep their place. */
+function pageLayoutPatch(p, page, layoutName, cols, std) {
+  const {[layoutName]: saved, ...others} = p.pageLayouts?.[page] || {}, pageLayouts = {...p.pageLayouts};
+  if (cols && !sameColumns(cols, std)) {
+    const on = new Set(cols.flat()), next = cols.map(c => [...c]);
+    (saved || []).forEach((col, i) => col.forEach((id, at) => { if (!on.has(id)) { const c = next[Math.min(i, next.length - 1)]; c.splice(Math.min(at, c.length), 0, id); } }));
+    others[layoutName] = next;
+  }
+  if (Object.keys(others).length) pageLayouts[page] = others; else delete pageLayouts[page];
+  return {pageLayouts};
+}
+
+/** Blocks dealt across `n` columns in reading order. */
+const dealBlocks = (ids, n) => Array.from({length: n}, (_, c) => ids.filter((_id, i) => i % n === c));
+/** Columns filled up with empty ones to drag into. */
+const padColumns = (cols, n) => [...cols, ...Array.from({length: Math.max(0, n - cols.length)}, () => [])];
+/** Does this layout stack a page in one list, top to bottom? */
+const isStacked = layoutName => layoutName === 'portrait' || layoutName === 'phone';
+
+// \u2500\u2500 src/core/clock.js
+// Clock Mode: a dim, full-screen clock over the dashboard. It opens from the PG logo, on a schedule, or as this
+// display's screensaver after a while without a tap. Pure functions here; index.js does the opening and closing.
+
+/** Screensaver choices in seconds without a tap; 0 is off. */
+const CLOCK_IDLE = [0, 60, 120, 300, 600, 900, 1800];
+const CLOCK_MAX_ACTIONS = 4;
+/** A built-in quick action: the Home room's lights off. The others are entities, as in Home's shortcuts. */
+const LIGHTS_OFF = 'pg.lights_off';
+/** The schedule waits for this long without a tap before it opens, so it doesn't cover a display someone is using. */
+const SCHEDULE_QUIET_MS = 60e3;
+/** Closed by hand during the schedule, Clock Mode stays away until the display has been left alone this long. */
+const SCHEDULE_RESUME_MS = 5 * 60e3;
+
+/** Screensaver and schedule are off until chosen, so a display with its own screensaver keeps it. `actions` null: automatic (Lights off). */
+function defaultClock() {
+  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, actions: null};
+}
+
+const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+
+/** Cleans the Clock Mode part of a profile; bad or missing values fall back to the defaults. */
+function normalizeClock(c) {
+  const d = defaultClock();
+  if (!c || typeof c !== 'object') return d;
+  const flag = k => (typeof c[k] === 'boolean' ? c[k] : d[k]);
+  return {
+    idle: CLOCK_IDLE.includes(+c.idle) ? +c.idle : d.idle,
+    schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
+    date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'),
+    actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
+  };
+}
+
+/** The quick actions to show: the chosen ones, or Lights off. */
+function clockActions(clock) { return clock.actions || [LIGHTS_OFF]; }
+
+const minutesOf = t => +t.slice(0, 2) * 60 + +t.slice(3);
+
+/**
+ * When the schedule's current window started, or null outside it. A window may cross midnight (22:00\u201306:00: at 02:00 it
+ * started yesterday). The same start and end means all day. The start is included and the end isn't.
+ */
+function windowStart(clock, now = new Date()) {
+  if (!clock.schedule) return null;
+  const from = minutesOf(clock.from), to = minutesOf(clock.to), m = now.getHours() * 60 + now.getMinutes();
+  const inside = from < to ? m >= from && m < to : m >= from || m < to || from === to;
+  if (!inside) return null;
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (m < from ? 1 : 0), Math.floor(from / 60), from % 60);
+}
+
+/**
+ * Should Clock Mode open by itself now? 'schedule', 'idle' or null. `quietMs` is the time since the last tap (or since
+ * the display woke); `closedAt` is when someone last closed Clock Mode by hand.
+ */
+function clockDue(clock, {now = new Date(), quietMs = 0, closedAt = 0} = {}) {
+  const start = windowStart(clock, now);
+  if (start && quietMs >= (closedAt >= +start ? SCHEDULE_RESUME_MS : SCHEDULE_QUIET_MS)) return 'schedule';
+  return clock.idle && quietMs >= clock.idle * 1000 ? 'idle' : null;
+}
+
+/**
+ * Should Kiosk Satellite's own screensaver wait? Only while Clock Mode is showing or is the one in charge: as this
+ * display's screensaver, or during its scheduled hours. Otherwise Kiosk Satellite runs its own exactly as set there.
+ */
+function holdsNative(clock, {open = false, now = new Date()} = {}) {
+  return open || clock.idle > 0 || !!windowStart(clock, now);
+}
+
+// \u2500\u2500 burn-in: once a minute the information moves a little further along a path that covers the free space \u2500\u2500
+
+const SHIFT_MAX_X = 110, SHIFT_MAX_Y = 80, SHIFT_EDGE = 14;
+/** How far the block can move from the middle each way and stay inside its area, clear of the edges. */
+function shiftRange(area, block) {
+  const room = (a, b, max) => Math.max(0, Math.min(max, Math.floor((a - b) / 2) - SHIFT_EDGE));
+  return {x: room(area.width, block.width, SHIFT_MAX_X), y: room(area.height, block.height, SHIFT_MAX_Y)};
+}
+/** A triangle wave from 0 to 1, to -1 and back, over `period` steps. */
+const wave = (step, period) => { const t = ((step / period) % 1 + 1) % 1; return t < .25 ? 4 * t : t < .75 ? 2 - 4 * t : 4 * t - 4; };
+/** The offset [x, y] at a step. The two periods share no factor, so the path crosses the whole area before it repeats. */
+function shiftAt(step, range) {
+  return [Math.round(range.x * wave(step, 23)) || 0, Math.round(range.y * wave(step, 13)) || 0];
+}
+
+// \u2500\u2500 src/core/release-metadata.js
+// Read descriptive metadata for the selected player. Never send Home Assistant identifiers to the public catalog.
+const textValue = value => typeof value === 'string' ? value.trim() : '';
+const normalizeCredit = value => textValue(value).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const yearOf = value => String(value ?? '').match(/^([12]\d{3})(?:-|$)/)?.[1] || '';
+const cleanLabel = value => {
+  const label = textValue(value);
+  return label.toLowerCase() === '[no label]' ? '' : label;
+};
+const quoteSearch = value => '"' + value.replace(/["\\]/g, '\\$&') + '"';
+
+function playerRelease(attributes) {
+  return {
+    album: textValue(attributes.media_album_name),
+    label: cleanLabel(attributes.media_record_label || attributes.media_label),
+    year: yearOf(attributes.media_release_year || attributes.media_album_year || attributes.media_release_date),
+  };
+}
+
+function releaseLookupKey(player) {
+  return JSON.stringify([player.id, player.title, player.trackArtist, player.release?.album, player.mediaType, player.contentId]);
+}
+
+function chooseCatalogRelease(recordings, player) {
+  const artist = normalizeCredit(player.trackArtist), title = normalizeCredit(player.title), album = albumName(player.release.album);
+  const releases = new Map();
+  for (const recording of recordings || []) {
+    const credit = (recording['artist-credit'] || []).map(part => (part.name || part.artist?.name || '') + (part.joinphrase || '')).join('');
+    if (normalizeCredit(recording.title) !== title || normalizeCredit(credit) !== artist) continue;
+    if (player.duration && recording.length && Math.abs(recording.length / 1000 - player.duration) > 8) continue;
+    for (const release of recording.releases || []) {
+      if (release.status !== 'Official' || !yearOf(release.date) || (album && albumName(release.title) !== album)) continue;
+      if (release['release-group']?.['secondary-types']?.includes('Compilation')) continue;
+      releases.set(release.id, release);
+    }
+  }
+  return [...releases.values()].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))[0];
+}
+
+function catalogClient(base, interval) {
+  let nextRequest = Promise.resolve(), nextRequestAt = 0;
+  return (path, params) => {
+    const start = nextRequest.then(async () => {
+      const delay = nextRequestAt - Date.now();
+      if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
+      nextRequestAt = Date.now() + interval;
+      const url = new URL(path, base);
+      url.search = new URLSearchParams(params);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 6000);
+      try {
+        const response = await fetch(url, {credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal});
+        if (!response.ok) throw new Error(`Catalog request returned ${response.status}`);
+        return await response.json();
+      } finally { clearTimeout(timeout); }
+    });
+    nextRequest = start.catch(() => {});
+    return start;
+  };
+}
+
+const musicBrainz = catalogClient('https://musicbrainz.org/ws/2/', 1100);
+const itunes = catalogClient('https://itunes.apple.com/', 3100);
+const albumName = value => normalizeCredit(textValue(value).replace(/\s[-\u2013\u2014]\s(?:single|ep)$/i, ''));
+
+function matchITunesSongs(results, player) {
+  const artist = normalizeCredit(player.trackArtist), title = normalizeCredit(player.title), album = albumName(player.release.album);
+  return (results || []).filter(row => row.kind === 'song' && Number.isSafeInteger(row.collectionId) && row.collectionId > 0
+    && normalizeCredit(row.trackName) === title && normalizeCredit(row.artistName) === artist
+    && textValue(row.collectionName) && (!album || albumName(row.collectionName) === album)
+    && (!player.duration || !row.trackTimeMillis || Math.abs(row.trackTimeMillis / 1000 - player.duration) <= 8));
+}
+
+const iTunesCompilation = row => row.isCompilation === true
+  || normalizeCredit(row.collectionArtistName || row.artistName) === 'various artists'
+  || /\b(?:greatest hits|best of|anthology|original soundtrack|box set|compilation)\b/.test(albumName(row.collectionName));
+
+function chooseITunesRelease(songs, collections, knownAlbum) {
+  const byId = new Map((collections || []).filter(row => row.wrapperType === 'collection').map(row => [row.collectionId, row]));
+  const matches = songs.map(song => {
+    const collection = byId.get(song.collectionId);
+    return {song, collection: collection && albumName(collection.collectionName) === albumName(song.collectionName) ? collection : null};
+  }).filter(({song, collection}) => knownAlbum || (!iTunesCompilation(song) && (!collection || !iTunesCompilation(collection))));
+  const date = ({song, collection}) => {
+    const value = collection?.releaseDate || song.releaseDate;
+    return yearOf(value) ? value.slice(0, 10) : '9999-99-99';
+  };
+  matches.sort((a, b) => date(a).localeCompare(date(b)) || a.song.collectionId - b.song.collectionId);
+  const match = matches[0];
+  if (!match) return {};
+  const {song, collection} = match;
+  const rightsCredit = textValue(collection?.copyright).match(/^\u2117\s*[12]\d{3}\s+(.+)$/iu)?.[1];
+  return {
+    album: collection?.collectionName || song.collectionName,
+    label: cleanLabel(collection?.recordLabel || collection?.label || rightsCredit),
+    year: yearOf(collection?.releaseDate || song.releaseDate),
+  };
+}
+
+async function lookupITunes(player) {
+  let songs = [];
+  for (const term of new Set([`${player.trackArtist} ${player.title}`, `${player.title} ${player.trackArtist}`])) {
+    const data = await itunes('search', {term, media: 'music', entity: 'song', country: 'US', limit: 50});
+    songs = matchITunesSongs(data.results, player);
+    if (songs.length) break;
+  }
+  if (!songs.length) return {};
+  const ids = [...new Set(songs.map(song => song.collectionId))].slice(0, 20).join(',');
+  let collections = [];
+  try { collections = (await itunes('lookup', {id: ids, country: 'US', entity: 'album'})).results; }
+  catch { /* Use matching song results when the collection lookup is unavailable. */ }
+  return chooseITunesRelease(songs, collections, player.release.album);
+}
+
+async function loadPlayerRelease(player, hass, online) {
+  const release = {...player.release};
+  let artist = player.trackArtist;
+  let mediaType = player.radioTrack ? 'track' : player.mediaType;
+  if (['music_assistant', 'mass'].includes(player.platform) && hass.services?.music_assistant?.get_queue) {
+    try {
+      const result = await hass.connection.sendMessagePromise({type: 'call_service', domain: 'music_assistant',
+        service: 'get_queue', target: {entity_id: player.id}, return_response: true});
+      const item = result.response?.[player.id]?.current_item?.media_item;
+      if (item?.media_type === 'radio' && !player.radioTrack) return release;
+      if (item?.media_type === 'track' && normalizeCredit(item.name) === normalizeCredit(player.title)) {
+        mediaType = 'track';
+        const queueAlbum = textValue(item.album?.name);
+        if (!release.album || normalizeCredit(release.album) === normalizeCredit(queueAlbum)) {
+          release.album ||= queueAlbum;
+          release.label ||= cleanLabel(item.album?.label);
+          release.year ||= yearOf(item.album?.year || item.album?.release_date);
+        }
+        artist ||= (item.artists || []).map(a => a.name).filter(Boolean).join(', ');
+      }
+    } catch { /* Queue details can be unavailable on older players. */ }
+  }
+  if (!online || !artist || !/^(music|track|song)?$/.test(mediaType || '') || (!release.album && !player.duration && mediaType !== 'track')
+      || (release.album && release.label && release.year)) return release;
+  try {
+    const apple = await lookupITunes({...player, trackArtist: artist, release});
+    release.album ||= apple.album || '';
+    release.year ||= apple.year || '';
+    release.label ||= apple.label || '';
+  } catch { /* Try MusicBrainz when the iTunes catalog is unavailable. */ }
+  if (release.album && release.label && release.year) return release;
+  try {
+    const query = [`recording:${quoteSearch(player.title)}`, `artist:${quoteSearch(artist)}`, 'status:official'];
+    if (release.album) query.push(`release:${quoteSearch(release.album)}`);
+    const results = await musicBrainz('recording', {query: query.join(' AND '), limit: 16, fmt: 'json'});
+    const match = chooseCatalogRelease(results.recordings, {...player, trackArtist: artist, release});
+    if (!match) return release;
+    release.album ||= match.title;
+    release.year ||= yearOf(match.date);
+    if (!release.label && /^[a-f0-9-]{36}$/i.test(match.id)) {
+      const detail = await musicBrainz(`release/${match.id}`, {inc: 'labels', fmt: 'json'});
+      release.label = [...new Set((detail['label-info'] || []).map(info => cleanLabel(info.label?.name)).filter(Boolean))].join(', ');
+    }
+  } catch { /* Keep any local or already matched fields when the catalog is unavailable. */ }
+  return release;
+}
+
 // \u2500\u2500 src/core/names.js
 // Turns Home Assistant names into short, human labels for tiles.
 // "Kitchen Main Dimmer Kitchen Ceiling" in area Kitchen \u2192 "Ceiling".
@@ -147,88 +1214,6 @@ function personStatus(id, states, registry = new Map(), now = Date.now()) {
     changed: Date.parse(s?.last_changed || '') || null, phone, ring, label,
   };
 }
-
-// \u2500\u2500 src/core/units.js
-// Regional formats: the units and clock this display shows, whatever Home Assistant uses (Settings \u2192 This Device).
-// Readings are converted when they're read (model.js, weather, history). A thermostat keeps its own values, in Home Assistant's
-// unit: they're converted only to be shown, and a new setpoint is converted back (actions.js) before it's sent.
-
-const TEMP_UNITS = ['auto', 'F', 'C'];
-const TIME_FORMATS = ['auto', '12', '24'];
-const MEASURES = ['auto', 'imperial', 'metric'];
-
-/** 'F' or 'C' from any way of writing it ("\u00b0F", "F", "\u00b0C"); null for anything else. */
-const tempUnit = u => { const m = /^\u00b0?\s*([FC])$/i.exec(String(u ?? '').trim()); return m ? m[1].toUpperCase() : null; };
-
-/** A temperature from one unit to another. Unknown units and missing values come back as they were. */
-function convertTemp(v, from, to) {
-  if (v == null || !Number.isFinite(+v) || !from || !to || from === to) return v;
-  return to === 'C' ? (v - 32) * 5 / 9 : v * 9 / 5 + 32;
-}
-
-/**
- * What this display shows: {temp, chosen, ha, measure}. `temp` is the unit shown, `chosen` the one picked in Settings (null: it follows
- * Home Assistant, and weather keeps the unit its service uses) and `ha` the one Home Assistant works in ('F', 'C', or null when it doesn't say).
- * `measure` is null while it follows Home Assistant: wind, pressure, visibility and rain then keep the units they arrive in.
- */
-function displayUnits(p, config) {
-  const ha = tempUnit(config?.unit_system?.temperature);
-  const chosen = tempUnit(p?.unitTemp);
-  return {ha, chosen, temp: chosen || ha, measure: ['imperial', 'metric'].includes(p?.unitMeasure) ? p.unitMeasure : null};
-}
-
-/** 24-hour time? This display's choice, else what Home Assistant (or, through it, the device) uses. */
-const shows24 = (p, auto) => (p?.timeFormat === '24' ? true : p?.timeFormat === '12' ? false : !!auto);
-
-// Each measured quantity: the units it can arrive in, as how many of the base unit one is, and the unit shown for each system.
-const QUANTITIES = {
-  wind: {units: {'km/h': 1, 'm/s': 3.6, mph: 1.609344, 'ft/s': 1.09728}, imperial: 'mph', metric: 'km/h', keep: {imperial: ['mph', 'ft/s'], metric: ['km/h', 'm/s']}},
-  pressure: {units: {hPa: 1, mbar: 1, kPa: 10, mmHg: 1.333224, inHg: 33.86389, psi: 68.94757}, imperial: 'inHg', metric: 'hPa', keep: {imperial: ['inHg', 'psi'], metric: ['hPa', 'mbar', 'kPa', 'mmHg']}},
-  distance: {units: {km: 1, m: 0.001, mi: 1.609344, ft: 0.0003048}, imperial: 'mi', metric: 'km', keep: {imperial: ['mi', 'ft'], metric: ['km', 'm']}},
-  rain: {units: {mm: 1, cm: 10, in: 25.4}, imperial: 'in', metric: 'mm', keep: {imperial: ['in'], metric: ['mm', 'cm']}},
-};
-
-/** {value, unit} in the chosen system. One already in it (m/s for metric) or in a unit not known here stays as it is. */
-function convertMeasure(value, unit, kind, measure) {
-  const q = QUANTITIES[kind];
-  if (!measure || !q || !q.units[unit] || q.keep[measure].includes(unit)) return {value, unit};
-  const to = q[measure];
-  return {value: value == null || !Number.isFinite(+value) ? value : value * q.units[unit] / q.units[to], unit: to};
-}
-
-const WEATHER_TEMPS = ['temperature', 'apparent_temperature', 'dew_point', 'templow'];
-const WEATHER_MEASURES = [['wind_speed', 'wind_speed_unit', 'wind'], ['wind_gust_speed', 'wind_speed_unit', 'wind'], ['pressure', 'pressure_unit', 'pressure'],
-  ['visibility', 'visibility_unit', 'distance'], ['precipitation', 'precipitation_unit', 'rain']];
-/**
- * A weather entity's attributes, or one of its forecasts, in this display's units. A forecast has no units of its own:
- * it uses those of the entity it came from (`from`, the attributes as Home Assistant gives them).
- */
-function weatherIn(values, u, from = values) {
-  if (!values || !u) return values;
-  if (!u.chosen && !u.measure) return values;
-  const out = {...values}, t = tempUnit(from.temperature_unit) || u.ha;
-  for (const k of WEATHER_TEMPS) if (u.chosen && out[k] != null) out[k] = convertTemp(out[k], t, u.chosen);
-  if (values.temperature_unit && u.chosen) out.temperature_unit = `\u00b0${u.chosen}`;
-  for (const [k, unitKey, kind] of WEATHER_MEASURES) {
-    const c = convertMeasure(values[k], from[unitKey], kind, u.measure);
-    if (values[k] != null) out[k] = c.value;
-    if (values[unitKey]) out[unitKey] = c.unit;
-  }
-  return out;
-}
-
-/**
- * A thermostat as this display shows it: the same entity with its temperatures converted, setpoints to the step used in that unit
- * (1 \u00b0F or 0.5 \u00b0C). Only for drawing; commands use the entity itself.
- */
-function shownClimate(e) {
-  if (!e || !e.show || e.show === e.unit) return e;
-  const step = e.show === 'C' ? 0.5 : 1, at = grid => v => (v == null ? v : Math.round(convertTemp(v, e.unit, e.show) / grid) * grid), set = at(step);
-  return {...e, unit: e.show, step, current: e.current == null ? null : Math.round(at(0.1)(e.current) * 10) / 10, target: set(e.target), low: set(e.low), high: set(e.high), min: set(e.min), max: set(e.max)};
-}
-
-/** Comfort marks in a unit: below `cool` a room is cold, above `warm` it's hot; the dial runs from `lo` to `hi`. */
-const tempMarks = unit => (unit === 'C' ? {cool: 18, warm: 23.5, lo: 13, hi: 29} : {cool: 64, warm: 74, lo: 55, hi: 85});
 
 // \u2500\u2500 src/core/actions.js
 // Every tap on the dashboard becomes one or more Home Assistant service calls, described here as data:
@@ -536,55 +1521,10 @@ function linkGroups(entities, players, playerOf) {
   }
 }
 
-// \u2500\u2500 src/core/vehicles.js
-// Cars and other vehicles in Home Assistant. A car's thermostat, locks, doors and batteries aren't the house's, so the house lists leave them out.
-// Decided for a whole device, in this order: what someone chose on this display, the integration it comes from, then what its sensors measure.
-// When unsure it stays a house device: losing a real thermostat or lock is worse than showing a car.
-
-// Integrations that are only ever for vehicles. Ones that also bring house devices (a home battery, a wall charger) are judged by their sensors instead.
-const VEHICLE_PLATFORMS = new Set(['audiconnect', 'bmw_connected_drive', 'fordpass', 'jlrincontrol', 'kia_uvo', 'leapmotor', 'mazda', 'mbapi2020', 'mercedesmeapi',
-  'myskoda', 'nissan_connect', 'nissan_leaf', 'nissan_leaf_obd_ble', 'onstar', 'onstar2mqtt', 'polestar_api', 'porscheconnect', 'renault', 'rivian', 'skodaconnect', 'starline', 'stellantis_vehicles',
-  'subaru', 'toyota', 'toyota_na', 'uconnect', 'volkswagen_we_connect_id', 'volkswagencarnet', 'volvo', 'volvo_cars', 'volvooncall', 'vw_connect', 'cupra_connect', 'mg_saic', 'saic_mg', 'bluelink']);
-// What only a road vehicle reports. One of these is needed, with a second sign of any kind, before an unknown device counts as one.
-const ROAD_SIGNS = [/\bodometer\b|\bmileage\b/, /\b(tire|tyre)s?\b/];
-const OTHER_SIGNS = [/\bfuel\b/, /\b(ignition|engine)\b/, /\b(trunk|bonnet|tailgate|frunk|windshield)\b/, /\b(ev battery|driving range|battery range|charge port|charging cable)\b/, /\bparking brake\b|\bgear (lever|position)\b/];
-/** What a device can be set to by hand: a vehicle, or part of the house. */
-const VEHICLE_KINDS = ['car', 'house'];
-
-/**
- * The devices that are vehicles, as a Set of device ids.
- * @param {Record<string, object>} states
- * @param {Array} entities  registry [{entity_id, device_id, platform}]. The answer is kept for as long as this list is the same one.
- * @param {Record<string, string>} [chosen]  device id \u2192 VEHICLE_KINDS, set by hand on this display
- */
-function vehicleDevices(states, entities = [], chosen = {}) {
-  if (!foundVehicles.has(entities)) foundVehicles.set(entities, findVehicles(states, entities));
-  const out = new Set(foundVehicles.get(entities));
-  for (const [d, kind] of Object.entries(chosen)) { if (kind === 'car') out.add(d); else if (kind === 'house') out.delete(d); }
-  return out;
-}
-const foundVehicles = new WeakMap();   // thousands of names to read, and it's asked on every update
-
-function findVehicles(states, entities) {
-  const out = new Set(), signs = new Map();
-  for (const r of entities) {
-    const id = r.entity_id;
-    if (!r.device_id || out.has(r.device_id)) continue;
-    if (VEHICLE_PLATFORMS.has(r.platform)) { out.add(r.device_id); continue; }
-    const text = `${id.split('.')[1]} ${states[id]?.attributes?.friendly_name || ''}`.toLowerCase().replace(/[_.]/g, ' ');
-    let s = signs.get(r.device_id);
-    const mark = k => { if (!s) signs.set(r.device_id, s = new Set()); s.add(k); };
-    ROAD_SIGNS.forEach((re, i) => { if (re.test(text)) mark(`road${i}`); });
-    OTHER_SIGNS.forEach((re, i) => { if (re.test(text)) mark(`other${i}`); });
-    if (id.startsWith('device_tracker.')) mark('where');
-  }
-  for (const [d, s] of signs) if (s.size > 1 && [...s].some(k => k.startsWith('road'))) out.add(d);
-  return out;
-}
-
 // \u2500\u2500 src/core/model.js
 // Builds PG Dash's view of the house from Home Assistant: floors \u2192 rooms (areas) \u2192 devices.
 // Pure function of HA data, so it is unit-tested without a browser or a live HA.
+
 
 
 
@@ -598,6 +1538,22 @@ const HUE_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww']);   // full color
 const FAN = {speed: 1, oscillate: 2, direction: 4, preset: 8};
 const SHORTCUT_DOMAINS = {script: 'Scripts', scene: 'Scenes', input_boolean: 'Toggles', button: 'Buttons', input_button: 'Buttons'};
 const MEDIA_ACTIVE = new Set(['playing', 'paused']);
+// Radio integrations can put the station in media_artist and send one ICY title.
+function radioTrack(a) {
+  const title = typeof a.media_title === 'string' ? a.media_title.trim() : '';
+  const station = typeof a.media_artist === 'string' ? a.media_artist.trim() : '';
+  const radio = /^(radio|channel)$/i.test(a.media_content_type || '')
+    || /^(?:[^:]+:\/\/radio\/|radio:)/i.test(a.media_content_id || '')
+    || /^the current$/i.test(station);
+  if (!radio || !title || title.toLowerCase() === station.toLowerCase()) return null;
+  const separator = /\s+[-\u2013\u2014]\s+/g;
+  const spaced = [...title.matchAll(separator)].at(-1);
+  const index = spaced?.index ?? title.lastIndexOf('-');
+  if (index < 1) return null;
+  const song = title.slice(0, index).trim();
+  const artist = title.slice(index + (spaced?.[0].length ?? 1)).trim();
+  return song && artist ? {title: song, artist, trackArtist: artist, station, radioTrack: true} : null;
+}
 // When one speaker/TV appears through several integrations, show the most capable one.
 // Manufacturer integrations first, then aggregators, then generic casting. Unknown platforms sit in the middle.
 const MEDIA_PRIORITY = ['sonos', 'apple_tv', 'braviatv', 'samsungtv', 'webostv', 'roku', 'denonavr', 'yamaha_musiccast', 'heos', 'bluesound',
@@ -797,7 +1753,8 @@ function buildModel(ha, opts = {}) {
     } else if (domain === 'media_player') {
       mediaAll.push({id, name: fullName, room: base.room, platform: base.platform, available: base.available, state: s.state, hidden: unlisted});   // all of them, for Settings \u2192 Media
       if (unlisted && !added.has(id)) continue;
-      item = {...base, kind: 'media', title: a.media_title || null, artist: a.media_artist || appName(a.app_name),
+      item = {...base, kind: 'media', title: a.media_title || null, artist: a.media_artist || appName(a.app_name), trackArtist: a.media_artist || '',
+        ...radioTrack(a), release: playerRelease(a), mediaType: a.media_content_type || '', contentId: a.media_content_id || '',
         picture: a.entity_picture || null, position: num(a.media_position), duration: num(a.media_duration),
         positionAt: Date.parse(a.media_position_updated_at || '') || null, source: null,
         volume: num(a.volume_level), muted: !!a.is_volume_muted, features: a.supported_features || 0, app: appName(a.app_name),
@@ -1160,708 +2117,6 @@ function idToName(id) { return String(id).replace(/_/g, ' ').replace(/\b\w/g, c 
 const names = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x) : []);
 function num(v) { const n = Number(v); return v === null || v === '' || !Number.isFinite(n) ? null : n; }
 
-// \u2500\u2500 src/core/hass.js
-// Reads Home Assistant's registries over the frontend's existing websocket connection.
-
-/** Loads areas, floors, devices and entity display info. Missing APIs (older HA) degrade to empty lists. */
-async function loadRegistries(connection) {
-  const ask = type => connection.sendMessagePromise({type}).catch(() => null);
-  const [areas, floors, devices, display] = await Promise.all([
-    ask('config/area_registry/list'), ask('config/floor_registry/list'),
-    ask('config/device_registry/list'), ask('config/entity_registry/list_for_display'),
-  ]);
-  return {
-    areas: areas || [], floors: floors || [],
-    devices: (devices || []).map(d => ({id: d.id, name: d.name_by_user || d.name, rawName: d.name || null, area_id: d.area_id, manufacturer: d.manufacturer || null, model: d.model || null, entry_type: d.entry_type || null})),
-    entities: fromDisplayRegistry(display),
-  };
-}
-
-/** `list_for_display` uses short keys; this expands them. Categories 0/1 are config/diagnostic. */
-function fromDisplayRegistry(display) {
-  if (!display?.entities) return [];
-  const cats = display.entity_categories || {};
-  return display.entities.map(e => ({
-    entity_id: e.ei, device_id: e.di || null, area_id: e.ai || null, name: e.en || '',
-    has_entity_name: !!e.hn, platform: e.pl || null, entity_category: e.ec != null ? (cats[e.ec] || 'other') : null, hidden: !!e.hb,
-  }));
-}
-
-// \u2500\u2500 src/core/issues.js
-// "Needs attention" rules for the Home page and the Good Night check.
-// Safety rule: a lock that isn't answering is reported as unconfirmed, never as locked.
-
-// An outside door or window left open this long is worth a mention.
-const OPEN_TOO_LONG = 10 * 60000;
-
-/**
- * @param {ReturnType<import('./model.js').buildModel>} model
- * @param {object} [opts]
- * @param {string[]} [opts.commonRooms] rooms whose lights count as "left on in common areas"
- * @param {boolean} [opts.evening] include the lights-left-on rule
- * @returns {Array<{key:string, severity:'bad'|'warn'|'info', title:string, detail:string, action?:string, entities:string[]}>}
- */
-function findIssues(model, {commonRooms = [], evening = false, now = Date.now()} = {}) {
-  const out = [];
-  // A garage door often has both an opener (cover) and a contact sensor. When they share a name, the opener's
-  // row (which can close it) stands for both.
-  const garageNames = new Set(Object.values(model.entities)
-    .filter(e => e.kind === 'cover' && e.deviceClass === 'garage' && e.available && (e.state === 'open' || e.state === 'opening'))
-    .map(e => e.fullName.toLowerCase()));
-  for (const e of Object.values(model.entities)) {
-    if (e.kind === 'lock') {
-      if (!e.available) out.push({key: `offline:${e.id}`, severity: 'bad', title: `${e.name} offline`, detail: "Can't confirm it's locked", entities: [e.id]});
-      else if (e.jammed) out.push({key: `jammed:${e.id}`, severity: 'bad', title: `${e.name} jammed`, detail: 'Check the door', entities: [e.id]});
-      else if (e.locked === false) out.push({key: `unlocked:${e.id}`, severity: 'warn', title: `${e.name} unlocked`, detail: 'Tap to lock', action: 'lock', entities: [e.id]});
-    } else if (e.kind === 'safety' && e.alarm) {
-      const what = {smoke: 'Smoke', carbon_monoxide: 'Carbon monoxide', gas: 'Gas', moisture: 'Water leak'}[e.deviceClass] || 'Alarm';
-      out.push({key: `safety:${e.id}`, severity: 'bad', title: `${what} detected`, detail: e.fullName, entities: [e.id]});
-    } else if (e.kind === 'opening' && e.where !== 'inside' && e.available && e.open && e.since && now - e.since > OPEN_TOO_LONG && !garageNames.has(e.name.toLowerCase())) {
-      out.push({key: `open:${e.id}`, severity: 'warn', title: `${e.name} open`, detail: `Open for ${Math.floor((now - e.since) / 6e4)} min`, entities: [e.id]});
-    } else if (e.kind === 'cover' && e.deviceClass === 'garage' && e.available && (e.state === 'open' || e.state === 'opening')) {
-      out.push({key: `garage:${e.id}`, severity: 'warn', title: `${e.fullName} open`, detail: 'Tap to close', action: 'close', entities: [e.id]});
-    }
-  }
-  if (evening && commonRooms.length) {
-    const on = commonRooms.flatMap(r => model.rooms[r]?.lights || []).filter(id => model.entities[id]?.on);
-    if (on.length) {
-      const names = [...new Set(on.map(id => model.rooms[model.entities[id].room].name))];
-      out.push({key: 'common-lights', severity: 'info', title: `${on.length} light${on.length > 1 ? 's' : ''} on`,
-        detail: names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : ''), action: 'turn_off', entities: on});
-    }
-  }
-  const rank = {bad: 0, warn: 1, info: 2};
-  return out.sort((a, b) => rank[a.severity] - rank[b.severity]);
-}
-
-// \u2500\u2500 src/core/health.js
-// House status for the Alerts page: devices with a low battery and devices that have gone offline.
-// One issue per device and type ("battery" or "offline"), keyed `${type}|${deviceId}`, so a display can ignore
-// a sensor's low battery and still hear when that sensor goes offline.
-//
-// (A fridge or freezer reading is shown in the display's own unit; its limits are checked in the sensor's.)
-// What counts, and what doesn't (checked against the live house, 2026-12-11):
-// - Offline: every main entity of the device is `unavailable` (Zigbee, Z-Wave, ESPHome, Hue, WLED, MQTT, Wi-Fi plugs\u2026),
-//   a Z-Wave node reported dead, or the device's own connectivity sensor is off. `unknown` is not offline.
-// - A short grace period covers Home Assistant restarts, integration reloads and Wi-Fi blips. Battery devices outside
-//   Zigbee and Z-Wave (which apply their own sleep-aware timeouts) get a long one, since they may sleep between reports.
-//   A Z-Wave node that's "asleep" is normal and never counts.
-// - Left out: phones and watches (the people strip covers them), TVs, speakers and cast groups (they drop off when
-//   switched off; the Media page lists them), cars (they sleep, and their batteries aren't ones to replace), Bluetooth beacons, 3D printers, and the Android TV bridge's made-up batteries.
-// - Low battery: a battery level at or below 20%, or a "replace battery" sensor that's on, unless it's charging.
-
-const HEALTH_TYPES = {offline: 'Offline', battery: 'Low battery', temp: 'Too warm', update: 'Update available', repair: 'Repair', backup: 'Backup'};
-// Within a room: what's broken first, then what's worth doing.
-const TYPE_RANK = {offline: 0, battery: 1, temp: 2, update: 3, repair: 4, backup: 5};
-/** Issues that belong to Home Assistant itself rather than a room: shown under a "Home Assistant" heading. */
-const SYSTEM_ROOM = 'Home Assistant';
-// Fridge and freezer air: too warm for this long (a door left open briefly is normal).
-const TEMP_LIMITS = {freezer: {f: 10, c: -12}, fridge: {f: 41, c: 5}};
-const TEMP_GRACE = 20 * 60000;
-// Automatic backups: a missed run is worth a mention after a few days; a failed one at once.
-const BACKUP_STALE_DAYS = 3;
-const LOW_BATTERY = 20;
-const OFFLINE_GRACE = 10 * 60000;          // restarts, reloads, a dropped connection
-const SLEEPY_GRACE = 6 * 3600000;          // battery devices that sleep between reports
-const SELF_TIMEOUT = new Set(['zha', 'zwave_js']);   // these mark a sleeping device unavailable only after their own timeout
-const SKIP_PLATFORMS = new Set(['mobile_app', 'ibeacon', 'private_ble_device', 'bluetooth_le_tracker', 'bluetooth_tracker',
-  'cast', 'music_assistant', 'mass', 'androidtv', 'androidtv_remote', 'androidtv_ha_bridge', 'dlna_dmr', 'dlna_dms', 'upnp',
-  'webostv', 'samsungtv', 'braviatv', 'roku', 'apple_tv', 'plex', 'jellyfin', 'kodi', 'spotify', 'sonos', 'heos', 'denonavr',
-  'yamaha_musiccast', 'bluesound', 'linkplay', 'vizio', 'elegoo_printer', 'octoprint', 'bambu_lab', 'prusalink', 'moonraker']);
-// Devices that are only a player (a TV or speaker under any integration).
-const MEDIA_DOMAINS = new Set(['media_player', 'remote', 'button', 'camera']);
-const OFFLINE_STATES = new Set(['unavailable']);
-
-
-
-/** The key a display ignores: one device, one kind of problem. */
-const issueKey = (type, device) => `${type}|${device}`;
-const ISSUE_KEY = /^(battery|offline|temp|update|repair|backup)\|[\w.:-]{1,160}$/;
-/** A Home Assistant repair's key: `repair|<domain>.<issue id>`, kept to the characters a key allows. */
-const repairKey = r => issueKey('repair', `${r.domain}.${r.issue_id}`.replace(/[^\w.:-]/g, '_').slice(0, 160));
-
-const levelOf = v => (v === '' || v == null || Number.isNaN(+v) ? null : +v);
-const changedAt = s => Date.parse(s?.last_changed || '') || 0;
-
-/**
- * @param {object} ha
- * @param {Record<string, object>} ha.states
- * @param {Array} ha.entities  registry [{entity_id, device_id, platform, entity_category}]
- * @param {Array} ha.devices   [{id, name, area_id, entry_type}]
- * @param {Array} [ha.areas]
- * @param {object} [opts]
- * @param {string[]} [opts.exclude]  entity ids PG Dash ignores everywhere
- * @param {Record<string,string>} [opts.vehicleKinds]  devices set by hand to be a car or part of the house
- * @param {number} [opts.now]
- * @param {Array} [opts.repairs]  active repairs [{domain, issue_id, severity, title}] (admin only; see index.js)
- * @param {Map} [opts.seen]  remembers when a fridge or freezer was first seen too warm (kept by the caller)
- * @param {'F'|'C'|null} [opts.temp]  the temperature unit this display shows; null for the sensor's own
- * @param {boolean} [opts.admin]  backups and repairs open Home Assistant's own pages (admins only)
- * @returns {Array<{key:string, type:string, device:string|null, name:string, room:string|null, system?:boolean,
- *   detail:string, reading:string|null, severity:'bad'|'warn', entity:string|null, page?:string, since:number|null}>}
- */
-function findHealth(ha, {exclude = [], vehicleKinds = {}, now = Date.now(), repairs = [], seen = new Map(), admin = true, temp = null} = {}) {
-  const states = ha.states || {}, skip = new Set(exclude);
-  const areas = new Map((ha.areas || []).map(a => [a.area_id, a.name]));
-  const byDevice = new Map();
-  for (const r of ha.entities || []) {
-    const s = r.device_id && states[r.entity_id];
-    if (!s || skip.has(r.entity_id)) continue;
-    let list = byDevice.get(r.device_id);
-    if (!list) byDevice.set(r.device_id, list = []);
-    list.push([r, s]);
-  }
-  const cars = vehicleDevices(states, ha.entities, vehicleKinds);
-  const out = [], offlineDevices = new Set();
-  for (const d of ha.devices || []) {
-    const list = byDevice.get(d.id);
-    if (!list || d.entry_type === 'service' || cars.has(d.id)) continue;
-    if (list.every(([r]) => SKIP_PLATFORMS.has(r.platform))) continue;
-    const main = list.filter(([r]) => !r.entity_category), use = main.length ? main : list;
-    const domains = new Set(use.map(([r]) => r.entity_id.split('.')[0]));
-    if (domains.has('media_player') && [...domains].every(x => MEDIA_DOMAINS.has(x))) continue;
-    const name = d.name || 'Device', room = areas.get(d.area_id) || null;
-    const platform = mostCommon(list.map(([r]) => r.platform));
-    const cls = s => s.attributes?.device_class;
-    const batteries = list.filter(([r, s]) => cls(s) === 'battery' && !SKIP_PLATFORMS.has(r.platform));
-    const base = {device: d.id, name, room, platform};
-
-    // \u2500\u2500 offline \u2500\u2500
-    const dead = list.find(([r, s]) => r.platform === 'zwave_js' && /_node_status$/.test(r.entity_id) && s.state === 'dead');
-    const conn = list.find(([r, s]) => r.entity_id.startsWith('binary_sensor.') && cls(s) === 'connectivity' && s.state === 'off');
-    const grace = batteries.length && !SELF_TIMEOUT.has(platform) ? SLEEPY_GRACE : OFFLINE_GRACE;
-    const allOff = use.every(([, s]) => OFFLINE_STATES.has(s.state));
-    const offSince = allOff ? Math.max(...use.map(([, s]) => changedAt(s))) : null;
-    let offline = null;
-    const face = pickFace(use);
-    if (dead && now - changedAt(dead[1]) > OFFLINE_GRACE) offline = {since: changedAt(dead[1]), detail: 'Z-Wave reports it as dead', entity: face};
-    else if (allOff && now - offSince > grace) offline = {since: offSince, detail: 'Not responding', entity: face};
-    else if (conn && now - changedAt(conn[1]) > grace) offline = {since: changedAt(conn[1]), detail: 'Lost its connection', entity: conn[0].entity_id};
-    if (offline) {
-      out.push({...base, key: issueKey('offline', d.id), type: 'offline', severity: 'bad', reading: null, ...offline});
-      offlineDevices.add(d.id);
-      continue;   // a battery reading from a device that isn't reporting is stale
-    }
-
-    // \u2500\u2500 low battery \u2500\u2500
-    if (!batteries.length) continue;
-    const charging = list.some(([, s]) => (cls(s) === 'battery_charging' && s.state === 'on') || (cls(s) === 'enum' && /battery_state$/.test(s.entity_id) && /^(charging|full)$/i.test(s.state)));
-    if (charging) continue;
-    const levels = batteries.filter(([r, s]) => r.entity_id.startsWith('sensor.') && s.attributes?.unit_of_measurement === '%' && levelOf(s.state) != null);
-    const level = levels.length ? levels.reduce((a, b) => (levelOf(b[1].state) < levelOf(a[1].state) ? b : a)) : null;
-    const pct = level ? Math.round(levelOf(level[1].state)) : null;
-    const flag = batteries.find(([r, s]) => r.entity_id.startsWith('binary_sensor.') && s.state === 'on');
-    const word = batteries.find(([r, s]) => r.entity_id.startsWith('sensor.') && /^(low|critical|empty)$/i.test(s.state));
-    if ((pct != null && pct <= LOW_BATTERY) || flag || word) {
-      const reading = pct != null ? `${pct}%` : word ? word[1].state.toLowerCase() : null;
-      const detail = flag && !(pct != null && pct <= LOW_BATTERY) ? 'Replace the battery soon' : pct != null && pct <= 5 ? 'Battery almost empty' : 'Battery low';
-      const src = level && pct <= LOW_BATTERY ? level : flag || word || level;
-      out.push({...base, key: issueKey('battery', d.id), type: 'battery', severity: pct != null && pct <= 5 ? 'bad' : 'warn', reading, detail,
-        entity: src[0].entity_id, since: changedAt(src[1]) || null});
-    }
-  }
-  out.push(...findSystem(ha, {skip, now, repairs, seen, admin, offlineDevices, areas, temp}));
-  // By type, then room (devices with no room last), then name. The Alerts page regroups by room.
-  const roomOrder = (x, y) => (x.room ? 0 : 1) - (y.room ? 0 : 1) || (x.room || '').localeCompare(y.room || '');
-  return out.sort((a, b) => TYPE_RANK[a.type] - TYPE_RANK[b.type] || roomOrder(a, b) || a.name.localeCompare(b.name));
-}
-
-/**
- * Updates, fridge and freezer temperatures, automatic backups and Home Assistant repairs. Nothing here acts on its
- * own: an update opens Home Assistant's update dialog (Install or Skip there), a backup or repair opens its HA page.
- */
-function findSystem(ha, {skip, now, repairs, seen, admin, offlineDevices, areas, temp}) {
-  const states = ha.states || {}, out = [];
-  const devices = new Map((ha.devices || []).map(d => [d.id, d]));
-  const placeOf = r => {
-    const d = devices.get(r.device_id), room = areas.get(r.area_id || d?.area_id) || null;
-    return {device: r.device_id || null, room, system: !room};
-  };
-  const backup = {};
-  for (const r of ha.entities || []) {
-    const s = states[r.entity_id];
-    if (!s || skip.has(r.entity_id)) continue;
-    const id = r.entity_id, a = s.attributes || {};
-    if (id.startsWith('update.')) {
-      // On means a newer version; a skipped version turns it off. An offline device's update can wait.
-      if (s.state !== 'on' || offlineDevices.has(r.device_id)) continue;
-      const d = devices.get(r.device_id), title = a.title || '';
-      const name = d?.name || a.friendly_name || id;
-      const versions = a.installed_version && a.latest_version ? `${a.installed_version} \u2192 ${a.latest_version}` : a.latest_version || '';
-      out.push({...placeOf(r), key: issueKey('update', id), type: 'update', name, severity: 'warn', entity: id, since: null, reading: null,
-        detail: a.in_progress ? 'Installing\u2026' : [title && title !== name ? title : '', versions].filter(Boolean).join(' ') || 'A new version is ready'});
-    } else if (id.startsWith('sensor.') && a.device_class === 'temperature') {
-      const text = `${id} ${a.friendly_name || ''}`;
-      const kind = /freez/i.test(text) ? 'freezer' : /fridge|refrigerat/i.test(text) ? 'fridge' : null;
-      if (!kind || /target|setpoint|set_point/i.test(text)) continue;
-      const v = levelOf(s.state), f = /F/.test(a.unit_of_measurement || '');
-      const limit = TEMP_LIMITS[kind][f ? 'f' : 'c'];
-      if (v == null || v <= limit) { seen.delete(id); continue; }
-      if (!seen.has(id)) seen.set(id, now);
-      if (now - seen.get(id) < TEMP_GRACE) continue;
-      const show = t => `${Math.round(convertTemp(t, f ? 'F' : 'C', temp || (f ? 'F' : 'C')))}\u00b0${temp || (f ? 'F' : 'C')}`;
-      out.push({...placeOf(r), key: issueKey('temp', id), type: 'temp', name: a.friendly_name || id, severity: 'bad', entity: id, since: seen.get(id),
-        reading: show(v), detail: `${kind === 'freezer' ? 'Freezer' : 'Fridge'} above ${show(limit)}`});
-    } else if (r.platform === 'backup' && id.startsWith('sensor.')) {
-      if (/last_successful_automatic_backup$/.test(id)) backup.ok = [id, Date.parse(s.state)];
-      else if (/last_attempted_automatic_backup$/.test(id)) backup.tried = [id, Date.parse(s.state)];
-      else if (/next_scheduled_automatic_backup$/.test(id)) backup.next = Date.parse(s.state);
-      else if (/backup_manager_state$/.test(id)) backup.state = s.state;
-    }
-  }
-  // Automatic backups: only when they're set up (a next run is scheduled, or one has run before).
-  if (backup.ok || backup.tried) {
-    const ok = backup.ok?.[1] || 0, tried = backup.tried?.[1] || 0, busy = backup.state && backup.state !== 'idle';
-    const base = {key: issueKey('backup', 'automatic'), type: 'backup', name: 'Automatic backups', device: null, room: null, system: true,
-      entity: (backup.ok || backup.tried)[0], page: admin ? '/config/backup/overview' : null, reading: null};
-    const days = ok ? Math.floor((now - ok) / 864e5) : null;
-    if (!busy && tried > ok + 10 * 60000) out.push({...base, severity: 'bad', since: tried, detail: `The last automatic backup failed${ok ? ` \u00b7 last good one ${days === 0 ? 'today' : `${days} day${days === 1 ? '' : 's'} ago`}` : ''}`});
-    else if (!busy && ok && days >= BACKUP_STALE_DAYS) out.push({...base, severity: 'warn', since: ok, detail: `No backup for ${days} days`});
-  }
-  // Repairs Home Assistant suggests (Settings \u2192 Repairs). Ignored or dismissed ones are already left out.
-  for (const r of repairs) {
-    out.push({key: repairKey(r), type: 'repair', name: r.title || humanize(r.issue_id), device: null, room: null, system: true, entity: null,
-      page: '/config/repairs', reading: null, since: Date.parse(r.created || '') || null,
-      severity: r.severity === 'error' || r.severity === 'critical' ? 'bad' : 'warn', detail: `Suggested by ${humanize(r.domain)}`});
-  }
-  return out;
-}
-
-const humanize = s => String(s || '').replace(/[_-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
-
-// The entity whose details best stand for the device (opened by a tap on the issue).
-const FACE = ['lock', 'light', 'switch', 'fan', 'cover', 'climate', 'binary_sensor', 'sensor'];
-function pickFace(list) {
-  const rank = ([r]) => { const i = FACE.indexOf(r.entity_id.split('.')[0]); return i < 0 ? 99 : i; };
-  return list.reduce((a, b) => (rank(b) < rank(a) ? b : a))[0].entity_id;
-}
-
-function mostCommon(xs) {
-  const n = new Map();
-  for (const x of xs) n.set(x, (n.get(x) || 0) + 1);
-  let best = null, top = 0;
-  for (const [x, c] of n) if (c > top) { best = x; top = c; }
-  return best;
-}
-
-/** Active issues split by whether this display ignores them. */
-function splitIgnored(issues, ignored = []) {
-  const set = new Set(ignored);
-  return {active: issues.filter(i => !set.has(i.key)), ignored: issues.filter(i => set.has(i.key))};
-}
-
-/** A name and type for an ignored key, whether or not it's happening now (the device may even be gone). */
-function describeKey(key, devices = [], states = {}) {
-  const [type, id] = key.split('|');
-  const label = HEALTH_TYPES[type] || type;
-  if (type === 'update' || type === 'temp') {
-    const s = states[id];
-    return {type, label, name: s?.attributes?.friendly_name || id, device: null};
-  }
-  if (type === 'backup') return {type, label, name: 'Automatic backups', device: null};
-  if (type === 'repair') return {type, label, name: humanize(id.split('.').slice(1).join('.')) || 'A Home Assistant repair', device: null};
-  const d = devices.find(x => x.id === id);
-  return {type, label, name: d?.name || 'A removed device', device: id};
-}
-
-// \u2500\u2500 src/core/voice.js
-// The voice assistant on the display showing PG Dash. Kiosk Satellite joins Home Assistant as an ESPHome device,
-// and its built-in Voice Satellite has a "VS Mute" switch (on = muted). Unmuting the switch makes Kiosk Satellite
-// start its wake-word engine; muting releases it. The switch is the real setting, and every change to it
-// (here, in HA, by an automation, or on the tablet) arrives as a state update, so the button keeps in step.
-
-const lower = s => String(s || '').trim().toLowerCase();
-const slug = s => lower(s).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-
-/**
- * Finds this display's mute switch. It needs Kiosk Satellite's own device name (`getDeviceInfo().name`). The
- * switch is the one on the HA device of that name (HA's own or a rename), whose entity is "VS Mute" or ends in
- * `_vs_mute`. Without registries it looks for the friendly name "<device> VS Mute", then the default entity id.
- */
-function findMuteSwitch({kioskName, devices = [], entities = [], states = {}}) {
-  if (!kioskName) return null;
-  const want = lower(kioskName);
-  const isMute = e => e.entity_id.startsWith('switch.') && (lower(e.name) === 'vs mute' || e.entity_id.endsWith('_vs_mute'));
-  const devIds = new Set(devices.filter(d => lower(d.name) === want || lower(d.rawName) === want).map(d => d.id));
-  const byDevice = entities.find(e => devIds.has(e.device_id) && isMute(e));
-  if (byDevice) return byDevice.entity_id;
-  const byName = Object.keys(states).find(id => id.startsWith('switch.') && lower(states[id].attributes?.friendly_name) === `${want} vs mute`);
-  if (byName) return byName;
-  const byId = `switch.${slug(kioskName)}_vs_mute`;
-  return states[byId] ? byId : null;
-}
-
-/**
- * The microphone button's state: `muted`, `live` (unmuted), `unavailable` (a Kiosk Satellite display PG Dash
- * can't control yet), or `none` (not supported here: no button), plus the switch and, when
- * unavailable, a short reason and what's needed to make it work. `pending` is a tap not yet confirmed by HA.
- */
-function micState({kiosk, kioskName, kioskChecked, devices, entities, states, pending}) {
-  const off = (why, fix) => ({status: 'unavailable', entity: null, why, fix});
-  // Displays without Kiosk Satellite (a browser, the Companion app) can't have it: the button isn't shown there.
-  if (!kiosk) return {status: 'none', entity: null, why: '', fix: ''};
-  if (!kioskName) return kioskChecked
-    ? off("Kiosk Satellite didn't say which device this is.", 'Update Kiosk Satellite to a version that reports its device name, then reload this page.')
-    : {status: 'none', entity: null, why: '', fix: ''};   // still asking the app; nothing shows yet
-  const entity = findMuteSwitch({kioskName, devices, entities, states});
-  if (!entity) return off(`Home Assistant has no voice mute switch for \u201c${kioskName}\u201d.`,
-    `Add this display to Home Assistant (Settings \u2192 Devices & services \u2192 ESPHome; Kiosk Satellite joins as an ESPHome device) and turn on its voice assistant in Kiosk Satellite. Its \u201cVS Mute\u201d switch must be enabled, and the device's name in Home Assistant should match \u201c${kioskName}\u201d.`);
-  const st = states[entity]?.state;
-  if (st !== 'on' && st !== 'off') return {...off(`${kioskName} isn't connected to Home Assistant right now.`,
-    'Check that Kiosk Satellite is running and on the network. The button comes back when Home Assistant can reach it again.'), entity};
-  // A tap shows its result at once; HA's own state wins once it moves or after a few seconds.
-  const muted = pending && pending.until > Date.now() && pending.stamp === states[entity].last_updated ? pending.muted : st === 'on';
-  return {status: muted ? 'muted' : 'live', entity, why: '', fix: ''};
-}
-
-/** The service call that mutes (switch on) or unmutes (switch off) the voice assistant. */
-function muteMicCalls(entity, muted) {
-  return [{domain: 'switch', service: muted ? 'turn_on' : 'turn_off', data: {entity_id: entity}}];
-}
-
-/** The button's accessible label: what a tap will do. */
-function micLabel(s) {
-  return s.status === 'live' ? 'Mute microphone' : s.status === 'muted' ? 'Unmute microphone' : 'Microphone unavailable';
-}
-
-// \u2500\u2500 src/core/motion.js
-// Motion for this display. Two settings: Animations (on/off) and Background motion (auto/on/off).
-//   'on'     the wallpaper drifts; short transitions (page changes, panels, toasts) and live icons (fan spin) run
-//   'lite'   Auto found this display too slow: the wallpaper holds still, panels get a plain dim, transitions stay
-//   'still'  Background motion is off: the wallpaper holds still, everything else moves
-//   'off'    the device asks for reduced motion: nothing moves
-//   'static' Animations off (low-power mode): nothing moves and nothing is blurred
-
-const SLOW_FPS = 30;   // below this, with the wallpaper drifting, Auto stops the drift
-
-/** What this display does: {mode, why}. `reduced` is prefers-reduced-motion; `slow` is the frame check's verdict. */
-function motionState(pref, {animations = true, reduced = false, slow = false} = {}) {
-  if (!animations) return {mode: 'static', why: 'Off \u00b7 everything holds still, for older or slower displays'};
-  if (reduced) return {mode: 'off', why: 'Still \u00b7 the device asks for reduced motion'};
-  if (pref === 'off') return {mode: 'still', why: 'The background holds still'};
-  if (pref === 'on') return {mode: 'on', why: 'The background moves slowly'};
-  if (slow) return {mode: 'lite', why: 'Background held still \u00b7 this display was slow to animate'};
-  return {mode: 'on', why: 'The background moves slowly \u00b7 stops by itself on slow displays'};
-}
-
-/** Frames per second over `ms`, or null if the page was hidden meanwhile (no frames are drawn then). */
-function sampleFps(ms = 2000, raf = requestAnimationFrame, now = () => performance.now(), hidden = () => document.hidden) {
-  return new Promise(resolve => {
-    let n = 0, t0 = null;
-    const tick = t => {
-      if (hidden()) return resolve(null);
-      if (t0 === null) t0 = now();
-      else n++;
-      const dt = now() - t0;
-      if (dt < ms) raf(tick);
-      else resolve(n * 1000 / dt);
-    };
-    raf(tick);
-  });
-}
-
-/** Two samples a few seconds apart; the better one counts, so one busy moment (an update, a reload) doesn't decide it. */
-async function isSlow(sample = sampleFps, wait = ms => new Promise(r => setTimeout(r, ms))) {
-  const a = await sample();
-  await wait(4000);
-  const b = await sample();
-  const best = Math.max(a ?? -1, b ?? -1);
-  return best < 0 ? null : best < SLOW_FPS;   // null: never visible, so no verdict
-}
-
-// \u2500\u2500 src/core/layout.js
-// Picks a layout from the card's own size (not the browser's), so it works in kiosk WebViews,
-// Echo Shows and rotated tablets.
-
-// Dashboard scaling (Settings \u2192 Layout \u2192 Size) is switched off until its control is redesigned: every display
-// renders at 100%. A display's saved `zoom` stays in its profile, unused. `true` brings back the slider and the saved scale.
-const SCALING = false;
-
-const LAYOUTS = ['wide', 'compact', 'mini', 'portrait', 'phone'];
-
-/**
- * @param {number} w CSS px width of the card  @param {number} h CSS px height
- * @param {string|null} [deviceType] from the device profile: a phone held upright keeps the phone layout on a wider screen
- * (large phones, folding phones, small display-size settings), up to 720 px
- */
-function autoLayout(w, h, deviceType = null) {
-  if (!(w > 0 && h > 0)) return 'wide';
-  if (w < h) return w < (deviceType === 'phone' ? 720 : 560) ? 'phone' : 'portrait';
-  if (h < 560) return 'mini';           // Echo Show 5 / Show 8 at 1.5\u00d7 density
-  if (h < 700 || w < 1100) return 'compact';
-  return 'wide';                         // 1280\u00d7800 tablets and larger
-}
-
-/**
- * Resolves the layout for a display profile. `zoom` is a percentage (100 = no scaling), ignored while scaling is off. `scale` is the
- * automatic enlargement for high-resolution computers (uiScale in device.js) and always applies.
- */
-function resolveLayout({width, height, layout = 'auto', zoom = 100, scaling = SCALING, deviceType = null, scale = 1}) {
-  const z = (scaling ? clampZoom(zoom) / 100 : 1) * scale;
-  const w = width / z, h = height / z;
-  const name = LAYOUTS.includes(layout) ? layout : autoLayout(w, h, deviceType);
-  return {name, width: Math.round(w), height: Math.round(h), zoom: z, tiny: name === 'mini' && h < 400};
-}
-
-function clampZoom(zoom) {
-  const n = Number(zoom);
-  return Number.isFinite(n) ? Math.min(140, Math.max(70, Math.round(n))) : 100;
-}
-
-// \u2500\u2500 src/core/arrange.js
-// Per-display arrangement of each section on the dashboard: the order items appear in and which are hidden.
-// A section is one list or grid: a room's devices ("room:kitchen"), the Rooms page floors ("rooms:upstairs"),
-// the Media player list ("players"), Security's lists ("doors-out", "cameras"\u2026). Hiding an item in one section
-// leaves it everywhere else (a light hidden from its room can still be a shortcut). Home Assistant is never changed.
-
-const SECTION_ID = /^[a-z]+(-[a-z]+)*(:[\w-]+)?$/;   // "doors-out", "room:kitchen"
-const ITEM_ID = /^[a-z_]+\.[\w]+$/;     // entity ids, plus "area.<id>" for rooms
-
-const HOME_CARDS = 'home-cards';        // Home's own cards, as "card.<id>" (homelayout.js)
-
-/** `ids` in this display's order for the section, without the hidden ones. New items go after ordered ones. */
-function arranged(p, section, ids) {
-  const hidden = new Set((p.hidden || {})[section] || []);
-  const order = (p.order || {})[section] || [];
-  const at = new Map(order.map((id, i) => [id, i]));
-  return ids.filter(id => !hidden.has(id))
-    .map((id, i) => [id, at.has(id) ? at.get(id) : order.length + i])
-    .sort((a, b) => a[1] - b[1]).map(x => x[0]);
-}
-
-function hiddenIn(p, section) {
-  const list = ((p.hidden || {})[section] || []).slice();
-  if (section === HOME_CARDS && p.statusCard === false) list.push('card.status');   // has a setting of its own
-  return list;
-}
-function isHidden(p, section, id) { return hiddenIn(p, section).includes(id); }
-
-/** Profile patch that hides or shows `id` in `section`. */
-function hidePatch(p, section, id, hide) {
-  if (section === HOME_CARDS && id === 'card.status') return {statusCard: !hide};
-  const list = ((p.hidden || {})[section] || []).filter(x => x !== id);
-  if (hide) list.push(id);
-  const hidden = {...(p.hidden || {})};
-  if (list.length) hidden[section] = list; else delete hidden[section];
-  return {hidden};
-}
-
-/** Profile patch that saves a new order for the section. */
-function orderPatch(p, section, ids) {
-  return {order: {...(p.order || {}), [section]: ids.slice(0, 300)}};
-}
-
-/** Cleans the hidden/order maps read from storage. */
-function cleanSections(v) {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
-  const out = {};
-  for (const [k, ids] of Object.entries(v).slice(0, 80)) {
-    if (!SECTION_ID.test(k) || !Array.isArray(ids)) continue;
-    const list = [...new Set(ids.filter(x => typeof x === 'string' && ITEM_ID.test(x)))].slice(0, 300);
-    if (list.length) out[k] = list;
-  }
-  return out;
-}
-
-// \u2500\u2500 src/core/homelayout.js
-// Where Home's cards sit on a display. Each kind of layout keeps its own arrangement, so a display that turns doesn't lose one:
-// three columns on a wide screen, one list from top to bottom in portrait and on a phone. Short landscape screens (compact, mini)
-// have room for one fixed arrangement only.
-const HOME_DEFAULTS = {
-  wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'sc']],
-  portrait: ['clock', 'glance', 'status', 'room', 'sc', 'agenda', 'people'],
-  phone: ['glance', 'status', 'sc', 'agenda', 'people'],
-};
-/** The kind of arrangement a layout uses, or null when its Home is fixed. */
-const homeKind = name => (HOME_DEFAULTS[name] ? name : null);
-
-/** Cleans a saved arrangement: every card exactly once. One that's missing goes back to where it started (its column, or the end of the list). */
-function cleanArrangement(kind, v) {
-  const base = HOME_DEFAULTS[kind], all = base.flat(), seen = new Set();
-  // People used to be part of Up next, and the weather part of the clock: an arrangement saved before each had its own card keeps it right below.
-  const after = (list, id, card) => list.flatMap(x => (Array.isArray(x) ? [after(x, id, card)] : x === id ? [id, card] : [x]));
-  for (const [id, card] of [['agenda', 'people'], ['clock', 'glance']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card)) v = after(v, id, card);
-  const take = list => (Array.isArray(list) ? list : []).filter(x => all.includes(x) && !seen.has(x) && seen.add(x));
-  if (kind !== 'wide') { const out = take(v); return [...out, ...all.filter(x => !seen.has(x))]; }
-  const cols = base.map((_, i) => take(Array.isArray(v) ? v[i] : null));
-  base.forEach((col, i) => cols[i].push(...col.filter(x => !seen.has(x))));
-  return cols;
-}
-const sameAs = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-/** {wide, portrait, phone}: only those that differ from the standard arrangement are kept. */
-function normalizeHomeLayout(v) {
-  const out = {};
-  if (v && typeof v === 'object' && !Array.isArray(v)) for (const kind of Object.keys(HOME_DEFAULTS)) {
-    if (!Array.isArray(v[kind])) continue;
-    const a = cleanArrangement(kind, v[kind]);
-    if (!sameAs(a, HOME_DEFAULTS[kind])) out[kind] = a;
-  }
-  return out;
-}
-/** Every card an arrangement can hold. */
-const homeCards = kind => HOME_DEFAULTS[kind].flat();
-/** The columns (or the one list) after a drag. Cards hidden from Home weren't on screen: they keep their place for when they're shown again. */
-function keepHidden(kind, before, lists) {
-  const old = kind === 'wide' ? before : [before], on = lists.flat();
-  const out = lists.map((l, i) => { const next = [...l]; (old[i] || []).forEach((id, at) => { if (!on.includes(id)) next.splice(Math.min(at, next.length), 0, id); }); return next; });
-  return kind === 'wide' ? out : out[0];
-}
-const homeArrangement = (p, kind) => p.homeLayout?.[kind] || HOME_DEFAULTS[kind];
-const homeMoved = (p, kind) => !!p.homeLayout?.[kind];
-
-/** Column widths for a wide Home: the one with the room's devices gets the most. Columns with no cards are left out. */
-function homeColumns(cols) {
-  return cols.filter(c => c.length).map(c => (c.includes('room') ? 'minmax(420px,1.5fr)' : 'minmax(300px,1fr)')).join(' ');
-}
-/** Grid areas for a portrait Home: full-width rows, except that Shortcuts and Up next, and the clock and the weather, share one when they're neighbors. */
-function homeAreas(list) {
-  const PAIRS = ['sc agenda', 'agenda sc', 'clock glance', 'glance clock'], rows = [];
-  for (let i = 0; i < list.length; i++) {
-    if (PAIRS.includes(`${list[i]} ${list[i + 1]}`)) { rows.push(`"${list[i]} ${list[i + 1]}"`); i++; } else rows.push(`"${list[i]} ${list[i]}"`);
-  }
-  return rows.join(' ');
-}
-
-// \u2500\u2500 src/core/pagelayout.js
-// Where the blocks of each page sit on a display (Home has its own file, homelayout.js). A page's blocks are its thermostats, lists,
-// floors and so on; which ones there are can change, so an arrangement is read against the page's standard one every time it's drawn.
-// Saved per page and per kind of layout, as columns of block ids: {climate: {wide: [['climate.up'], ['card.rooms'], ['climate.down']]}}.
-const LAYOUT_PAGES = ['rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts'];
-const LAYOUT_KINDS = ['wide', 'compact', 'mini', 'portrait', 'phone'], BLOCK_ID = /^[a-z_]+\.[\w-]+$/, MOST_COLUMNS = 4;
-
-/** Cleans what's saved: known pages and layouts, up to four columns, every block once. */
-function normalizePageLayouts(v) {
-  const out = {}, isMap = x => !!x && typeof x === 'object' && !Array.isArray(x);
-  if (!isMap(v)) return out;
-  for (const page of LAYOUT_PAGES) for (const kind of LAYOUT_KINDS) {
-    const cols = isMap(v[page]) && v[page][kind], seen = new Set();
-    if (!Array.isArray(cols)) continue;
-    const clean = cols.slice(0, MOST_COLUMNS).map(c => (Array.isArray(c) ? c : []).filter(id => typeof id === 'string' && BLOCK_ID.test(id) && !seen.has(id) && seen.add(id)).slice(0, 100));
-    if (seen.size) (out[page] ||= {})[kind] = clean;
-  }
-  return out;
-}
-
-/** The columns to draw: the saved ones, without blocks that aren't here now. A block that's new goes where the standard layout has it. */
-function arrangeBlocks(saved, std) {
-  if (!saved) return std;
-  const here = new Set(std.flat()), seen = new Set(), out = std.map(() => []);
-  saved.forEach((col, i) => col.forEach(id => { if (here.has(id) && !seen.has(id)) { seen.add(id); out[Math.min(i, out.length - 1)].push(id); } }));
-  std.forEach((col, i) => col.forEach(id => { if (!seen.has(id)) out[i].push(id); }));
-  return out;
-}
-const sameColumns = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-/** This display's columns for a page, or null while they're the standard ones. */
-function ownColumns(p, page, layoutName, std) {
-  const saved = p?.pageLayouts?.[page]?.[layoutName], cols = saved && arrangeBlocks(saved, std);
-  return cols && !sameColumns(cols, std) ? cols : null;
-}
-
-/** Profile patch for a page's new columns; null (or the standard ones) goes back to standard. Blocks that aren't here now keep their place. */
-function pageLayoutPatch(p, page, layoutName, cols, std) {
-  const {[layoutName]: saved, ...others} = p.pageLayouts?.[page] || {}, pageLayouts = {...p.pageLayouts};
-  if (cols && !sameColumns(cols, std)) {
-    const on = new Set(cols.flat()), next = cols.map(c => [...c]);
-    (saved || []).forEach((col, i) => col.forEach((id, at) => { if (!on.has(id)) { const c = next[Math.min(i, next.length - 1)]; c.splice(Math.min(at, c.length), 0, id); } }));
-    others[layoutName] = next;
-  }
-  if (Object.keys(others).length) pageLayouts[page] = others; else delete pageLayouts[page];
-  return {pageLayouts};
-}
-
-/** Blocks dealt across `n` columns in reading order. */
-const dealBlocks = (ids, n) => Array.from({length: n}, (_, c) => ids.filter((_id, i) => i % n === c));
-/** Columns filled up with empty ones to drag into. */
-const padColumns = (cols, n) => [...cols, ...Array.from({length: Math.max(0, n - cols.length)}, () => [])];
-/** Does this layout stack a page in one list, top to bottom? */
-const isStacked = layoutName => layoutName === 'portrait' || layoutName === 'phone';
-
-// \u2500\u2500 src/core/clock.js
-// Clock Mode: a dim, full-screen clock over the dashboard. It opens from the PG logo, on a schedule, or as this
-// display's screensaver after a while without a tap. Pure functions here; index.js does the opening and closing.
-
-/** Screensaver choices in seconds without a tap; 0 is off. */
-const CLOCK_IDLE = [0, 60, 120, 300, 600, 900, 1800];
-const CLOCK_MAX_ACTIONS = 4;
-/** A built-in quick action: the Home room's lights off. The others are entities, as in Home's shortcuts. */
-const LIGHTS_OFF = 'pg.lights_off';
-/** The schedule waits for this long without a tap before it opens, so it doesn't cover a display someone is using. */
-const SCHEDULE_QUIET_MS = 60e3;
-/** Closed by hand during the schedule, Clock Mode stays away until the display has been left alone this long. */
-const SCHEDULE_RESUME_MS = 5 * 60e3;
-
-/** Screensaver and schedule are off until chosen, so a display with its own screensaver keeps it. `actions` null: automatic (Lights off). */
-function defaultClock() {
-  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, actions: null};
-}
-
-const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
-
-/** Cleans the Clock Mode part of a profile; bad or missing values fall back to the defaults. */
-function normalizeClock(c) {
-  const d = defaultClock();
-  if (!c || typeof c !== 'object') return d;
-  const flag = k => (typeof c[k] === 'boolean' ? c[k] : d[k]);
-  return {
-    idle: CLOCK_IDLE.includes(+c.idle) ? +c.idle : d.idle,
-    schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
-    date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'),
-    actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
-  };
-}
-
-/** The quick actions to show: the chosen ones, or Lights off. */
-function clockActions(clock) { return clock.actions || [LIGHTS_OFF]; }
-
-const minutesOf = t => +t.slice(0, 2) * 60 + +t.slice(3);
-
-/**
- * When the schedule's current window started, or null outside it. A window may cross midnight (22:00\u201306:00: at 02:00 it
- * started yesterday). The same start and end means all day. The start is included and the end isn't.
- */
-function windowStart(clock, now = new Date()) {
-  if (!clock.schedule) return null;
-  const from = minutesOf(clock.from), to = minutesOf(clock.to), m = now.getHours() * 60 + now.getMinutes();
-  const inside = from < to ? m >= from && m < to : m >= from || m < to || from === to;
-  if (!inside) return null;
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - (m < from ? 1 : 0), Math.floor(from / 60), from % 60);
-}
-
-/**
- * Should Clock Mode open by itself now? 'schedule', 'idle' or null. `quietMs` is the time since the last tap (or since
- * the display woke); `closedAt` is when someone last closed Clock Mode by hand.
- */
-function clockDue(clock, {now = new Date(), quietMs = 0, closedAt = 0} = {}) {
-  const start = windowStart(clock, now);
-  if (start && quietMs >= (closedAt >= +start ? SCHEDULE_RESUME_MS : SCHEDULE_QUIET_MS)) return 'schedule';
-  return clock.idle && quietMs >= clock.idle * 1000 ? 'idle' : null;
-}
-
-/**
- * Should Kiosk Satellite's own screensaver wait? Only while Clock Mode is showing or is the one in charge: as this
- * display's screensaver, or during its scheduled hours. Otherwise Kiosk Satellite runs its own exactly as set there.
- */
-function holdsNative(clock, {open = false, now = new Date()} = {}) {
-  return open || clock.idle > 0 || !!windowStart(clock, now);
-}
-
-// \u2500\u2500 burn-in: once a minute the information moves a little further along a path that covers the free space \u2500\u2500
-
-const SHIFT_MAX_X = 110, SHIFT_MAX_Y = 80, SHIFT_EDGE = 14;
-/** How far the block can move from the middle each way and stay inside its area, clear of the edges. */
-function shiftRange(area, block) {
-  const room = (a, b, max) => Math.max(0, Math.min(max, Math.floor((a - b) / 2) - SHIFT_EDGE));
-  return {x: room(area.width, block.width, SHIFT_MAX_X), y: room(area.height, block.height, SHIFT_MAX_Y)};
-}
-/** A triangle wave from 0 to 1, to -1 and back, over `period` steps. */
-const wave = (step, period) => { const t = ((step / period) % 1 + 1) % 1; return t < .25 ? 4 * t : t < .75 ? 2 - 4 * t : 4 * t - 4; };
-/** The offset [x, y] at a step. The two periods share no factor, so the path crosses the whole area before it repeats. */
-function shiftAt(step, range) {
-  return [Math.round(range.x * wave(step, 23)) || 0, Math.round(range.y * wave(step, 13)) || 0];
-}
-
 // \u2500\u2500 src/core/profiles.js
 // Display profiles: what each screen in the house shows.
 // Stored in Home Assistant (frontend user data, so every tablet signed in as that user can see and
@@ -1903,7 +2158,7 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], sportsTeams: null, sportsPageTeams: null, sportsColumns: 3, nowPlaying: {compact: true, overlay: false, vinylAlignment: 'group', media: false}, roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
     navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
 }
 
@@ -1949,6 +2204,7 @@ function normalizeProfile(p, id = p?.id) {
   if (!p || typeof p !== 'object') return d;
   const str = (v, fb) => (typeof v === 'string' ? v.slice(0, 120) : fb);
   const list = v => (Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string'))] : null);
+  const teams = value => list(value)?.filter(s => /^sensor\.[\w]+$/.test(s)).slice(0, 24) ?? null;
   return {
     ...unknownFields(p, d),
     id: d.id,
@@ -1964,6 +2220,15 @@ function normalizeProfile(p, id = p?.id) {
     services: (list(p.services) || d.services).filter(s => SERVICES.includes(s)).concat(Array.isArray(p.services) && !(p.navV >= 2) ? ['alerts'] : [])
       .filter((s, i, a) => a.indexOf(s) === i).sort((x, y) => SERVICES.indexOf(x) - SERVICES.indexOf(y)),
     navV: 2,
+    nowPlaying: {
+      compact: p.nowPlaying?.compact !== false,
+      overlay: p.nowPlaying?.overlay === true,
+      vinylAlignment: p.nowPlaying?.vinylAlignment === 'sleeve' ? 'sleeve' : 'group',
+      media: p.nowPlaying?.media === true,
+    },
+    sportsTeams: teams(p.sportsTeams),
+    sportsPageTeams: teams(p.sportsPageTeams),
+    sportsColumns: Number.isInteger(p.sportsColumns) && p.sportsColumns >= 1 && p.sportsColumns <= 6 ? p.sportsColumns : d.sportsColumns,
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
     // Speakers and TVs on Home, in order, for each Home room this display has had (players.js). A room not in here is automatic.
     roomPlayers: cleanRoomPlayers(p.roomPlayers, p.homePlayers, str(p.room, null)),
@@ -2208,6 +2473,515 @@ function createProfileStore({connection, local = globalThis.localStorage, now = 
   };
 }
 
+// \u2500\u2500 src/ui/arrange.js
+// The shared press-and-hold pattern, as markup. Every list or grid that can be arranged is a "section":
+// its container carries data-section, each item carries data-hold (press and hold for the menu), and while the
+// section is being arranged its items wiggle, carry data-move (drag to reorder) and a red badge (hide).
+// Long lists drag by a grip on the right so the rest of the row still scrolls.
+
+
+
+
+
+/**
+ * Attributes and extras for one item. `cls` goes on the item's class list, `attrs` in its tag, `badge` and
+ * `grip` inside it. `on` is true while its section is being arranged (render no tap action then).
+ */
+function itemBits(ctx, section, id, {grip = false} = {}) {
+  const on = ctx.arrange === section;
+  return {
+    on,
+    cls: on ? ` wiggle${grip ? ' by-grip' : ''}` : '',
+    attrs: on ? `data-move="${esc(id)}"` : `data-hold="${esc(id)}" data-sec="${esc(section)}"`,
+    badge: on ? `<span class="rm" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}" role="button" aria-label="Hide">${icon('minus')}</span>` : '',
+    grip: on && grip ? `<span class="grip" aria-label="Drag to move">${icon('grip')}</span>` : '',
+  };
+}
+
+function sectionAttr(section) { return `data-section="${esc(section)}"`; }
+
+/** What a section is called in menus and in Settings. */
+function sectionLabel(m, section) {
+  const [kind, arg] = section.split(':');
+  if (kind === 'page') return PAGES.find(([id]) => id === arg)?.[1] || 'Page';
+  if (kind === 'room') return m.rooms[arg]?.name || 'Room';
+  if (kind === 'scenes') return `${m.rooms[arg]?.name || 'Room'} scenes`;
+  if (kind === 'rooms') return `Rooms \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other'}`;
+  if (kind === 'sensors') return `${m.rooms[arg]?.name || 'Room'} sensors`;
+  if (kind === 'climate') return `Climate \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other rooms'}`;
+  return {players: 'Speakers & TVs', locks: 'Locks & garage', 'doors-out': 'Outside doors', 'doors-in': 'Inside doors',
+    cameras: 'Cameras', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'sports-teams': 'Sports', 'home-cards': 'Home', 'home-media': 'Home speakers & TVs'}[kind] || section;
+}
+
+/** Name of anything a section can hold: an entity or a room ("area.<id>"). */
+function itemName(m, id) {
+  if (id.startsWith('card.')) return HOME_CARD_INFO[id.slice(5)]?.[0] || 'Card';
+  if (id.startsWith('area.')) return m.rooms[id.slice(5)]?.name || id.slice(5);
+  const e = m.entities[id] || m.sensors?.[id] || m.readings?.[id];
+  return e ? (e.kind === 'action' ? e.fullName || e.name : e.name) : id;
+}
+
+/** The floating bar shown while a section is being arranged. */
+function arrangeBar(ctx) {
+  const s = ctx.arrange;
+  if (!s) return '';
+  const from = {'page:climate': 'thermostats', 'page:tasks': 'todos'}[s] || s;   // what a page's blocks are hidden from
+  const n = s === 'shortcuts' || s === 'home-media' ? 0 : hiddenIn(ctx.p, from).length, hides = !s.startsWith('page:') || from !== s;
+  return `<div class="arrange-bar" role="toolbar" aria-label="Arranging ${esc(sectionLabel(ctx.m, s))}">
+    <span>${icon('grip')}<b>${esc(sectionLabel(ctx.m, s))}</b><small>Drag to move${hides ? ` \u00b7 tap \u2212 to ${s === 'shortcuts' || s === 'home-media' ? 'remove' : 'hide'}` : ''}</small></span>
+    ${n ? `<button class="chip" data-act="show-hidden" data-sec="${esc(from)}">${icon('eyeoff')}Hidden (${n})</button>` : ''}
+    <button class="chip accent" data-act="arrange-done">Done</button></div>`;
+}
+
+/** Sheet listing what's hidden in one section (or every section), each with Show. */
+function hiddenSheet(ctx, section) {
+  const sections = section ? [section] : Object.keys(ctx.p.hidden || {});
+  const groups = sections.map(s => [s, hiddenIn(ctx.p, s)]).filter(([, ids]) => ids.length);
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('eyeoff')}</span><div><h2>Hidden${section ? ` from ${esc(sectionLabel(ctx.m, section))}` : ''}</h2><span>On this display only</span></div>
+      <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
+}
+
+function hiddenGroup(m, s, ids, title = true) {
+  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(itemName(m, id))}</span><button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
+}
+
+/** A button that opens one of Settings' sections (SETTINGS_PAGES in settings.js), for a page that has nothing to show. */
+const settingsLink = (section, label) => `<button class="chip" data-act="set-open" data-v="${section}">${icon('settings')}${label}</button>`;
+
+// \u2500\u2500 src/ui/custom-pages.js
+// Keep Lovelace elements mounted while PG Dash updates the surrounding page.
+
+
+
+
+
+function parseCustomPages(pages) {
+  const result = new Map();
+  for (const [slug, page] of Object.entries(pages || {})) {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || typeof page?.title !== 'string' || !page.title.trim() || !Array.isArray(page.cards) || !page.cards.length) continue;
+    result.set(`custom-${slug}`, page);
+  }
+  return result;
+}
+
+const sportsTeamIds = (profile, page, onPage = false) =>
+  (onPage ? profile?.sportsPageTeams : null) ?? profile?.sportsTeams
+    ?? page.cards.filter(card => card?.type === 'custom:teamtracker-card').map(card => card.entity);
+
+function sportsCards(page, teamIds) {
+  if (!page || !teamIds) return page?.cards || [];
+  const defaults = new Map(page.cards.filter(card => card?.type === 'custom:teamtracker-card').map(card => [card.entity, card]));
+  return [...teamIds.map(entity => defaults.get(entity) || {type: 'custom:teamtracker-card', entity}),
+    ...page.cards.filter(card => card?.type !== 'custom:teamtracker-card')];
+}
+
+function sportsTeamOptions(states, page, selected) {
+  const ids = new Set([...selected, ...page.cards.filter(card => card?.type === 'custom:teamtracker-card').map(card => card.entity)]);
+  for (const [id, state] of Object.entries(states)) {
+    if (id.startsWith('sensor.') && (id.startsWith('sensor.team_tracker_') || (state.attributes?.sport && state.attributes?.team_abbr && state.attributes?.opponent_abbr))) ids.add(id);
+  }
+  return [...ids].filter(id => typeof id === 'string').map(id => [id, states[id]?.attributes?.friendly_name || id]).sort((a, b) => a[1].localeCompare(b[1]));
+}
+
+const sportsCardId = card => card?.type === 'custom:teamtracker-card' && /^sensor\.[\w]+$/.test(card.entity) ? card.entity : null;
+const embeddedGridStyle = columns => columns ? ` style="--card-min:calc((100% - var(--gap) * ${columns - 1}) / ${columns})"` : '';
+
+function visibleSportsCards(cards, profile) {
+  return cards.filter(card => !sportsCardId(card) || !isHidden(profile, 'sports-teams', card.entity));
+}
+
+function renderCustomPage(id, page, revision, ctx) {
+  const sports = id === 'custom-sports';
+  if (sports && ctx?.arrange === 'sports-teams') return renderSportsArrangement(page, ctx);
+  return `<div class="view custom-page" data-key="${id}-${revision}">
+    <div class="page-h"><h1>${esc(page.title)}</h1></div>
+    ${page.cards.length || !sports ? renderEmbeddedCards(page.cards, id, revision, page.columns)
+      : '<button class="chip" data-act="set-open" data-v="sports">Manage teams in Sports settings</button>'}
+  </div>`;
+}
+
+function renderEmbeddedCards(cards, id, revision, columns) {
+  return `<div class="custom-page-grid" data-embedded-cards="${id}" data-key="embedded-${id}-${revision}"${embeddedGridStyle(columns)}>
+    ${cards.map((card, index) => {
+      const team = id === 'custom-sports' && sportsCardId(card);
+      const hold = team ? ` ${itemBits({}, 'sports-teams', team).attrs}` : '';
+      return `<div class="card custom-page-card" data-custom-card="${index}" data-keep${hold}></div>`;
+    }).join('')}
+  </div>`;
+}
+
+function renderSportsArrangement(page, ctx) {
+  const teams = [...new Set(page.cards.map(sportsCardId).filter(Boolean))];
+  const tiles = teams.map(id => {
+    const bits = itemBits(ctx, 'sports-teams', id);
+    const name = ctx.states[id]?.attributes?.friendly_name || id;
+    return `<div class="hcard${bits.cls}" ${bits.attrs} data-key="sport-${esc(id)}">${bits.badge}<span class="ic">${icon('trophy')}</span><b>${esc(name)}</b><span class="gp">${icon('grip')}</span></div>`;
+  }).join('');
+  return `<div class="view custom-page" data-key="arrange-sports"><div class="page-h"><h1>Arrange Sports</h1></div>
+    <div class="custom-page-grid" data-section="sports-teams"${embeddedGridStyle(page.columns)}>${tiles}</div></div>`;
+}
+
+function sportsMenuSheet(ctx, id) {
+  const name = id ? ctx.states[id]?.attributes?.friendly_name || id : 'Sports';
+  const row = (attrs, glyph, label, note) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(glyph)}</span>${label}<span>${note}</span></button>`;
+  return `<div class="sheet-h"><span class="iconbtn">${icon('trophy')}</span><div><h2>${esc(name)}</h2><span>Sports page on this display</span></div>
+    <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="actions-list">
+      ${row('data-act="page-arrange" data-v="custom-sports"', 'grip', id ? 'Move' : 'Adjust layout', 'Drag teams into order')}
+      ${id ? row(`data-act="hide-item" data-sec="sports-teams" data-id="${esc(id)}"`, 'eyeoff', 'Hide', 'Show it again from Hidden Items') : ''}
+      ${row('data-act="set-open" data-v="sports"', 'settings', 'Sports settings', 'Teams and cards per row')}
+    </div>`;
+}
+
+function renderHomeCarousel(page, revision, index, paused, ctx) {
+  const control = (action, label, glyph) => `<button class="iconbtn sm" data-act="carousel-${action}" aria-label="${label}" title="${label}">${icon(glyph)}</button>`;
+  const controls = page.cards.length > 1 ? `<div class="end">
+    ${control('prev', 'Previous score', 'chev')}
+    <span class="sub">${index + 1} / ${page.cards.length}</span>
+    ${control('next', 'Next score', 'chev')}
+    ${control('pause', paused ? 'Resume rotation' : 'Pause rotation', paused ? 'play' : 'pause')}
+  </div>` : '';
+  return `<section class="home-carousel" data-key="home-carousel"${cardHold(ctx, 'sports')} aria-label="${esc(page.title)}">
+    <div class="page-h"><h2>${esc(page.title)}</h2>${controls}</div>
+    <div class="home-carousel-slides" data-key="embedded-carousel-${revision}">
+      ${page.cards.map((_, i) => `<div class="card custom-page-card" data-custom-card="${i}" data-keep ${i === index ? '' : 'inert aria-hidden="true"'}></div>`).join('')}
+    </div>
+  </section>`;
+}
+
+async function mountCustomCard(host, config, getHass) {
+  const fail = (err) => {
+    const message = document.createElement('p');
+    message.className = 'tile custom-card-error';
+    message.textContent = `Could not load ${config?.type || 'card'}: ${err.message || err}`;
+    host.replaceChildren(message);
+    host.updateHass = null;
+  };
+  if (host.updateHass) {
+    try { host.updateHass(getHass()); } catch (err) { fail(err); }
+    return;
+  }
+  if (host.cardRequested) return;
+  host.cardRequested = true;
+  try {
+    if (typeof config?.type !== 'string' || !config.type) throw new Error('a Lovelace card type is required');
+    if (/^custom:pg-dash(?:-next|-solace)?$/.test(config.type)) throw new Error('PG Dash cannot embed itself');
+    const helpers = await window.loadCardHelpers?.();
+    if (!helpers?.createCardElement) throw new Error('Home Assistant card helpers are unavailable');
+    if (!host.isConnected) return;
+    const card = await helpers.createCardElement(structuredClone(config));
+    if (!host.isConnected) return;
+    host.updateHass = hass => { card.hass = hass; };
+    host.updateHass(getHass());
+    host.appendChild(card);
+    if (card.localName === 'lh-now-playing-card' && host.parentElement?.dataset.embeddedCards === 'nowplaying') {
+      const style = document.createElement('style');
+      style.textContent = `
+        ha-card {
+          background: transparent;
+          border: 0;
+          box-shadow: none;
+          backdrop-filter: none;
+          -webkit-backdrop-filter: none;
+        }
+        ha-card:focus-visible { outline-offset: -3px; }
+      `;
+      style.textContent += `
+        :host([compact]) ha-card {
+          min-height: var(--np-height, 180px);
+          aspect-ratio: var(--np-ratio, 8/3);
+          grid-template-columns: var(--np-art-column, 52%) minmax(0, 1fr);
+        }
+        :host([compact]) .scene { min-height: var(--np-scene-height, 0px); }
+        :host([compact]) .scene:not(.vinyl) .sleeve {
+          width: var(--np-art-width, 65%);
+          border-radius: var(--np-art-radius, 0px);
+          overflow: hidden;
+        }
+        :host([compact]) .details { padding: var(--np-details-padding, 16px 20px 32px 8px); }
+        :host([compact]) .title { font-size: var(--np-title-size, 20px); }
+        :host([compact]) .artist { font-size: var(--np-artist-size, 16px); }
+        :host([compact]) .album { font-size: var(--np-album-size, 13px); }
+        @container (max-width: 420px) {
+          :host([compact]) .details { padding: var(--np-details-padding, 16px 12px 32px 8px); }
+          :host([compact]) .title { font-size: var(--np-title-size, 17px); }
+          :host([compact]) .artist { font-size: var(--np-artist-size, 14px); }
+          :host([compact]) .album { font-size: var(--np-album-size, 12px); }
+        }
+      `;
+      card.shadowRoot?.append(style);
+    }
+    if (card.localName === 'teamtracker-card') {
+      await card.updateComplete;
+      if (card.shadowRoot) {
+        const style = document.createElement('style');
+        style.textContent = `
+          .team-bg, .opponent-bg { display: none; }
+          ha-card {
+            background: transparent;
+            border: 0;
+            border-radius: var(--ha-card-border-radius);
+            box-shadow: none;
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+          }
+          ha-card > .card { border-radius: inherit; box-shadow: none; }
+          ha-card > .card { padding: var(--sports-padding, 16px 16px 20px); font-size: var(--sports-font, inherit); }
+          .team { min-width: 0; }
+          .team img { max-width: min(100%, var(--sports-logo-width, 90px)); }
+          .logo { max-height: var(--sports-logo-height, 6.5em); object-fit: contain; }
+          .name { font-size: var(--sports-name-size, 1.4em); line-height: 1.2; overflow-wrap: anywhere; }
+          .gameday, .gamedate, .gametime, .pre-row1 { height: auto; line-height: 1.25; }
+          .gameday { font-size: var(--sports-date-size, 1.4em); }
+          .line { background-color: var(--divider-color); margin: var(--sports-line-margin, 10px 0); }
+          .pre-row1 { gap: var(--sports-row-gap, .5em); align-items: start; }
+          .pre-row1 > * { min-width: 0; overflow-wrap: anywhere; }
+          .pre-row1 .odds, .overunder { text-align: end; }
+
+          .in-row1, .in-row2, .pre-row2, .pre-row3 {
+            height: auto;
+            align-items: start;
+            gap: 0.5em;
+            line-height: 1.35;
+          }
+          .in-row1 > *, .in-row2 > *, .pre-row2 > *, .pre-row3 > * {
+            min-width: 0;
+            overflow-wrap: anywhere;
+          }
+          .location { flex: 1 1 40%; }
+          .network { flex: 1 1 60%; text-align: end; }
+        `;
+        card.shadowRoot.append(style);
+      }
+    }
+  } catch (err) {
+    if (host.isConnected) fail(err);
+  }
+}
+
+// \u2500\u2500 src/ui/solace-logo.js
+// Embed the supplied JPEG so the dashboard installs as a single JavaScript module.
+const SOLACE_LOGO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQABLAEsAAD/4QESRXhpZgAATU0AKgAAAAgACAEOAAIAAAA9AAAAbgESAAMAAAABAAEAAAEaAAUAAAABAAAArAEbAAUAAAABAAAAtAEoAAMAAAABAAIAAAE7AAIAAAAOAAAAvIKYAAIAAAAhAAAAyodpAAQAAAABAAAA7AAAAABGcm9nIFdlYXJpbmcgSGVhZHBob25lcyAtLS0gSW1hZ2UgYnkgwqkgQ2hyaXMgQ29sbGlucy9DT1JCSVMAAAAAASwAAAABAAABLAAAAAFDaHJpcyBDb2xsaW5zAMKpIENvcmJpcy4gIEFsbCBSaWdodHMgUmVzZXJ2ZWQuAAAAAqACAAQAAAABAAAAwaADAAQAAAABAAAAwQAAAAD/4Q1/aHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wLwA8P3hwYWNrZXQgYmVnaW49Iu+7vyIgaWQ9Ilc1TTBNcENlaGlIenJlU3pOVGN6a2M5ZCI/PiA8eDp4bXBtZXRhIHhtbG5zOng9ImFkb2JlOm5zOm1ldGEvIiB4OnhtcHRrPSJYTVAgQ29yZSA1LjQuMCI+IDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+IDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOmRjPSJodHRwOi8vcHVybC5vcmcvZGMvZWxlbWVudHMvMS4xLyIgeG1sbnM6cGhvdG9zaG9wPSJodHRwOi8vbnMuYWRvYmUuY29tL3Bob3Rvc2hvcC8xLjAvIiBwaG90b3Nob3A6SGVhZGxpbmU9IkZyb2cgV2VhcmluZyBIZWFkcGhvbmVzIiBwaG90b3Nob3A6SW5zdHJ1Y3Rpb25zPSJGb3IgbGF0ZXN0IHJlc3RyaWN0aW9ucyBjaGVjayB3d3cuY29yYmlzaW1hZ2VzLmNvbSIgcGhvdG9zaG9wOlNvdXJjZT0iQ29yYmlzIiBwaG90b3Nob3A6Q3JlZGl0PSLCqSBDaHJpcyBDb2xsaW5zL0NPUkJJUyIgcGhvdG9zaG9wOlRyYW5zbWlzc2lvblJlZmVyZW5jZT0iMTQwOTQ2NDciPiA8ZGM6dGl0bGU+IDxyZGY6QWx0PiA8cmRmOmxpIHhtbDpsYW5nPSJ4LWRlZmF1bHQiPkNTTTAwMTkyMzwvcmRmOmxpPiA8L3JkZjpBbHQ+IDwvZGM6dGl0bGU+IDxkYzpjcmVhdG9yPiA8cmRmOlNlcT4gPHJkZjpsaT5DaHJpcyBDb2xsaW5zPC9yZGY6bGk+IDwvcmRmOlNlcT4gPC9kYzpjcmVhdG9yPiA8ZGM6c3ViamVjdD4gPHJkZjpCYWc+IDxyZGY6bGk+YW1waGliaWFuPC9yZGY6bGk+IDxyZGY6bGk+YW5pbWFsczwvcmRmOmxpPiA8cmRmOmxpPmF1ZGlvIGVxdWlwbWVudDwvcmRmOmxpPiA8cmRmOmxpPmVuam95bWVudDwvcmRmOmxpPiA8cmRmOmxpPmZyb2c8L3JkZjpsaT4gPHJkZjpsaT5mdW48L3JkZjpsaT4gPHJkZjpsaT5oZWFkcGhvbmVzPC9yZGY6bGk+IDxyZGY6bGk+bGlzdGVuaW5nPC9yZGY6bGk+IDxyZGY6bGk+bG91ZDwvcmRmOmxpPiA8cmRmOmxpPm11c2ljPC9yZGY6bGk+IDxyZGY6bGk+bm9ib2R5PC9yZGY6bGk+IDwvcmRmOkJhZz4gPC9kYzpzdWJqZWN0PiA8ZGM6ZGVzY3JpcHRpb24+IDxyZGY6QWx0PiA8cmRmOmxpIHhtbDpsYW5nPSJ4LWRlZmF1bHQiPkZyb2cgV2VhcmluZyBIZWFkcGhvbmVzIC0tLSBJbWFnZSBieSDCqSBDaHJpcyBDb2xsaW5zL0NPUkJJUzwvcmRmOmxpPiA8L3JkZjpBbHQ+IDwvZGM6ZGVzY3JpcHRpb24+IDxkYzpyaWdodHM+IDxyZGY6QWx0PiA8cmRmOmxpIHhtbDpsYW5nPSJ4LWRlZmF1bHQiPsKpIENvcmJpcy4gIEFsbCBSaWdodHMgUmVzZXJ2ZWQuPC9yZGY6bGk+IDwvcmRmOkFsdD4gPC9kYzpyaWdodHM+IDwvcmRmOkRlc2NyaXB0aW9uPiA8L3JkZjpSREY+IDwveDp4bXBtZXRhPiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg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';
+
+// \u2500\u2500 src/core/hass.js
+// Reads Home Assistant's registries over the frontend's existing websocket connection.
+
+/** Loads areas, floors, devices and entity display info. Missing APIs (older HA) degrade to empty lists. */
+async function loadRegistries(connection) {
+  const ask = type => connection.sendMessagePromise({type}).catch(() => null);
+  const [areas, floors, devices, display] = await Promise.all([
+    ask('config/area_registry/list'), ask('config/floor_registry/list'),
+    ask('config/device_registry/list'), ask('config/entity_registry/list_for_display'),
+  ]);
+  return {
+    areas: areas || [], floors: floors || [],
+    devices: (devices || []).map(d => ({id: d.id, name: d.name_by_user || d.name, rawName: d.name || null, area_id: d.area_id, manufacturer: d.manufacturer || null, model: d.model || null, entry_type: d.entry_type || null})),
+    entities: fromDisplayRegistry(display),
+  };
+}
+
+/** `list_for_display` uses short keys; this expands them. Categories 0/1 are config/diagnostic. */
+function fromDisplayRegistry(display) {
+  if (!display?.entities) return [];
+  const cats = display.entity_categories || {};
+  return display.entities.map(e => ({
+    entity_id: e.ei, device_id: e.di || null, area_id: e.ai || null, name: e.en || '',
+    has_entity_name: !!e.hn, platform: e.pl || null, entity_category: e.ec != null ? (cats[e.ec] || 'other') : null, hidden: !!e.hb,
+  }));
+}
+
+// \u2500\u2500 src/core/issues.js
+// "Needs attention" rules for the Home page and the Good Night check.
+// Safety rule: a lock that isn't answering is reported as unconfirmed, never as locked.
+
+// An outside door or window left open this long is worth a mention.
+const OPEN_TOO_LONG = 10 * 60000;
+
+/**
+ * @param {ReturnType<import('./model.js').buildModel>} model
+ * @param {object} [opts]
+ * @param {string[]} [opts.commonRooms] rooms whose lights count as "left on in common areas"
+ * @param {boolean} [opts.evening] include the lights-left-on rule
+ * @returns {Array<{key:string, severity:'bad'|'warn'|'info', title:string, detail:string, action?:string, entities:string[]}>}
+ */
+function findIssues(model, {commonRooms = [], evening = false, now = Date.now()} = {}) {
+  const out = [];
+  // A garage door often has both an opener (cover) and a contact sensor. When they share a name, the opener's
+  // row (which can close it) stands for both.
+  const garageNames = new Set(Object.values(model.entities)
+    .filter(e => e.kind === 'cover' && e.deviceClass === 'garage' && e.available && (e.state === 'open' || e.state === 'opening'))
+    .map(e => e.fullName.toLowerCase()));
+  for (const e of Object.values(model.entities)) {
+    if (e.kind === 'lock') {
+      if (!e.available) out.push({key: `offline:${e.id}`, severity: 'bad', title: `${e.name} offline`, detail: "Can't confirm it's locked", entities: [e.id]});
+      else if (e.jammed) out.push({key: `jammed:${e.id}`, severity: 'bad', title: `${e.name} jammed`, detail: 'Check the door', entities: [e.id]});
+      else if (e.locked === false) out.push({key: `unlocked:${e.id}`, severity: 'warn', title: `${e.name} unlocked`, detail: 'Tap to lock', action: 'lock', entities: [e.id]});
+    } else if (e.kind === 'safety' && e.alarm) {
+      const what = {smoke: 'Smoke', carbon_monoxide: 'Carbon monoxide', gas: 'Gas', moisture: 'Water leak'}[e.deviceClass] || 'Alarm';
+      out.push({key: `safety:${e.id}`, severity: 'bad', title: `${what} detected`, detail: e.fullName, entities: [e.id]});
+    } else if (e.kind === 'opening' && e.where !== 'inside' && e.available && e.open && e.since && now - e.since > OPEN_TOO_LONG && !garageNames.has(e.name.toLowerCase())) {
+      out.push({key: `open:${e.id}`, severity: 'warn', title: `${e.name} open`, detail: `Open for ${Math.floor((now - e.since) / 6e4)} min`, entities: [e.id]});
+    } else if (e.kind === 'cover' && e.deviceClass === 'garage' && e.available && (e.state === 'open' || e.state === 'opening')) {
+      out.push({key: `garage:${e.id}`, severity: 'warn', title: `${e.fullName} open`, detail: 'Tap to close', action: 'close', entities: [e.id]});
+    }
+  }
+  if (evening && commonRooms.length) {
+    const on = commonRooms.flatMap(r => model.rooms[r]?.lights || []).filter(id => model.entities[id]?.on);
+    if (on.length) {
+      const names = [...new Set(on.map(id => model.rooms[model.entities[id].room].name))];
+      out.push({key: 'common-lights', severity: 'info', title: `${on.length} light${on.length > 1 ? 's' : ''} on`,
+        detail: names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : ''), action: 'turn_off', entities: on});
+    }
+  }
+  const rank = {bad: 0, warn: 1, info: 2};
+  return out.sort((a, b) => rank[a.severity] - rank[b.severity]);
+}
+
+// \u2500\u2500 src/core/voice.js
+// The voice assistant on the display showing PG Dash. Kiosk Satellite joins Home Assistant as an ESPHome device,
+// and its built-in Voice Satellite has a "VS Mute" switch (on = muted). Unmuting the switch makes Kiosk Satellite
+// start its wake-word engine; muting releases it. The switch is the real setting, and every change to it
+// (here, in HA, by an automation, or on the tablet) arrives as a state update, so the button keeps in step.
+
+const lower = s => String(s || '').trim().toLowerCase();
+const slug = s => lower(s).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+
+/**
+ * Finds this display's mute switch. It needs Kiosk Satellite's own device name (`getDeviceInfo().name`). The
+ * switch is the one on the HA device of that name (HA's own or a rename), whose entity is "VS Mute" or ends in
+ * `_vs_mute`. Without registries it looks for the friendly name "<device> VS Mute", then the default entity id.
+ */
+function findMuteSwitch({kioskName, devices = [], entities = [], states = {}}) {
+  if (!kioskName) return null;
+  const want = lower(kioskName);
+  const isMute = e => e.entity_id.startsWith('switch.') && (lower(e.name) === 'vs mute' || e.entity_id.endsWith('_vs_mute'));
+  const devIds = new Set(devices.filter(d => lower(d.name) === want || lower(d.rawName) === want).map(d => d.id));
+  const byDevice = entities.find(e => devIds.has(e.device_id) && isMute(e));
+  if (byDevice) return byDevice.entity_id;
+  const byName = Object.keys(states).find(id => id.startsWith('switch.') && lower(states[id].attributes?.friendly_name) === `${want} vs mute`);
+  if (byName) return byName;
+  const byId = `switch.${slug(kioskName)}_vs_mute`;
+  return states[byId] ? byId : null;
+}
+
+/**
+ * The microphone button's state: `muted`, `live` (unmuted), `unavailable` (a Kiosk Satellite display PG Dash
+ * can't control yet), or `none` (not supported here: no button), plus the switch and, when
+ * unavailable, a short reason and what's needed to make it work. `pending` is a tap not yet confirmed by HA.
+ */
+function micState({kiosk, kioskName, kioskChecked, devices, entities, states, pending}) {
+  const off = (why, fix) => ({status: 'unavailable', entity: null, why, fix});
+  // Displays without Kiosk Satellite (a browser, the Companion app) can't have it: the button isn't shown there.
+  if (!kiosk) return {status: 'none', entity: null, why: '', fix: ''};
+  if (!kioskName) return kioskChecked
+    ? off("Kiosk Satellite didn't say which device this is.", 'Update Kiosk Satellite to a version that reports its device name, then reload this page.')
+    : {status: 'none', entity: null, why: '', fix: ''};   // still asking the app; nothing shows yet
+  const entity = findMuteSwitch({kioskName, devices, entities, states});
+  if (!entity) return off(`Home Assistant has no voice mute switch for \u201c${kioskName}\u201d.`,
+    `Add this display to Home Assistant (Settings \u2192 Devices & services \u2192 ESPHome; Kiosk Satellite joins as an ESPHome device) and turn on its voice assistant in Kiosk Satellite. Its \u201cVS Mute\u201d switch must be enabled, and the device's name in Home Assistant should match \u201c${kioskName}\u201d.`);
+  const st = states[entity]?.state;
+  if (st !== 'on' && st !== 'off') return {...off(`${kioskName} isn't connected to Home Assistant right now.`,
+    'Check that Kiosk Satellite is running and on the network. The button comes back when Home Assistant can reach it again.'), entity};
+  // A tap shows its result at once; HA's own state wins once it moves or after a few seconds.
+  const muted = pending && pending.until > Date.now() && pending.stamp === states[entity].last_updated ? pending.muted : st === 'on';
+  return {status: muted ? 'muted' : 'live', entity, why: '', fix: ''};
+}
+
+/** The service call that mutes (switch on) or unmutes (switch off) the voice assistant. */
+function muteMicCalls(entity, muted) {
+  return [{domain: 'switch', service: muted ? 'turn_on' : 'turn_off', data: {entity_id: entity}}];
+}
+
+/** The button's accessible label: what a tap will do. */
+function micLabel(s) {
+  return s.status === 'live' ? 'Mute microphone' : s.status === 'muted' ? 'Unmute microphone' : 'Microphone unavailable';
+}
+
+// \u2500\u2500 src/core/motion.js
+// Motion for this display. Two settings: Animations (on/off) and Background motion (auto/on/off).
+//   'on'     the wallpaper drifts; short transitions (page changes, panels, toasts) and live icons (fan spin) run
+//   'lite'   Auto found this display too slow: the wallpaper holds still, panels get a plain dim, transitions stay
+//   'still'  Background motion is off: the wallpaper holds still, everything else moves
+//   'off'    the device asks for reduced motion: nothing moves
+//   'static' Animations off (low-power mode): nothing moves and nothing is blurred
+
+const SLOW_FPS = 30;   // below this, with the wallpaper drifting, Auto stops the drift
+
+/** What this display does: {mode, why}. `reduced` is prefers-reduced-motion; `slow` is the frame check's verdict. */
+function motionState(pref, {animations = true, reduced = false, slow = false} = {}) {
+  if (!animations) return {mode: 'static', why: 'Off \u00b7 everything holds still, for older or slower displays'};
+  if (reduced) return {mode: 'off', why: 'Still \u00b7 the device asks for reduced motion'};
+  if (pref === 'off') return {mode: 'still', why: 'The background holds still'};
+  if (pref === 'on') return {mode: 'on', why: 'The background moves slowly'};
+  if (slow) return {mode: 'lite', why: 'Background held still \u00b7 this display was slow to animate'};
+  return {mode: 'on', why: 'The background moves slowly \u00b7 stops by itself on slow displays'};
+}
+
+/** Frames per second over `ms`, or null if the page was hidden meanwhile (no frames are drawn then). */
+function sampleFps(ms = 2000, raf = requestAnimationFrame, now = () => performance.now(), hidden = () => document.hidden) {
+  return new Promise(resolve => {
+    let n = 0, t0 = null;
+    const tick = t => {
+      if (hidden()) return resolve(null);
+      if (t0 === null) t0 = now();
+      else n++;
+      const dt = now() - t0;
+      if (dt < ms) raf(tick);
+      else resolve(n * 1000 / dt);
+    };
+    raf(tick);
+  });
+}
+
+/** Two samples a few seconds apart; the better one counts, so one busy moment (an update, a reload) doesn't decide it. */
+async function isSlow(sample = sampleFps, wait = ms => new Promise(r => setTimeout(r, ms))) {
+  const a = await sample();
+  await wait(4000);
+  const b = await sample();
+  const best = Math.max(a ?? -1, b ?? -1);
+  return best < 0 ? null : best < SLOW_FPS;   // null: never visible, so no verdict
+}
+
+// \u2500\u2500 src/core/layout.js
+// Picks a layout from the card's own size (not the browser's), so it works in kiosk WebViews,
+// Echo Shows and rotated tablets.
+
+// Dashboard scaling (Settings \u2192 Layout \u2192 Size) is switched off until its control is redesigned: every display
+// renders at 100%. A display's saved `zoom` stays in its profile, unused. `true` brings back the slider and the saved scale.
+const SCALING = false;
+
+const LAYOUTS = ['wide', 'compact', 'mini', 'portrait', 'phone'];
+
+/**
+ * @param {number} w CSS px width of the card  @param {number} h CSS px height
+ * @param {string|null} [deviceType] from the device profile: a phone held upright keeps the phone layout on a wider screen
+ * (large phones, folding phones, small display-size settings), up to 720 px
+ */
+function autoLayout(w, h, deviceType = null) {
+  if (!(w > 0 && h > 0)) return 'wide';
+  if (w < h) return w < (deviceType === 'phone' ? 720 : 560) ? 'phone' : 'portrait';
+  if (h < 560) return 'mini';           // Echo Show 5 / Show 8 at 1.5\u00d7 density
+  if (h < 700 || w < 1100) return 'compact';
+  return 'wide';                         // 1280\u00d7800 tablets and larger
+}
+
+/**
+ * Resolves the layout for a display profile. `zoom` is a percentage (100 = no scaling), ignored while scaling is off. `scale` is the
+ * automatic enlargement for high-resolution computers (uiScale in device.js) and always applies.
+ */
+function resolveLayout({width, height, layout = 'auto', zoom = 100, scaling = SCALING, deviceType = null, scale = 1}) {
+  const z = (scaling ? clampZoom(zoom) / 100 : 1) * scale;
+  const w = width / z, h = height / z;
+  const name = LAYOUTS.includes(layout) ? layout : autoLayout(w, h, deviceType);
+  return {name, width: Math.round(w), height: Math.round(h), zoom: z, tiny: name === 'mini' && h < 400};
+}
+
+function clampZoom(zoom) {
+  const n = Number(zoom);
+  return Number.isFinite(n) ? Math.min(140, Math.max(70, Math.round(n))) : 100;
+}
+
 // \u2500\u2500 src/core/time.js
 // Time-of-day helpers: wallpaper phase, greeting, clock and agenda formatting.
 
@@ -2352,7 +3126,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;str
 .app{position:absolute;inset:0;display:grid;grid-template-columns:92px 1fr}
 .rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 0 16px;position:relative;z-index:5}
 .logo{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;margin-bottom:14px;background:var(--glass);border:1px solid var(--stroke);box-shadow:var(--sheen);backdrop-filter:blur(30px) saturate(1.6);-webkit-backdrop-filter:blur(30px) saturate(1.6)}
-.logo b{font-size:12.5px;font-weight:700;letter-spacing:.02em;border:1.6px solid currentColor;border-radius:5px;width:26px;height:26px;display:grid;place-items:center}
+.logo img{display:block;width:100%;height:100%;min-height:0;object-fit:cover;border-radius:inherit}
 .navbtn{position:relative;width:72px;padding:9px 0 7px;border-radius:20px;display:grid;justify-items:center;gap:4px;color:var(--ink3);font-size:11px;font-weight:550;letter-spacing:.01em;transition:color .25s}
 .navbtn .pill{width:56px;height:32px;border-radius:16px;display:grid;place-items:center;transition:background .35s var(--ease),transform .35s var(--spring)}
 .navbtn:active .pill{transform:scale(.9)}
@@ -2561,20 +3335,12 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 
 /* \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Media \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
 .media{display:grid;grid-template-columns:1.35fr 1fr;gap:var(--gap);height:calc(100% - 58px)}
-.bigplayer .scrub{margin-top:auto}
-.bigplayer{display:flex;flex-direction:column;overflow:hidden}
 .bigplayer .bg{position:absolute;inset:0;border-radius:inherit;background:var(--art);opacity:.35;filter:blur(60px) saturate(1.4);z-index:-1;transform:scale(1.3)}
-.bigplayer .art{width:230px;height:230px;border-radius:28px;flex:none}
-.bp-top{display:flex;gap:26px;align-items:flex-end;margin-top:14px}
-.bp-top .meta{padding-bottom:6px;min-width:0}
 .groups{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .bigplayer h2{margin:0;font-size:26px;font-weight:650;letter-spacing:-.02em}
 .bigplayer .artist{color:var(--ink2);font-size:16px;font-weight:550;margin-top:4px}
 .scrub{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;margin-top:20px;font-size:12px;color:var(--ink2);font-weight:550}
 .scrub .prog{margin:0;height:6px;border-radius:3px}
-.transport{display:flex;align-items:center;justify-content:center;gap:22px;margin-top:14px}
-.transport .playbtn{width:66px;height:66px}
-.transport .playbtn svg.i{width:26px;height:26px}
 .vol{display:flex;align-items:center;gap:12px;margin-top:auto;padding-top:14px}
 .hslider{--v:.5;position:relative;flex:1;height:40px;border-radius:20px;background:var(--track);overflow:hidden;touch-action:none;cursor:pointer}
 .hslider i{position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--v));background:var(--ink);opacity:.9;border-radius:20px}
@@ -2894,8 +3660,6 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 .pg:not([data-layout=wide]) .cam:first-child{min-height:260px}
 [data-layout=mini] .tasks{grid-template-columns:repeat(3,1fr)}
 [data-layout=mini] .cal{grid-template-columns:240px 1fr}
-:is([data-layout=portrait],[data-layout=phone]) .bigplayer .art{width:180px;height:180px}
-[data-layout=phone] .bp-top{flex-direction:column;align-items:flex-start}
 /* sheets on small screens */
 .pg:is([data-layout=mini],[data-layout=phone],[data-layout=compact]) .sheet{width:calc(100% - 24px);max-height:calc(100% - 24px);padding:18px;border-radius:26px}
 :is([data-layout=mini],[data-layout=phone]) .light-detail{grid-template-columns:110px 1fr;gap:16px}
@@ -2981,6 +3745,19 @@ const PHONE_CSS = `
 .ph-all{margin-top:10px;width:100%;justify-content:center}
 .ph-all svg.i{width:16px;height:16px}
 .phone-home>.card{animation-delay:0s!important}
+/* Embedded widgets share the phone card's surface and use less vertical space. */
+.pg[data-layout=phone] .home-nowplaying{padding:14px;--np-height:0px;--np-scene-height:112px;--np-ratio:auto;--np-art-column:minmax(0,34%);--np-art-width:100%;--np-art-radius:8px;--np-details-padding:4px 0 4px 12px;--np-title-size:16px;--np-artist-size:14px;--np-album-size:12px}
+.pg[data-layout=phone] .home-nowplaying .custom-page-card{padding:0;border:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+/* Active tracks need no heading; the Now Playing settings remain in Settings. */
+.pg[data-layout=phone] .home-nowplaying:not(.folded)>.card-h{display:none}
+.pg[data-layout=phone] .home-nowplaying>.card-h .end{display:none}
+
+
+.pg[data-layout=phone] :is(.home-carousel-slides,[data-embedded-cards=custom-sports]) .custom-page-card{padding:0;--sports-padding:12px 14px;--sports-font:13px;--sports-logo-width:62px;--sports-logo-height:52px;--sports-name-size:1.15em;--sports-date-size:1.1em;--sports-row-gap:6px;--sports-line-margin:7px 0}
+.pg[data-layout=phone] [data-embedded-cards=custom-sports]{grid-template-columns:minmax(0,1fr)}
+.pg[data-layout=phone] .home-carousel{max-width:none;margin:0;padding:0;min-width:0}
+.pg[data-layout=phone] .home-carousel>.page-h{display:none}
+.pg[data-layout=phone] .home-carousel-slides{touch-action:pan-y}
 /* shortcuts: two columns of slim rows, icon first */
 .phone-home .sc-card .shortcuts{overflow:visible;margin:0;padding:0;gap:8px}
 .phone-home .sc{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:56px;padding:8px 10px 8px 8px;font-size:13.5px;line-height:1.2}
@@ -3020,7 +3797,6 @@ const PHONE_CSS = `
 .pg[data-layout=phone] .rc small{font-size:12px;line-height:1.3}
 .pg[data-layout=phone] .floor-h{flex-wrap:wrap}
 .pg[data-layout=phone] .tstat .dial{width:min(250px,100%);margin-left:auto;margin-right:auto}
-.pg[data-layout=phone] .bigplayer .art{width:150px;height:150px}
 .pg[data-layout=phone] .cam:first-child{min-height:220px}
 .pg[data-layout=phone] .lockrow .chip{flex:none}
 
@@ -3765,6 +4541,53 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .tile .ic ha-icon{--mdc-icon-size:22px}
 .alert{animation:none}
 /* \u2500\u2500 tabs \u2500\u2500 */
+.custom-page-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(280px,var(--card-min,280px))),1fr));grid-auto-rows:1fr;gap:var(--gap);align-items:stretch}
+#view[data-home-cards]{overflow-y:auto;scrollbar-width:none}
+#view[data-home-cards]>.custom-page-grid{margin-top:var(--gap);padding-bottom:var(--gap);grid-auto-rows:auto}
+.pg:is([data-layout=portrait],[data-layout=phone]) #view[data-home-cards]>.view{padding-bottom:0;min-height:0}
+.pg:is([data-layout=portrait],[data-layout=phone]) #view[data-home-cards]>.custom-page-grid{padding-bottom:110px}
+.home-carousel{margin-top:var(--gap);padding-bottom:var(--gap);max-width:520px}
+.home .home-carousel-column,.pg[data-layout=wide] .home .col:has(>.roomcard[data-key=room]){overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.home-carousel-column>.card,.home-carousel-column>.home-carousel{flex-shrink:0}
+.home-carousel-column>.roomcard[data-key=house]:not(.folded){min-height:330px}
+.home .home-carousel{grid-area:sports;margin-top:0;max-width:none;min-width:0;flex:none}
+#view>.home-nowplaying{margin-top:var(--gap)}
+.home-nowplaying{grid-area:nowplaying;min-width:0;flex:none}
+.home-nowplaying .card-h{margin-bottom:8px}
+.home-nowplaying.folded .card-h{margin-bottom:0}
+.home-nowplaying .custom-page-card{padding:0;border:0;box-shadow:none;background:none;--ha-card-border-radius:var(--r-lg)}
+.home-nowplaying lh-now-playing-card{display:block;min-width:0}
+.media-detected-only>.bigplayer{height:calc(100% - 58px);min-height:max-content}
+.home-carousel .page-h{align-items:center}
+.home-carousel .page-h h2{margin:0}
+.home-carousel .page-h .end{align-items:center}
+.home-carousel [data-act=carousel-prev] svg{rotate:180deg}
+.home-carousel-slides{display:grid}
+.home-carousel-slides>.card{grid-area:1/1}
+.home-carousel-slides>.card[inert]{visibility:hidden}
+.pg:is([data-layout=portrait],[data-layout=phone]) #view[data-home-cards]>.home-carousel:last-child{padding-bottom:110px}
+.custom-page-grid .custom-page-card,.home-carousel-slides .custom-page-card{
+  min-width:0;
+  padding:4px;
+  color:var(--ink);
+  --primary-text-color:var(--ink);
+  --secondary-text-color:var(--ink2);
+  --disabled-text-color:var(--ink3);
+  --divider-color:var(--stroke-hi);
+  --primary-color:var(--accent);
+  --accent-color:var(--accent);
+  --card-background-color:transparent;
+  --ha-card-background:transparent;
+  --ha-card-border-color:transparent;
+  --ha-card-border-width:0px;
+  --ha-card-border-radius:var(--r-xl);
+  --ha-card-box-shadow:none;
+}
+.custom-page-card:has(>teamtracker-card),.custom-page-card>teamtracker-card{display:grid}
+.custom-page-card.card:has(>teamtracker-card){padding:0;overflow:hidden}
+.custom-page-card>teamtracker-card{font:inherit;letter-spacing:0}
+.pg[data-layout=wide] .custom-page{overflow-y:auto;padding-bottom:4px}
+.custom-card-error{margin:0;padding:12px}
 .pg[data-layout=wide] .climate{grid-template-columns:var(--cols,1fr 1fr 320px)}
 .fanrow{display:flex;align-items:center;gap:12px;margin-top:10px;width:100%;justify-content:center;color:var(--ink2);font-size:13px;font-weight:600}
 .fanrow>span{display:flex;align-items:center;gap:6px}.fanrow svg.i{width:16px;height:16px}.fanrow .seg{margin:0}
@@ -3773,7 +4596,6 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .bigplayer .bg{background-size:cover;background-position:center}
 .bp-empty{flex:1;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;color:var(--ink2);font-size:16px;font-weight:550}
 .bp-empty>svg.i{width:48px;height:48px;color:var(--ink3)}
-.scrub-gap{margin-top:auto}
 .volpct{width:44px;text-align:right;font-size:13px;color:var(--ink2);font-weight:600}
 .transport button[disabled]{opacity:.3;pointer-events:none}
 .player.picked{border-color:rgba(var(--glow),.55);background:rgba(var(--glow),.12)}
@@ -3796,10 +4618,6 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 :is([data-layout=mini],[data-layout=compact]) .tstat .dial{width:min(230px,100%)}
 [data-layout=mini] .tstat .dial{width:min(190px,100%)}
 [data-layout=mini] .dial .big{font-size:40px}
-:is([data-layout=mini],[data-layout=compact]) .bigplayer .art{width:120px;height:120px;border-radius:20px}
-:is([data-layout=mini],[data-layout=compact]) .bigplayer h2{font-size:20px}
-:is([data-layout=mini],[data-layout=compact]) .bigplayer{min-height:340px}
-.pg:not([data-layout=wide]) .bigplayer{min-height:420px}
 [data-layout=mini] .cams{grid-auto-rows:minmax(120px,auto)}[data-layout=mini] .cam:first-child{min-height:190px}
 .player>div span .eq{display:inline-flex;height:11px;vertical-align:-1px}
 .cam-stream{position:absolute;inset:0;display:block;pointer-events:none;overflow:hidden}.cam-stream hui-picture-card{display:block;width:100%;height:100%;--ha-card-border-width:0;--ha-card-border-radius:0}
@@ -4038,7 +4856,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* An arrangement of one's own (Home layout, landscape): any cards can share a column, so each keeps a usable height and a full column scrolls. */
 .home.own .col{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;margin:-12px;padding:12px}
 .home.own .col>.card{flex-shrink:0!important}
-.home.own .roomcard:not(.folded){min-height:330px}
+.home.own .roomcard[data-key=house]:not(.folded){min-height:330px}
 .home.own .a-agenda:not(.folded){min-height:220px}
 .home.own .a-sc:not(.folded,.none){min-height:230px}
 /* Arranging Home: cards as equal blocks in their columns */
@@ -4081,22 +4899,75 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg:is([data-layout=portrait],[data-layout=phone]) .hcols{padding-bottom:70px}
 .row-end{display:flex;gap:8px;flex:none}
 /* Media: shuffle and repeat beside the transport, a position bar to drag, and volume in the list */
-.transport{align-items:flex-start}
-.transport>.iconbtn{margin-top:11px}
-.mode{display:grid;justify-items:center;gap:5px;width:76px;margin-top:11px;color:var(--ink2);background:none;border:0;font:inherit}
+.pg[data-layout=wide] .media:not(.pgrid){grid-template-columns:minmax(0,2.5fr) minmax(260px,1fr)}
+.pg[data-layout=wide] .media .player{grid-template-columns:44px minmax(0,1fr) auto;gap:10px}
+.pg[data-layout=wide] .media .player .art{width:44px;height:44px}
+.pg[data-layout=wide] .media .player b{overflow-wrap:anywhere}
+/* Scale the selected player to its column, including when Media is rearranged. */
+.bigplayer{
+  display:flex;flex-direction:column;min-width:0;container-type:inline-size;
+  overflow:clip; /* Keep the blurred background from scrolling when a control receives focus. */
+}
+.bp-top{
+  --media-art-size:min(58cqw,540px,max(180px,calc(var(--pg-h,100vh) / var(--z,1) * .60)));
+  display:flex;align-items:flex-start;gap:clamp(14px,3cqw,36px);
+  flex:1 0 auto;margin-block:clamp(12px,2cqw,24px);
+}
+.bp-top>.art{inline-size:var(--media-art-size);block-size:auto;aspect-ratio:1;flex:none;border-radius:var(--r-lg)}
+button.artwork-open{cursor:zoom-in;padding:0;border:0}
+.artwork-open span{
+  position:absolute;right:8px;bottom:8px;z-index:1;display:grid;place-items:center;
+  width:32px;height:32px;border-radius:10px;background:#0009;color:#fff
+}
+.pg #sheet-root .sheet.artwork-sheet[aria-modal]{
+  inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:clamp(12px,2vw,32px);
+  display:grid;grid-template-rows:minmax(0,1fr) auto;gap:12px;
+  transform:none;border:0;border-radius:0;background:#0b0c10;color:#fff;animation:fade .2s both
+}
+.pg #sheet-root .sheet.artwork-sheet::before{display:none}
+.artwork-image{width:100%;height:100%;min-height:0;object-fit:contain}
+.artwork-caption{justify-self:center;min-width:0;text-align:center;overflow-wrap:anywhere}
+.artwork-caption span{display:block;color:#bbb;margin-top:3px}
+.artwork-close{position:absolute;z-index:1;top:12px;right:12px;background:#15161dd9;color:#fff}
+.bp-top .meta{min-width:0;overflow-wrap:anywhere}
+.pg[data-layout=wide] .bp-top .meta{flex:1}
+.release-details{display:grid;gap:4px;margin-top:10px;color:var(--ink2);font-size:clamp(13px,2cqw,20px);line-height:1.25}
+.release-album{color:var(--ink);font-weight:550}
+.bigplayer h2{font-size:clamp(19px,3cqw,30px);line-height:1.16}
+.bigplayer .artist{font-size:clamp(14px,2.2cqw,22px)}
+.bigplayer .scrub{margin-top:0}
+.transport{
+  --media-button:clamp(30px,8cqw,64px);
+  --media-play:clamp(46px,12cqw,96px);
+  display:flex;align-items:flex-start;justify-content:center;
+  gap:clamp(5px,2.5cqw,30px);margin-top:clamp(10px,2cqw,22px);
+}
+.transport :is(.iconbtn,.playbtn){flex:none}
+.transport .iconbtn{width:var(--media-button);height:var(--media-button)}
+.transport .playbtn{width:var(--media-play);height:var(--media-play)}
+.transport>.iconbtn,.transport>.mode{margin-top:calc((var(--media-play) - var(--media-button)) / 2)}
+.transport .iconbtn svg.i{width:45%;height:45%}
+.transport .playbtn svg.i{width:40%;height:40%}
+.bigplayer .vol{min-height:40px;margin-top:0;padding-top:clamp(12px,2.5cqw,24px)}
+.pg:is([data-layout=mini],[data-layout=compact]) .bp-top{--media-art-size:min(48cqw,260px,max(112px,calc(var(--pg-h,100vh) / var(--z,1) * .53)))}
+.pg[data-layout=phone] .bp-top{--media-art-size:min(88cqw,380px);flex-direction:column;align-items:stretch}
+.pg[data-layout=phone] .bp-top>.art{align-self:center}
+@container (max-width:360px){
+  .bp-top .groups .pc{max-width:92px}
+  .transport{gap:5px}
+  .transport .mode small{max-width:50px;white-space:normal;text-align:center}
+}
+.mode{display:grid;justify-items:center;gap:5px;padding:0;color:var(--ink2);background:none;border:0;font:inherit}
 .mode small{font-size:11.5px;font-weight:600;white-space:nowrap}
 .mode.on{color:var(--accent)}
 .mode.on .iconbtn{background:rgba(var(--glow),.22);color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}
 .mode:active .iconbtn{transform:scale(.9)}
 .groups .pc{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bigplayer{overflow:clip} /* its blurred artwork is larger than the card: hidden would still let focus scroll it */
 .player{cursor:pointer}
 .player>.vrow{grid-column:2/-1;margin-top:-6px}
 .player>.vrow .chip{height:38px}
 .mpick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .pg[data-layout=phone] .mpick{grid-template-columns:minmax(0,1fr)}
-.pg[data-layout=phone] .transport{gap:8px}
-.pg[data-layout=phone] .mode{width:66px}
 
 /* settings */
 /* The list of sections: the whole page on narrow screens, the left side on wide ones. */
@@ -4257,6 +5128,12 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .roomcard .tiles.many .tile b{margin-top:4px;font-size:14px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .roomcard .tiles.many .tile .pct{font-size:17px}
 .roomcard .tiles.many .cbtn{width:36px;height:36px}
+/* In a scrollable Home column, let the room card and its controls take their natural height. */
+.pg[data-layout=wide] .home .col:has(>.roomcard[data-key=room])>.card{flex-shrink:0}
+.pg[data-layout=wide] .home .roomcard[data-key=room]{flex:none}
+.pg[data-layout=wide] .home .roomcard[data-key=room] .tiles{flex:none;max-height:none;overflow:visible}
+.roomcard[data-key=room] .rscenes{margin-top:0}
+
 [data-layout=phone] .room-panel .tiles{grid-template-columns:repeat(2,1fr)!important}
 /* Home room card in portrait and landscape (Follow-up 3; very short mini screens keep their own tiles): shorter light and fan tiles, so more controls fit above the fold.
    Icon on the left; the name across the top (up to two lines); status, level and the color button below it.
@@ -4278,7 +5155,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 /* A fan's status line already names its speed; its level shows only while dragging */
 .pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile.fan:not(.dragging) .pct{display:none}
 /* Landscape: as many columns as keep a tile about as wide as it is in portrait */
-.pg:is([data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))!important}
+.pg:is([data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))!important}
 /* Players on Home and in room panels: transport, then volume and Browse along the bottom */
 .home-media{display:flex;flex-direction:column;gap:8px;flex:none}
 .home-media.none{margin-top:12px}
@@ -4321,7 +5198,6 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .vrow.big .hslider{height:40px;border-radius:20px}.vrow.big .hslider i{border-radius:20px}
 .vrow.big .iconbtn.sm{width:44px;height:44px}
 .vrow.big .volpct{font-size:14px}
-.bigplayer .vol{min-height:40px}
 .bigplayer .vrow.big:not(.step){flex:1}
 .np.multi{grid-template-columns:52px 1fr auto;gap:10px;padding:9px 10px}
 .np.multi .art{width:52px;height:52px;border-radius:12px}
@@ -4650,210 +5526,6 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 
 const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them
 
-// \u2500\u2500 src/ui/icons.js
-// Line icons (24\u00d724, stroke) shared with the design demo, plus name \u2192 icon guesses for tiles and shortcuts.
-const ICON_PATHS = {
-  layout:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M9 10h12"/>',
-  info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.1"/>',
-  home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/>',
-  grip:'<path d="M5 8h14M5 12h14M5 16h14"/>',
-  eyeoff:'<path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c5.5 0 9 5.5 9 7a12 12 0 0 1-2.7 3.6M6.6 6.6C4.4 8 3 10.6 3 12c0 1.5 3.5 7 9 7 1.8 0 3.4-.6 4.7-1.4"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
-  pencil:'<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
-    grid:'<rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.2"/>',
-  thermo:'<path d="M14 14.76V4.5a2.5 2.5 0 0 0-5 0v10.26a4.5 4.5 0 1 0 5 0Z"/><path d="M11.5 9v7"/>',
-  music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
-  shield:'<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/>',
-  shieldalert:'<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="M12 8v4.5M12 15.6v.1"/>',
-  calendar:'<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
-  tasks:'<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
-  settings:'<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
-  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-  moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>',
-  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-  bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3Z"/>',
-  lamp:'<path d="M8 3h8l3 7H5l3-7Z"/><path d="M12 10v10M8 21h8"/>',
-  desk:'<path d="M6 21h10M9 21v-6l5-5"/><path d="m12 7 4.5-3.5 3.5 4.5-4.5 3.5Z"/>',
-  ceiling:'<path d="M12 3v4"/><path d="M5 14a7 7 0 0 1 14 0H5Z"/><path d="M10 17.5a2 2 0 0 0 4 0"/>',
-  fan:'<circle cx="12" cy="12" r="1.8"/><path d="M12 10.2c-1-3.2-.4-6.2 2.2-6.7 2.6-.4 3.2 3 .2 5.3M13.6 12.9c3.2.8 5.6 2.9 4.6 5.3-1 2.4-4.1 1-4.6-2.6M10.4 12.9c-2.3 2.4-5.2 3.4-6.6 1.2-1.4-2.2 1.6-4.2 5-3.1"/>',
-  tv:'<rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 17v4"/>',
-  group:'<rect x="2.5" y="4" width="8.5" height="16" rx="2.2"/><circle cx="6.75" cy="14.5" r="2"/><path d="M6.75 8h.01"/><rect x="13" y="4" width="8.5" height="16" rx="2.2"/><circle cx="17.25" cy="14.5" r="2"/><path d="M17.25 8h.01"/>',
-  speaker:'<rect x="6" y="3" width="12" height="18" rx="3"/><circle cx="12" cy="14" r="3"/><path d="M12 7.5h.01"/>',
-  lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
-  unlock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 7.7-1.5"/>',
-  garage:'<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-9h10v9M7 15h10M7 18h10"/>',
-  door:'<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M4 21h16"/><path d="M14.5 12h.01"/>',
-  dooropen:'<path d="M4 21h16M14 3h3a1 1 0 0 1 1 1v17"/><path d="M6 21V3l8 1.6v14.8L6 21Z"/><path d="M11 12h.01"/>',
-  window:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 3v18M4 12h16"/>',
-  camera:'<path d="m15 10 5-3v10l-5-3"/><rect x="3" y="6" width="12" height="12" rx="2.5"/>',
-  battery:'<rect x="2.5" y="7" width="17" height="10" rx="2.5"/><path d="M22 11v2"/><path d="M6 10.5v3"/>',
-  wifioff:'<path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M10.7 5.1A15 15 0 0 1 22 8.8"/><path d="M5 12.5a10 10 0 0 1 4.4-2.3"/><path d="M15.3 10.7A10 10 0 0 1 19 12.5"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M12 20h.01"/><path d="m3 3 18 18"/>',
-  belloff:'<path d="M6 16v-5a6 6 0 0 1 9.6-4.8"/><path d="M18 11v5l2 2H8.5"/><path d="M10 21h4"/><path d="m3 3 18 18"/>',
-  upload:'<path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>',
-  refresh:'<path d="M20 11a8 8 0 0 0-14.3-4L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4L20 15"/><path d="M20 20v-5h-5"/>',
-  download:'<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
-  wrench:'<path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 0-5-5L14 2l-1 1"/><path d="M14.5 3.5a4 4 0 0 1 6 6"/>',
-  archive:'<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/>',
-  bell:'<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4l2-2Z"/><path d="M10 21h4"/>',
-  heart:'<path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.5 4.3 4.3 0 0 1 19.5 10C19.5 15.6 12 20 12 20Z"/>',
-  bed:'<path d="M3 19V6M3 13h18v6M21 13v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="10" r="1.8"/>',
-  tree:'<path d="M12 21v-5"/><path d="M12 3 6 11h3l-4 5h14l-4-5h3L12 3Z"/>',
-  flame:'<path d="M12 21a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 3.5-3 6-1-1-1.5-2-1.5-3C7.5 10 6 12.3 6 15a6 6 0 0 0 6 6Z"/>',
-  snow:'<path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11"/>',
-  power:'<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>',
-  play:'<path d="M7 4.5v15l12.5-7.5L7 4.5Z" fill="currentColor"/>',
-  pause:'<rect x="6.5" y="4.5" width="3.8" height="15" rx="1" fill="currentColor"/><rect x="13.7" y="4.5" width="3.8" height="15" rx="1" fill="currentColor"/>',
-  next:'<path d="M5 5.5v13L15 12 5 5.5Z" fill="currentColor"/><path d="M19 5v14"/>',
-  prev:'<path d="M19 5.5v13L9 12l10-6.5Z" fill="currentColor"/><path d="M5 5v14"/>',
-  vol:'<path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4v-5Z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
-  volLow:'<path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4v-5Z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
-  plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>', x:'<path d="M6 6l12 12M18 6 6 18"/>',
-  chev:'<path d="m9 6 6 6-6 6"/>', up:'<path d="m6 15 6-6 6 6"/>', down:'<path d="m6 9 6 6 6-6"/>',
-  cloud:'<path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 18H7Z"/>',
-  cloudsun:'<path d="M12 2.5v1.5M5.6 5.1l1 1M3 11.5h1.5M18.4 5.1l-1 1"/><path d="M8.3 10a4 4 0 0 1 7.4-1.6"/><path d="M8.5 21a3.5 3.5 0 0 1-.4-7 4.7 4.7 0 0 1 9 1.2A3 3 0 0 1 16.8 21H8.5Z"/>',
-  rain:'<path d="M7 15a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 15H7Z"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>',
-  droplet:'<path d="M12 3s6 6.3 6 11a6 6 0 0 1-12 0c0-4.7 6-11 6-11Z"/>',
-  alert:'<path d="M12 3.5 2.5 20h19L12 3.5Z"/><path d="M12 10v4M12 17.2v.1"/>',
-  check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-  sparkle:'<path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7Z"/>',
-  mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
-  micoff:'<path d="M15 9.3V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.6 2.5"/><path d="M18.5 11a6.5 6.5 0 0 1-1.1 3.6M5.5 11a6.5 6.5 0 0 0 10.2 5.4M12 17.5V21"/><path d="m3 3 18 18"/>',
-  bear:'<circle cx="12" cy="13.5" r="6.5"/><circle cx="6.3" cy="6.8" r="2.3"/><circle cx="17.7" cy="6.8" r="2.3"/><path d="M10 16c1.2 1 2.8 1 4 0"/><path d="M9.5 12.5h.01M14.5 12.5h.01"/>',
-  bath:'<path d="M4 12h16v3a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5v-3Z"/><path d="M6 12V5.5A2.5 2.5 0 0 1 10.5 4"/>',
-  game:'<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7 11v3M5.5 12.5h3"/><path d="M15.5 11.5h.01M17.5 13.8h.01"/>',
-  search:'<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/>',
-  sofa:'<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3"/><path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3v-5Z"/><path d="M5 18v2M19 18v2"/>',
-  utensils:'<path d="M7 3v8M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 11v10M17 21V3c-2.5 1.5-3.5 4-3.5 7.5h3.5"/>',
-  monitor:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
-  stairs:'<path d="M3 20h5v-5h5v-5h5V5h3"/>',
-  closet:'<path d="M8 3 4 6l2 4 2-1v12h8V9l2 1 2-4-4-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3Z"/>',
-  chandelier:'<path d="M12 3v5M5 11a7 3 0 0 0 14 0"/><path d="M5 11v3M12 11v4M19 11v3"/><circle cx="5" cy="16" r="1.2"/><circle cx="12" cy="17" r="1.2"/><circle cx="19" cy="16" r="1.2"/>',
-  boot:'<path d="M7 3h6v8l6 3a2 2 0 0 1 1 1.7V19H4V3h3Z"/><path d="M4 16h16"/>',
-  sparkles:'<path d="M10 3c.5 3.5 2 5 5.5 5.5C12 9 10.5 10.5 10 14c-.5-3.5-2-5-5.5-5.5C8 8 9.5 6.5 10 3Z"/><path d="M18 13c.3 2 1.2 3 3 3.3-1.8.3-2.7 1.2-3 3.2-.3-2-1.2-2.9-3-3.2 1.8-.3 2.7-1.3 3-3.3Z"/>',
-  sleep:'<path d="M4 4h5L4 10h5M13 9h4l-4 5h4"/><path d="M20 15.5A7.5 7.5 0 0 1 9.5 21"/>',
-  tablet:'<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M11 16h2"/>',
-  wind:'<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h7"/>',
-  car:'<path d="M5 17h14v-4l-2-5H7l-2 5v4Z"/><circle cx="8" cy="17" r="2"/><circle cx="16" cy="17" r="2"/>',
-  brush:'<path d="M14.5 4.5 19.5 9.5 11 18l-5-5 8.5-8.5Z"/><path d="M6 13c-2 0-3 1.5-3 3.5V20h3.5c2 0 3.5-1 3.5-3"/>',
-  swing:'<path d="M4 12a8 8 0 0 1 16 0"/><path d="m17 9 3 3 3-3M7 9l-3 3-3-3"/><circle cx="12" cy="15" r="2"/>',
-  rotate:'<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>',
-  talk:'<path d="M21 12a8 8 0 0 1-11.8 7L4 20l1-4.6A8 8 0 1 1 21 12Z"/>',
-  volOff:'<path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4v-5Z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
-  shuffle:'<path d="M3 7h3.2c5.2 0 5.4 10 10.6 10H21M3 17h3.2c1.7 0 2.9-1.1 3.8-2.6M13.4 9.6C14.2 8.1 15.2 7 16.8 7H21"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/>',
-  repeat:'<path d="m17 3 3.5 3.5L17 10"/><path d="M3.5 11.5V10A3.5 3.5 0 0 1 7 6.5h13.5"/><path d="m7 21-3.5-3.5L7 14"/><path d="M20.5 12.5V14a3.5 3.5 0 0 1-3.5 3.5H3.5"/>',
-  repeat1:'<path d="m17 3 3.5 3.5L17 10"/><path d="M3.5 11.5V10A3.5 3.5 0 0 1 7 6.5h13.5"/><path d="m7 21-3.5-3.5L7 14"/><path d="M20.5 12.5V14a3.5 3.5 0 0 1-3.5 3.5H3.5"/><path d="m10.8 10.6 1.5-1v5"/>',
-  stop:'<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
-  input:'<path d="M3 12h11M10.5 8l4 4-4 4"/><path d="M13 4.5h5A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5h-5"/>',
-  library:'<path d="M5 4v16M9 4v16"/><path d="m13 4.8 3.9-1 4 15.5-3.9 1Z"/>',
-  swap:'<path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/>',
-  back:'<path d="m15 6-6 6 6 6"/>',
-  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>',
-  film:'<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
-  radio:'<rect x="3" y="8" width="18" height="12" rx="2.5"/><path d="m7 8 9-5"/><circle cx="15.5" cy="14" r="2.5"/><path d="M6.5 12.5h3M6.5 15.5h3"/>',
-  pin:'<path d="M12 21s-6.5-6.1-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.9 12 21 12 21Z"/><circle cx="12" cy="9.8" r="2.4"/>',
-  gauge:'<path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="m12 13 3.5-4"/><circle cx="12" cy="13" r="1.3"/>',
-  tabletup:'<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M10 18.5h4"/>',
-  android:'<path d="M4 17a8 8 0 0 1 16 0Z"/><path d="m7.5 10.5-2-3.5M16.5 10.5l2-3.5"/><path d="M9 14h.01M15 14h.01"/>',
-  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.9a3.5 3.5 0 0 1 0 6.2M18 14.6c2.1.8 3.5 2.7 3.5 5.4"/>',
-  phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
-  plug:'<path d="M9 3v5M15 3v5"/><path d="M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 17v4"/>',
-  blinds:'<path d="M3.5 4h17"/><path d="M5.5 4v11h13V4"/><path d="M5.5 7.7h13M5.5 11.3h13"/><path d="M12 15v4"/><circle cx="12" cy="20" r="1"/>',
-  hand:'<path d="M9 11.5V5a1.6 1.6 0 0 1 3.2 0v5"/><path d="M12.2 10.5a1.6 1.6 0 0 1 3.2 0v1"/><path d="M15.4 11.8a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.8a6 6 0 0 1-4.6-2.2L4.2 15a1.6 1.6 0 0 1 2.4-2.1L9 15"/>',
-  apps:'<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>',
-};
-
-function icon(name, cls = '') {
-  return `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name] || ICON_PATHS.bulb}</svg>`;
-}
-
-const GUESSES = [
-  [/fan/i, 'fan'], [/ceiling|overhead|recess|can light|chandelier/i, 'ceiling'], [/desk/i, 'desk'], [/lamp|bedside|nightstand/i, 'lamp'],
-  [/closet|wardrobe/i, 'closet'], [/stair/i, 'stairs'], [/tv|television|theater|shield|roku/i, 'tv'], [/speaker|sonos|echo|nest|audio|sound/i, 'speaker'],
-  [/monitor|screen|display/i, 'monitor'], [/bath|shower|vanity|tub/i, 'bath'], [/bed|sleep/i, 'bed'], [/good ?night|night/i, 'moon'],
-  [/morning|wake|sun|bright/i, 'sun'], [/kid|playroom|toy/i, 'bear'], [/yard|garden|tree|porch/i, 'tree'], [/grill|fire|heat/i, 'flame'],
-  [/garage/i, 'garage'], [/door|lock/i, 'lock'], [/movie|game/i, 'game'], [/music|play/i, 'music'], [/love|sexy|romance/i, 'heart'],
-  [/kitchen|dinner|cook/i, 'utensils'], [/sofa|relax|living|family/i, 'sofa'], [/car|drive/i, 'car'], [/clean|vacuum/i, 'sparkles'],
-  [/away|leave|security/i, 'shield'], [/zz|nap/i, 'sleep'],
-];
-/** Best line icon for an entity, from its name and kind. */
-function guessIcon(e) {
-  if (e.kind === 'cover') return e.access ? 'garage' : 'blinds';
-  if (e.kind === 'switch' && e.deviceClass === 'outlet') return 'plug';
-  if (e.kind === 'reading') return {temperature: 'thermo', humidity: 'droplet', door: 'door', window: 'window', battery: 'battery', motion: 'people', occupancy: 'people'}[e.deviceClass] || 'gauge';
-  const text = `${e.name || ''} ${e.id || ''}`;
-  for (const [re, ic] of GUESSES) if (re.test(text)) return ic;
-  return {light: 'bulb', switch: 'plug', fan: 'fan', media: 'speaker', script: 'sparkle', scene: 'sparkles', input_boolean: 'power', button: 'power', input_button: 'power'}[e.kind === 'action' ? e.domain : e.kind] || 'sparkle';
-}
-
-// \u2500\u2500 src/ui/html.js
-// Small rendering helpers: escaping, entity icons, light colors, and a DOM morph so updates don't
-// rebuild (and re-animate) the page \u2014 tiles under a finger stay the same element.
-
-function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); }
-
-/** HA's own icon when the entity has one set (mdi:\u2026), otherwise a matching line icon. */
-/** Home Assistant's icon element is there (always inside HA; not on a plain page such as the demo). */
-const haIcons = () => typeof customElements === 'undefined' || !!customElements.get('ha-icon');
-
-function entityIcon(e, preferHa = true) {
-  if (preferHa && e?.icon && /^mdi:[\w-]+$/.test(e.icon) && haIcons()) return `<ha-icon icon="${esc(e.icon)}"></ha-icon>`;
-  return icon(guessIcon(e || {}));
-}
-
-/** Approximate glow color "r,g,b" for a light's current color or white temperature. */
-function glowOf(e) {
-  if (e?.rgb && !e.kelvin) return e.rgb.join(',');
-  const k = e?.kelvin || 2700;
-  if (k <= 2300) return '255,160,70';
-  if (k <= 3000) return '255,183,98';
-  if (k <= 4000) return '255,214,160';
-  if (k <= 5000) return '255,236,214';
-  return '214,230,255';
-}
-
-/** Hue (0\u2013360) and saturation (0\u2013100) \u2192 [r, g, b] at full brightness. */
-function hsToRgb(h, s) {
-  const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - (s / 100) * Math.max(0, Math.min(k, 4 - k, 1)))); };
-  return [f(5), f(3), f(1)];
-}
-/** [r, g, b] \u2192 [hue, saturation], ignoring brightness. */
-function rgbToHs([r, g, b]) {
-  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
-  if (!max) return [0, 0];
-  let h = 0;
-  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return [Math.round((h * 60 + 360) % 360), Math.round((d / max) * 100)];
-}
-
-/** Replaces `parent`'s children with `html`, reusing existing nodes where the structure matches. */
-function morph(parent, html) {
-  const tpl = document.createElement('template');
-  tpl.innerHTML = html;
-  patchChildren(parent, tpl.content);
-}
-
-function patchChildren(a, b) {
-  const an = [...a.childNodes], bn = [...b.childNodes];
-  for (let i = 0; i < bn.length; i++) {
-    const x = an[i], y = bn[i];
-    if (!x) a.appendChild(y);
-    else if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.nodeType === 1 && x.dataset.key !== y.dataset.key)) a.replaceChild(y, x);
-    else if (x.nodeType === 3 || x.nodeType === 8) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; }
-    else patchElement(x, y);
-  }
-  for (let i = an.length - 1; i >= bn.length; i--) an[i].remove();
-}
-
-function patchElement(x, y) {
-  for (const {name} of [...x.attributes]) if (!y.hasAttribute(name)) x.removeAttribute(name);
-  for (const {name, value} of [...y.attributes]) if (x.getAttribute(name) !== value) x.setAttribute(name, value);
-  if (x.tagName === 'INPUT' || x.tagName === 'SELECT') {
-    if (x !== x.getRootNode().activeElement && 'value' in y && x.value !== y.value) x.value = y.value;
-    if (x.tagName === 'SELECT') { patchChildren(x, y); x.value = [...y.options].find(o => o.selected)?.value ?? x.value; return; }
-  }
-  if (x.tagName === 'HA-ICON' || x.hasAttribute('data-keep')) return;   // data-keep: content mounted by script (a map)
-  patchChildren(x, y);
-}
-
 // \u2500\u2500 src/core/attention.js
 // When a collapsed Status card opens by itself: something needs attention that wasn't there when it was collapsed.
 // It goes back to collapsed once that's dealt with, or when someone collapses it again. The choice saved for the display never changes.
@@ -4878,118 +5550,6 @@ function newAttention(st, issues, now) {
   for (const k of Object.keys(st.seen)) if (keys.includes(k)) st.seen[k] = now; else if (now - st.seen[k] > FORGET) delete st.seen[k];
   return keys.filter(k => !(k in st.seen) && (k.startsWith('safety:') || now - st.since.get(k) >= SETTLE));
 }
-
-// \u2500\u2500 src/ui/cards.js
-// What Home's cards share: holding one to move it, and collapsing one to its title.
-
-
-
-/** Each Home card's name and icon. The room card goes by its room where that's known (homeCardName in home.js). */
-const HOME_CARD_INFO = {clock: ['Clock', 'clock'], glance: ['Weather & climate', 'sun'], agenda: ['Up next', 'calendar'], people: ['Family', 'people'], room: ['Room devices', 'sofa'], status: ['Around the house', 'home'], sc: ['Shortcuts', 'grid']};
-
-/**
- * Home's own cards can be held by any part that isn't a control, for a menu with Move. Not where the layout is fixed
- * (short landscape screens), except Shortcuts, whose menu is also how more are added, and the room, whose menu changes the Home room; nor while something on Home is being arranged.
- */
-const cardHold = (ctx, id) => ((homeKind(ctx.layout?.name) || id === 'sc' || id === 'room') && !ctx.arrange ? ` data-hold="card.${id}"` : '');
-
-/** What a collapsed card's number counts, in words. */
-const needAttention = n => `${n} need${n === 1 ? 's' : ''} attention`;
-/** The number beside a collapsed card's title. Open, or with nothing to count, it's there but hidden. */
-function foldCount(p, k, count, counted = needAttention) {
-  const n = p[k] !== false ? 0 : count;
-  return `<span class="fold-n num"${n ? ` aria-label="${counted(n)}"` : ' hidden'}>${n || ''}</span>`;
-}
-
-/** The chevron that collapses or expands a card on Home. `k` is the setting that remembers it. */
-function foldButton(p, k, title) {
-  const open = p[k] !== false, label = `${open ? 'Collapse' : 'Expand'} ${title}`;
-  return `<button class="fold" data-act="set" data-k="${k}" data-v="${!open}" data-key="fold-${k}" aria-expanded="${open}" aria-label="${label}" title="${label}">${icon(open ? 'up' : 'down')}</button>`;
-}
-/**
- * The title row of a card that collapses. Open or not, the markup up to the chevron has the same shape, so it stays the same
- * button and keeps the keyboard's focus. `count` is what a collapsed card still says, in the accent color (`counted` puts it in words); `keep` leaves `sub` there too.
- */
-function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, keep = false} = {}) {
-  const open = p[k] !== false;
-  return `<div class="card-h st-h"><h3>${title}</h3>${foldCount(p, k, count, counted)}<span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${foldButton(p, k, title)}</div>`;
-}
-
-// \u2500\u2500 src/ui/arrange.js
-// The shared press-and-hold pattern, as markup. Every list or grid that can be arranged is a "section":
-// its container carries data-section, each item carries data-hold (press and hold for the menu), and while the
-// section is being arranged its items wiggle, carry data-move (drag to reorder) and a red badge (hide).
-// Long lists drag by a grip on the right so the rest of the row still scrolls.
-
-
-
-
-
-/**
- * Attributes and extras for one item. `cls` goes on the item's class list, `attrs` in its tag, `badge` and
- * `grip` inside it. `on` is true while its section is being arranged (render no tap action then).
- */
-function itemBits(ctx, section, id, {grip = false} = {}) {
-  const on = ctx.arrange === section;
-  return {
-    on,
-    cls: on ? ` wiggle${grip ? ' by-grip' : ''}` : '',
-    attrs: on ? `data-move="${esc(id)}"` : `data-hold="${esc(id)}" data-sec="${esc(section)}"`,
-    badge: on ? `<span class="rm" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}" role="button" aria-label="Hide">${icon('minus')}</span>` : '',
-    grip: on && grip ? `<span class="grip" aria-label="Drag to move">${icon('grip')}</span>` : '',
-  };
-}
-
-function sectionAttr(section) { return `data-section="${esc(section)}"`; }
-
-/** What a section is called in menus and in Settings. */
-function sectionLabel(m, section) {
-  const [kind, arg] = section.split(':');
-  if (kind === 'page') return PAGES.find(([id]) => id === arg)?.[1] || 'Page';
-  if (kind === 'room') return m.rooms[arg]?.name || 'Room';
-  if (kind === 'scenes') return `${m.rooms[arg]?.name || 'Room'} scenes`;
-  if (kind === 'rooms') return `Rooms \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other'}`;
-  if (kind === 'sensors') return `${m.rooms[arg]?.name || 'Room'} sensors`;
-  if (kind === 'climate') return `Climate \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other rooms'}`;
-  return {players: 'Speakers & TVs', locks: 'Locks & garage', 'doors-out': 'Outside doors', 'doors-in': 'Inside doors',
-    cameras: 'Cameras', safety: 'Smoke, CO & leaks', thermostats: 'Thermostats', todos: 'To-do lists', shortcuts: 'Shortcuts', 'home-cards': 'Home', 'home-media': 'Home speakers & TVs'}[kind] || section;
-}
-
-/** Name of anything a section can hold: an entity or a room ("area.<id>"). */
-function itemName(m, id) {
-  if (id.startsWith('card.')) return HOME_CARD_INFO[id.slice(5)]?.[0] || 'Card';
-  if (id.startsWith('area.')) return m.rooms[id.slice(5)]?.name || id.slice(5);
-  const e = m.entities[id] || m.sensors?.[id] || m.readings?.[id];
-  return e ? (e.kind === 'action' ? e.fullName || e.name : e.name) : id;
-}
-
-/** The floating bar shown while a section is being arranged. */
-function arrangeBar(ctx) {
-  const s = ctx.arrange;
-  if (!s) return '';
-  const from = {'page:climate': 'thermostats', 'page:tasks': 'todos'}[s] || s;   // what a page's blocks are hidden from
-  const n = s === 'shortcuts' || s === 'home-media' ? 0 : hiddenIn(ctx.p, from).length, hides = !s.startsWith('page:') || from !== s;
-  return `<div class="arrange-bar" role="toolbar" aria-label="Arranging ${esc(sectionLabel(ctx.m, s))}">
-    <span>${icon('grip')}<b>${esc(sectionLabel(ctx.m, s))}</b><small>Drag to move${hides ? ` \u00b7 tap \u2212 to ${s === 'shortcuts' || s === 'home-media' ? 'remove' : 'hide'}` : ''}</small></span>
-    ${n ? `<button class="chip" data-act="show-hidden" data-sec="${esc(from)}">${icon('eyeoff')}Hidden (${n})</button>` : ''}
-    <button class="chip accent" data-act="arrange-done">Done</button></div>`;
-}
-
-/** Sheet listing what's hidden in one section (or every section), each with Show. */
-function hiddenSheet(ctx, section) {
-  const sections = section ? [section] : Object.keys(ctx.p.hidden || {});
-  const groups = sections.map(s => [s, hiddenIn(ctx.p, s)]).filter(([, ids]) => ids.length);
-  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('eyeoff')}</span><div><h2>Hidden${section ? ` from ${esc(sectionLabel(ctx.m, section))}` : ''}</h2><span>On this display only</span></div>
-      <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    ${groups.length ? groups.map(([s, ids]) => hiddenGroup(ctx.m, s, ids, !section)).join('') : '<div class="empty">Nothing hidden here.</div>'}`;
-}
-
-function hiddenGroup(m, s, ids, title = true) {
-  return `${title ? `<div class="sect-t">${esc(sectionLabel(m, s))}</div>` : ''}<div class="hidden-list">${ids.map(id => `<div class="gn" data-key="hid-${esc(s)}-${esc(id)}"><span>${esc(itemName(m, id))}</span><button class="chip" data-act="unhide-item" data-sec="${esc(s)}" data-id="${esc(id)}">Show</button></div>`).join('')}</div>`;
-}
-
-/** A button that opens one of Settings' sections (SETTINGS_PAGES in settings.js), for a page that has nothing to show. */
-const settingsLink = (section, label) => `<button class="chip" data-act="set-open" data-v="${section}">${icon('settings')}${label}</button>`;
 
 // \u2500\u2500 src/core/players.js
 // Which speakers and TVs this display uses. Settings \u2192 Media is the one list: the Media page, Home, the room panels and Around the
@@ -5633,7 +6193,7 @@ const showsCard = (p, id) => (id === 'status' ? showsStatus(p) : !isHidden(p, HO
 /** With no Home room, the room card has only this display's players left to show when Around the house is a card of its own. */
 const houseOnHome = ({m, p, layout}) => !m.rooms[p.room] && !!homeKind(layout?.name) && showsStatus(p);
 /** Does this card have anything to show? Weather & climate needs either one, or a phone's next alarm. Up next needs the Calendar page and a calendar, People needs people. */
-const hasCard = ({m, p, layout}, id) => (id === 'agenda' ? hasService(p, 'calendar') && m.calendars.length > 0 : id === 'people' ? m.people.length > 0 : id === 'glance' ? m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone' : id === 'room' && houseOnHome({m, p, layout}) ? m.players.length > 0 : true);
+const hasCard = ({m, p, layout, carousel, nowPlaying}, id) => (id === 'nowplaying' ? !!nowPlaying : id === 'sports' ? !!carousel?.cards.length : id === 'agenda' ? hasService(p, 'calendar') && m.calendars.length > 0 : id === 'people' ? m.people.length > 0 : id === 'glance' ? m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone' : id === 'room' && houseOnHome({m, p, layout}) ? m.players.length > 0 : true);
 /** Home with every card hidden. */
 const emptyHome = () => `<div class="view" data-key="home-empty"><div class="empty">Every card is hidden from Home. ${settingsLink('home', 'Home Page')}</div></div>`;
 
@@ -5663,6 +6223,14 @@ function shortcutsCard(ctx) {
   </section>`;
 }
 
+function renderNowPlayingHome(ctx, config, revision) {
+  const active = nowPlayingActive(ctx.nowPlaying);
+  return `<section class="card home-nowplaying${active ? '' : ' folded'}" data-key="home-nowplaying"${cardHold(ctx, 'nowplaying')}>
+    <header class="card-h"><h3>Now Playing</h3>${active ? '' : '<span class="sub">Nothing playing</span>'}<span class="end"><button class="iconbtn sm" data-act="set-open" data-v="nowplaying" aria-label="Now Playing settings">${icon('settings')}</button></span></header>
+    <div${active ? '' : ' hidden'}>${renderEmbeddedCards([config], 'nowplaying', revision)}</div>
+  </section>`;
+}
+
 function renderHome(ctx) {
   const {m, p} = ctx;
   const issues = hasService(p, 'security') ? ctx.issues : [];
@@ -5670,26 +6238,27 @@ function renderHome(ctx) {
   const kind = homeKind(ctx.layout?.name);
   if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
   const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
-  if (kind && !homeCards(kind).some(shows)) return emptyHome();
-  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (m.rooms[p.room] ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), sc: () => shortcutsCard(ctx)};
+  if (kind && !homeCards(kind, !!ctx.homeCarousel, !!ctx.nowPlaying).some(shows)) return emptyHome();
+  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (m.rooms[p.room] ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), sc: () => shortcutsCard(ctx), sports: () => ctx.homeCarousel, nowplaying: () => ctx.nowPlayingHtml};
   const draw = ids => ids.filter(shows).map(id => cards[id]()).join('');
-  if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind))}</div></div>`;
+  if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind, !!ctx.carousel, !!ctx.nowPlaying).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind, !!ctx.carousel, !!ctx.nowPlaying))}</div></div>`;
   // Short landscape screens place the same cards by grid area, so the order here doesn't matter to them.
-  const cols = homeArrangement(p, 'wide').map(c => c.filter(shows)), own = kind === 'wide' && (homeMoved(p, 'wide') || cols.some(c => !c.length));
+  const cols = homeArrangement(p, 'wide', kind === 'wide' && !!ctx.carousel, kind === 'wide' && !!ctx.nowPlaying).map(c => c.filter(id => (kind || !['sports', 'nowplaying'].includes(id)) && shows(id))), own = kind === 'wide' && (homeMoved(p, 'wide') || cols.some(c => !c.length));
+  const visibleCols = cols.filter(c => !own || c.length);
   return `<div class="home view${own ? ' own' : ''}" data-key="home"${own ? ` style="grid-template-columns:${homeColumns(cols)}"` : ''}>
-    ${cols.filter(c => !own || c.length).map(c => `<div class="col">${draw(c)}</div>`).join('\n    ')}
+    ${visibleCols.map(c => `<div class="col${c.some(id => ['sports', 'nowplaying'].includes(id)) ? ' home-carousel-column' : ''}">${draw(c)}</div>`).join('\n    ')}
   </div>`;
 }
 
 /** What a Home card is called in its menu and while arranging; the room card goes by its room. */
-function homeCardName({m, p, layout}, id) { return id === 'room' ? m.rooms[p.room]?.name || (houseOnHome({m, p, layout}) ? 'Speakers & TVs' : 'Around the house') : HOME_CARD_INFO[id][0]; }
+function homeCardName({m, p, layout, carousel}, id) { return id === 'sports' ? carousel?.title || 'Sports' : id === 'room' ? m.rooms[p.room]?.name || (houseOnHome({m, p, layout}) ? 'Speakers & TVs' : 'Around the house') : HOME_CARD_INFO[id][0]; }
 
 /**
  * Arranging Home: every card as a small block of the same size, in the display's columns (or one list), so they swap cleanly
  * whatever they hold. index.js reads the order back from here when one is dropped.
  */
 function arrangeHome(ctx, kind) {
-  const {p} = ctx, saved = homeArrangement(p, kind), cols = kind === 'wide' ? saved : [saved];
+  const {p} = ctx, saved = homeArrangement(p, kind, !!ctx.carousel, !!ctx.nowPlaying), cols = kind === 'wide' ? saved : [saved];
   const block = id => `<div class="hcard wiggle" data-move="card.${id}" data-key="hc-${id}"><span class="rm" data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}" role="button" aria-label="Hide ${esc(homeCardName(ctx, id))}">${icon('minus')}</span><span class="ic">${icon(HOME_CARD_INFO[id][1])}</span><b>${esc(homeCardName(ctx, id))}</b><span class="gp">${icon('grip')}</span></div>`;
   return `<div class="view homearr" data-key="home-arr"><div class="page-h"><h1>Arrange Home</h1><span class="sub">${kind === 'wide' ? 'Drag a card to any column' : 'Drag the cards into order'}</span>${homeMoved(p, kind) ? `<span class="end"><button class="chip" data-act="home-reset">${icon('refresh')}Standard layout</button></span>` : ''}</div>
     <div class="hcols" data-cards data-n="${cols.length}">${cols.map((c, i) => `<div class="hcol" data-section="home-cards" data-key="hcol-${i}">${c.filter(id => hasCard(ctx, id) && showsCard(p, id)).map(block).join('')}</div>`).join('')}</div></div>`;
@@ -5701,6 +6270,8 @@ function homeCardSheet(ctx, id) {
   const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(HOME_CARD_INFO[id][1])}</span><div><h2>${esc(homeCardName(ctx, id))}</h2><span>Card on Home</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list">
+      ${id === 'nowplaying' ? row('data-act="set-open" data-v="nowplaying"', 'music', 'Now Playing settings', '') : ''}
+      ${id === 'sports' ? row('data-act="set-open" data-v="sports"', 'trophy', 'Sports settings', '') : ''}
       ${id === 'sc' ? row('data-act="add-sc"', 'plus', n ? 'Add more shortcuts' : 'Add shortcuts', 'Scripts, scenes, lights & more') : ''}
       ${id === 'sc' && n ? row('data-act="move" data-sec="shortcuts"', 'grid', 'Rearrange shortcuts', 'Or remove them') : ''}
       ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'None now')) : ''}
@@ -6214,7 +6785,7 @@ function roomCard(R, c, b) {
 // slips, not people: it has no PIN, and Settings always has the switch that turns it off.
 
 // Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
-const LOCKED_ACTS = new Set(['home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'page-arrange', 'page-reset',
+const LOCKED_ACTS = new Set(['home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'sports-team', 'now-playing-option', 'page-arrange', 'page-reset',
   'sc-arrange', 'add-sc', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
   'find-open', 'place-open', 'place', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from']);
@@ -7089,9 +7660,17 @@ function pickPlayer(m, selected, roomId, p) {
     || list.find(e => e.room === roomId && e.available && !isOff(e)) || list[0] || null;
 }
 
-function artOf(e, hassUrl, cls = 'art') {
-  if (e.picture) return `<div class="${cls}" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>`;
-  return `<div class="${cls} ph">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`;
+function artOf(e, hassUrl, interactive = false, detected = false) {
+  if (!e.picture) return `<div class="art ph">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`;
+  const style = `style="background-image:url('${esc(hassUrl(e.picture))}')"`;
+  if (interactive) return `<button class="art artwork-open" ${style} data-act="artwork-open" data-id="${esc(e.id)}"${detected ? ' data-v="detected"' : ''} aria-label="View artwork full screen" title="View artwork full screen"><span>${icon('expand')}</span></button>`;
+  return `<div class="art" ${style}></div>`;
+}
+
+function artworkSheet({src, title, artist}) {
+  return `<button class="iconbtn artwork-close" data-act="close-sheet" aria-label="Close full-screen artwork" title="Close">${icon('x')}</button>
+    <img class="artwork-image" src="${esc(src)}" alt="${esc(title ? `Artwork for ${title}` : 'Now playing artwork')}">
+    ${title || artist ? `<div class="artwork-caption"><b>${esc(title)}</b>${artist ? `<span>${esc(artist)}</span>` : ''}</div>` : ''}`;
 }
 
 /** Shuffle or Repeat: lit while it's on, with what it's set to written underneath. */
@@ -7105,21 +7684,42 @@ const groupChip = (m, p, e) => (e.group.length || groupable(m, e, playerOrder(m,
 /** For a TV without a volume slider of its own: whose volume to show here. Once chosen, it says whose. */
 const volumeChip = (m, p, e) => (!p.locked && (e.volumeFrom || volumeControl(e).kind !== 'level') && volumeChoices(m, e).length ? `<button class="chip ghost" data-act="volume-from-open" data-id="${esc(e.id)}">${icon('vol')}<span class="pc">${esc(e.volumeFrom ? `Volume: ${m.entities[e.volumeFrom].name}` : 'Volume from')}</span></button>` : '');
 
-function bigPlayer(e, {hassUrl, now, m, p}) {
+function playerStage(track, hassUrl, release, label, actions = '', detected = false) {
+  return `<div class="bp-top">${artOf(track, hassUrl, true, detected)}
+    <div class="meta"><div class="eyebrow" style="color:var(--accent)">${esc(label)}</div>
+      <h2>${esc(track.title || track.app || (track.state === 'playing' ? 'Playing' : 'Nothing playing'))}</h2><div class="artist">${esc(track.title ? track.artist || '' : '')}</div>
+      ${release && (release.album || release.label || release.year) ? `<div class="release-details">
+        ${release.album ? `<div class="release-album">${esc(release.album)}</div>` : ''}
+        ${release.label ? `<div>${esc(release.label)}</div>` : ''}
+        ${release.year ? `<div>${esc(release.year)}</div>` : ''}
+      </div>` : ''}
+      ${actions}</div></div>`;
+}
+
+const playerBackdrop = (track, hassUrl) => track.picture
+  ? `<div class="bg" style="background-image:url('${esc(hassUrl(track.picture))}')"></div>` : '';
+
+function detectedStage(track, hassUrl, actions = '') {
+  return playerBackdrop(track, hassUrl) + playerStage(track, hassUrl, track.release,
+    track.source ? `Listener detected \u00b7 ${track.source}` : 'Listener detected', actions, true);
+}
+
+function bigPlayer(e, {hassUrl, now, m, p, release = e.release, detectedTrack}) {
   const room = m.rooms[e.room]?.name;
   const head = `<div class="eyebrow">${esc([room, e.name].filter(Boolean).join(' \u00b7 '))}</div>`;
+  if (detectedTrack && (!e.available || isOff(e))) return detectedStage(detectedTrack, hassUrl);
   if (!e.available) return `${head}<div class="bp-empty">${icon('alert')}<div>${esc(e.name)} isn't responding</div></div>`;
   if (isOff(e)) return `${head}<div class="bp-empty">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}<div>${esc(e.name)} is off</div>
     ${e.features & MP.on ? `<button class="btn primary" data-act="mpower" data-id="${esc(e.id)}" data-v="on">${icon('power')}Turn on</button>` : ''}</div>`;
   const prog = mediaProgress(e, now);
   const pos = prog != null ? prog * e.duration : null;
   const ctl = e.ctl, can = bit => !!(ctl.play.features & bit), active = ['playing', 'paused', 'buffering'].includes(e.state);
-  return `${e.picture ? `<div class="bg" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : ''}${head}
-    <div class="bp-top">${artOf(e, hassUrl)}
-      <div class="meta"><div class="eyebrow" style="color:var(--accent)">${e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On'}</div>
-        <h2>${esc(e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing'))}</h2><div class="artist">${esc(e.title ? e.artist || '' : '')}</div>
-        <div class="groups">${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${volumeChip(m, p, e)}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div></div></div>
-    ${prog != null ? `<div class="scrub num"><span>${mmss(pos)}</span>${ctl.seek ? `<div class="hslider seek" data-seek="${esc(e.id)}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mmss(pos)} of ${mmss(e.duration)}"><i></i></div>` : `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mmss(e.duration)}</span></div>` : '<div class="scrub-gap"></div>'}
+  const actions = `<div class="groups">${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${volumeChip(m, p, e)}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div>`;
+  const status = e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On';
+  const stage = detectedTrack ? detectedStage(detectedTrack, hassUrl, actions)
+    : playerBackdrop(e, hassUrl) + playerStage(e, hassUrl, release, [status, e.station].filter(Boolean).join(' \u00b7 '), actions);
+  return `${head}${stage}
+    ${!detectedTrack && prog != null ? `<div class="scrub num"><span>${mmss(pos)}</span>${ctl.seek ? `<div class="hslider seek" data-seek="${esc(e.id)}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mmss(pos)} of ${mmss(e.duration)}"><i></i></div>` : `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mmss(e.duration)}</span></div>` : ''}
     <div class="transport">
       ${ctl.shuffle ? modeButton('shuffle', e, ctl.shuffle.on, 'shuffle', ctl.shuffle.on ? 'Shuffle on' : 'Shuffle off') : ''}
       <button class="iconbtn" data-act="media" data-cmd="prev" data-id="${esc(e.id)}" ${can(MP.prev) ? '' : 'disabled'}>${icon('prev')}</button>
@@ -7132,13 +7732,14 @@ function bigPlayer(e, {hassUrl, now, m, p}) {
 /** Media's blocks: the large player, and the list of speakers and TVs. */
 function mediaBlocks({layout}) {
   const ids = ['card.player', 'card.players'];
-  return {items: {'card.player': {name: 'Large player', icon: 'music', weight: 1.35}, 'card.players': {name: 'Speakers & TVs', icon: 'speaker'}},
+  return {items: {'card.player': {name: 'Large player', icon: 'music', weight: layout?.name === 'wide' ? 2.5 : 1.35}, 'card.players': {name: 'Speakers & TVs', icon: 'speaker'}},
     std: isStacked(layout?.name) ? [ids] : padColumns(ids.map(id => [id]), layout?.name === 'wide' ? 3 : 2)};
 }
 
 function renderMedia(ctx) {
   const {m, p, selPlayer, hassUrl} = ctx;
   const list = playerOrder(m, p);
+  if (!list.length && ctx.detectedTrack) return `<div class="view media-detected-only" data-key="media"><div class="page-h"><h1>Media</h1></div><section class="card bigplayer">${detectedStage(ctx.detectedTrack, hassUrl)}</section></div>`;
   if (!list.length) return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1></div><div class="empty">${m.players.length ? `No speakers or TVs are on for this display, or their rooms are off. ${settingsLink('media', 'Media')}` : 'No speakers or TVs found in Home Assistant.'}</div></div>`;
   const sel = pickPlayer(m, selPlayer, p.room, p);
   const offline = m.offlinePlayers.filter(id => playerOn(p, m, m.entities[id]) && !list.includes(m.entities[id])).length;
@@ -7636,7 +8237,7 @@ function clockCard(ctx) {
   const when = c.from === c.to ? 'All day' : `${clockTimeText(c.from, use24)} to ${clockTimeText(c.to, use24)}${c.from > c.to ? ' the next day' : ''}`;
   const calOff = !hasService(p, 'calendar') || !m.calendars.length;
   return `<section class="card" data-key="clock-card">
-        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? 'More, then Clock Mode' : 'the PG logo'} on any page</span></div><button class="chip" data-act="clock">${icon('moon')}Open now</button></div>
+        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? 'More, then Clock Mode' : 'the frog icon'} on any page</span></div><button class="chip" data-act="clock">${icon('moon')}Open now</button></div>
         <div class="set-row"><div><b>Use as screensaver</b><span>${saver}</span></div>
           <div class="seg">${CLOCK_IDLE.map(v => `<button data-act="clock-set" data-k="idle" data-v="${v}" aria-pressed="${c.idle === v}">${idleWords(v)}</button>`).join('')}</div></div>
         ${clockSwitch('schedule', c.schedule, 'Schedule', c.schedule ? `${when} \u00b7 if you close it early, it returns after 5 min without a tap` : 'Off \u00b7 opens and closes Clock Mode at set times')}
@@ -8231,13 +8832,14 @@ function showPage({m, p, layout}) {
       {sub: `${on} of ${rooms.length} on this display`, key: 'rooms-card', end: `<button class="chip" data-act="show-tap" data-k="rooms">${on === rooms.length ? 'Turn all off' : 'Turn all on'}</button>`}) : '');
 }
 
-function navigationPage({p, layout}) {
+function navigationPage({p, layout, haSidebarShown}) {
   const dock = dockKey(layout.name), start = startPage(p);
   return setCard('Layout', `<div class="set-row layout-row"><div><b>Layout</b><span>${p.layout === 'phone' ? 'Phone \u00b7 one column, five page buttons and back-button support \u00b7 on this device only' : 'Auto adapts to size and rotation \u00b7 Phone suits the Home Assistant app'}</span></div>${seg('layout', p.layout, LAYOUT_CHOICES)}</div>
         <div class="set-row"><div><b>Navigation position</b><span>Where the page buttons sit${layout.name === 'phone' ? '' : ` while this display is ${dock === 'dock' ? 'upright' : 'in landscape'} \u00b7 turned the other way, it keeps its own`}</span></div>
           ${seg(dock, p[dock], DOCKS.map(d => [d, d[0].toUpperCase() + d.slice(1)]))}</div>
         ${SCALING ? `<div class="set-row"><div><b>Size</b><span>Scale everything on this screen \u00b7 ${p.zoom}%</span></div><input type="range" min="70" max="140" step="5" value="${p.zoom}" data-set="zoom"></div>` : ''}`,
   {sub: `now ${layout.width}\u00d7${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` \u00b7 enlarged to ${Math.round(layout.zoom * 100)}%`}`})
+    + setCard('Home Assistant', `<div class="set-row inline"><div><b>Home Assistant sidebar</b><span>${haSidebarShown ? 'Native navigation is available' : 'Use the native navigation to switch dashboards'}</span></div><button class="chip" data-act="ha-sidebar-toggle">${icon('layout')}${haSidebarShown ? 'Hide' : 'Show'}</button></div>`)
     + setCard('Default Page', `<div class="set-row"><div><b>Default Page</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage)} is off on this display, so ${pageName(start)} opens until it\u2019s back on`}</span></div>
           <select class="field" data-set="defaultPage" aria-label="Default Page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="set-row"><div><b>Return to Default Page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start)}` : 'Stays on the last page'} \u00b7 the screensaver is set separately</span></div>
@@ -8265,8 +8867,8 @@ const itemCount = n => `${n} item${n === 1 ? '' : 's'}`;
 // A switch for each of Home's other cards (Status has its own above).
 function homeCardsCard(ctx) {
   const {p, layout} = ctx, kind = homeKind(layout.name);
-  if (!kind) return '';
-  const ids = homeCards(kind).filter(id => id !== 'status' && hasCard(ctx, id)), on = ids.filter(id => showsCard(p, id));
+  const ids = (kind ? homeCards(kind, !!ctx.carousel, !!ctx.nowPlaying) : ['sports', 'nowplaying']).filter(id => id !== 'status' && hasCard(ctx, id)), on = ids.filter(id => showsCard(p, id));
+  if (!ids.length) return '';
   return setCard('Cards on Home', `<div class="page-list cols">${ids.map(id => showRow(`data-act="${on.includes(id) ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.${id}" data-key="hcs-${id}"`, on.includes(id), homeCardName(ctx, id), {ic: HOME_CARD_INFO[id][1]})).join('')}</div>`, {sub: `${on.length} of ${ids.length}`});
 }
 
@@ -8389,6 +8991,59 @@ const ifOn = (k, words) => c => (hasService(c.p, k) ? words(c) : 'Page off');
 const clockWords = ({p: {clock: c}}) => [c.idle ? `Screensaver after ${c.idle / 60} min` : '', c.schedule ? 'On a schedule' : ''].filter(Boolean).join(' \u00b7 ') || 'Opens only when you ask';
 
 /** Every section: its title, icon, page, and a few words on its current state for the overview. */
+function nowPlayingSettings({p, nowPlaying}) {
+  const opts = p.nowPlaying;
+  if (!nowPlaying) return setCard('Listening Habits', '<p>The Now Playing sensor is unavailable on this dashboard.</p>');
+  const toggle = (key, title, note) => `<div class="set-row inline"><div><b>${title}</b><span>${note}</span></div>
+    <button class="chip" data-act="now-playing-option" data-k="${key}" data-v="${!opts[key]}" aria-label="${title}" aria-pressed="${opts[key]}">${opts[key] ? 'On' : 'Off'}</button></div>`;
+  const shown = showsCard(p, 'nowplaying');
+  return setCard('Home widget', `<div class="set-row inline"><div><b>Show on Home</b><span>${esc(nowPlaying.entity_id || 'Listening Habits sensor')}</span></div>
+    <button class="chip" data-act="${shown ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.nowplaying" aria-pressed="${shown}">${shown ? 'Shown' : 'Hidden'}</button></div>
+    ${toggle('compact', 'Compact layout', 'Show artwork and details side by side')}
+    ${toggle('overlay', 'Artwork overlay', 'Show text over artwork in the full layout')}
+    <div class="set-row inline"><div><b>Vinyl alignment</b></div>
+    <div class="seg">${[['group', 'Center group'], ['sleeve', 'Center sleeve']].map(([value, label]) =>
+      `<button data-act="now-playing-option" data-k="vinylAlignment" data-v="${value}" aria-pressed="${opts.vinylAlignment === value}">${label}</button>`).join('')}</div></div>`)
+    + setCard('Media player', toggle('media', 'Show detected tracks in Media', 'Use live listener artwork and track details when Music Assistant isn\u2019t playing directly'));
+}
+
+function sportsList(ctx, target) {
+  const {p, states, sports} = ctx, onPage = target === 'page';
+  const selected = sportsTeamIds(p, sports, onPage);
+  const options = sportsTeamOptions(states, sports, selected);
+  const names = new Map(options);
+  const action = (id, value, label, glyph, disabled = false) => `<button class="iconbtn sm" data-act="sports-team" data-k="${target}" data-id="${esc(id)}" data-v="${value}" aria-label="${esc(label)}" title="${esc(label)}"${disabled ? ' disabled' : ''}>${icon(glyph)}</button>`;
+  const rows = selected.map((id, i) => {
+    const name = names.get(id) || id;
+    const hidden = onPage && isHidden(p, 'sports-teams', id);
+    return `<div class="set-row inline" data-key="sport-${target}-${esc(id)}"><div><b>${esc(name)}</b>${hidden ? '<span>Hidden on Sports</span>' : ''}</div><span class="row-end">
+      ${hidden ? `<button class="chip" data-act="unhide-item" data-sec="sports-teams" data-id="${esc(id)}">Show</button>` : ''}
+      ${action(id, 'up', `Move ${name} up`, 'up', i === 0)}
+      ${action(id, 'down', `Move ${name} down`, 'down', i === selected.length - 1)}
+      ${action(id, 'remove', `Remove ${name}`, 'minus')}
+    </span></div>`;
+  }).join('');
+  const available = options.filter(([id]) => !selected.includes(id)).map(([id, name]) =>
+    `<div class="set-row inline"><div><b>${esc(name)}</b></div>${action(id, 'add', `Add ${name}`, 'plus', selected.length >= 24)}</div>`).join('');
+  const custom = onPage ? p.sportsPageTeams : p.sportsTeams;
+  const reset = custom ? `<button class="chip" data-act="sports-team" data-k="${target}" data-v="reset">${onPage ? 'Match Home teams' : 'Use dashboard defaults'}</button>` : '';
+  const add = available ? `<details data-preserve-open><summary>Add a team</summary>${available}</details>` : '';
+  return (rows || '<p>No teams selected.</p>') + reset + add;
+}
+
+function sportsSettings(ctx) {
+  const {p, sports, carousel} = ctx;
+  if (!sports) return '';
+  const show = showsCard(p, 'sports');
+  const visibility = `<div class="set-row inline"><div><b>Sports on Home</b></div>
+    <button class="chip" data-act="${show ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.sports" aria-pressed="${show}">${show ? 'Shown' : 'Hidden'}</button></div>`;
+  const columns = `<div class="set-row"><div><b>Cards per row</b><span>Smaller screens may fit fewer</span></div>
+    <select class="field" data-set="sportsColumns" aria-label="Sports cards per row">${[1, 2, 3, 4, 5, 6].map(n =>
+      `<option value="${n}" ${n === p.sportsColumns ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`;
+  const home = carousel ? setCard('Home carousel', visibility + sportsList(ctx, 'home'), {key: 'sports-home'}) : '';
+  return home + setCard('Sports page', columns + sportsList(ctx, 'page'), {key: 'sports-page', sub: p.sportsPageTeams ? '' : 'Matches Home teams until edited'});
+}
+
 const SETTINGS_PAGES = {
   device: ['This Device', 'tablet', devicePage, ({p}) => p.name],
   find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
@@ -8399,6 +9054,8 @@ const SETTINGS_PAGES = {
   hidden: ['Hidden Items', 'eyeoff', hiddenPage, ({p, household}) => { const n = hiddenTotal(hiddenLists(p)) + household.hidden.length; return n ? itemCount(n) : 'None'; }],
   backup: ['Backup & Reset', 'refresh', backupCard, () => 'Refresh \u00b7 Export \u00b7 Import'],
   home: ['Home Page', 'home', homePage, ({p}) => `${some(p.shortcuts.length, 'shortcut')} \u00b7 Around the house ${p.statusCard ? 'on' : 'off'}`],
+  nowplaying: ['Now Playing', 'music', nowPlayingSettings, ({p}) => p.nowPlaying.media ? 'Home widget and detected Media tracks' : 'Home widget'],
+  sports: ['Sports', 'trophy', sportsSettings, () => 'Teams and order on this display'],
   rooms: ['Rooms', 'grid', roomsPage, ifOn('rooms', ({m, p}) => some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room'))],
   climate: ['Climate & Weather', 'thermo', climatePage, ifOn('climate', ({m, p}) => { const n = featureItems(m, p, 'thermostats').filter(i => i.on).length; return n ? some(n, 'thermostat') : 'Room temperatures'; })],
   media: ['Media', 'music', mediaPage, ifOn('media', ({m, p}) => `${featureItems(m, p, 'players').filter(i => i.on).length} speakers & TVs`)],
@@ -8408,13 +9065,13 @@ const SETTINGS_PAGES = {
   alerts: ['Alerts', 'bell', alertsPage, ifOn('alerts', ({p}) => (p.ignored.length ? `${p.ignored.length} ignored` : 'Nothing ignored'))],
   about: ['About', 'info', aboutCard, ({version}) => `Version ${version}`],
 };
-const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts']], ['Support', ['about']]];
+const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'nowplaying', 'sports', 'rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts']], ['Support', ['about']]];
 
 /** Is there room for the list and the open section side by side? Otherwise each is a screen of its own. */
 const settingsSplit = layout => (layout.name === 'wide' || layout.name === 'compact') && layout.width >= 960;
 
 function settingsList(ctx, open) {
-  return SETTINGS_GROUPS.map(([title, ids]) => `<section class="card set-group" data-key="sg-${ids[0]}"><h2 class="sect-t">${title}</h2>${ids.map(id => {
+  return SETTINGS_GROUPS.map(([title, ids]) => `<section class="card set-group" data-key="sg-${ids[0]}"><h2 class="sect-t">${title}</h2>${ids.filter(id => (id !== 'sports' || ctx.sports) && (id !== 'nowplaying' || ctx.nowPlaying)).map(id => {
     const [name, ic, , words] = SETTINGS_PAGES[id], shown = id === 'device' && ctx.p.deviceType ? {phone: 'phone', desktop: 'monitor'}[ctx.p.deviceType] || ic : ic;
     return `<button class="set-link" data-act="set-open" data-v="${id}" data-key="sl-${id}" ${open === id ? 'aria-current="page"' : ''}><span class="ic">${icon(shown)}</span><span class="t"><b>${name}</b><small>${esc(words(ctx))}</small></span><span class="go">${icon('chev')}</span></button>`;
   }).join('')}</section>`).join('');
@@ -8469,7 +9126,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 // whether the touch lesson was done here,
 // the sync time, the (switched off) size, and everything in DEVICE_SETTINGS.
 const PORTABLE = {
-  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
+  name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, sportsTeams: orNull(aList), sportsPageTeams: orNull(aList), sportsColumns: aNumber, nowPlaying: isObj, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
   confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText,
@@ -8543,6 +9200,7 @@ function planImport(file, current, has, {fit = false, keepName = false} = {}) {
   if (Array.isArray(s.rooms)) s.rooms = keep(s.rooms, 'all', area);
   if (s.roomsOff) s.roomsOff = s.roomsOff.filter(area);
   if (s.shortcuts) s.shortcuts = keep(s.shortcuts, []);
+  for (const k of ['sportsTeams', 'sportsPageTeams']) if (s[k]) s[k] = keep(s[k], null);
   // A file from before 2.7 has one list of Home players: it belongs to the Home room it came with.
   if (s.homePlayers) s.roomPlayers = {[(s.room === undefined ? current.room : s.room) || '']: s.homePlayers, ...s.roomPlayers};
   delete s.homePlayers;
@@ -9023,14 +9681,14 @@ function renderPhoneHome(ctx) {
   if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
   const {p, now} = ctx;
   const cards = {glance: () => glanceCard(ctx, nextAlarmRow(ctx)),
-    status: () => statusCard(ctx, MAX_ATTENTION), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), people: () => peopleCard(ctx)};
+    status: () => statusCard(ctx, MAX_ATTENTION), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), people: () => peopleCard(ctx), sports: () => ctx.homeCarousel, nowplaying: () => ctx.nowPlayingHtml};
   return `<div class="home phone-home view" data-key="home">
     <header class="ph-head" data-key="ph-head">
       <div class="ph-hi"><h1>${esc(greetingFor(now.getHours(), primaryName(ctx)))}</h1>
         <span>${esc(now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
       <div class="ph-tools">${micButton(ctx.mic)}</div>
     </header>
-    ${homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
+    ${homeArrangement(p, 'phone', !!ctx.carousel, !!ctx.nowPlaying).filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;
 }
 
@@ -9045,6 +9703,7 @@ function moreSheet(ctx, items, view) {
   const is = ([id]) => id === 'settings';
   return `<div class="sheet-h"><div><h2>More</h2></div><span class="end"><button class="iconbtn sm" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="page-list more-list">${items.filter(i => !is(i)).map(row).join('')}
+    <button class="page-row" data-act="ha-sidebar-toggle"><span class="ic">${icon('layout')}</span><span class="pr-t"><b>${ctx.haSidebarShown ? 'Hide Home Assistant sidebar' : 'Show Home Assistant sidebar'}</b><small>${ctx.haSidebarShown ? 'Return to full-screen PG Dash' : 'Switch dashboards and open Home Assistant navigation'}</small></span><span class="go">${icon('chev')}</span></button>
     <button class="page-row" data-act="clock"><span class="ic">${icon('moon')}</span><span class="pr-t"><b>Clock Mode</b><small>A full-screen clock</small></span><span class="go">${icon('chev')}</span></button>
     ${items.filter(is).map(row).join('')}</div>`;
 }
@@ -9279,8 +9938,11 @@ function createScene(host, moves) {
 }
 
 // \u2500\u2500 src/index.js
-// PG Dash (Next) custom card: `type: custom:pg-dash-next`, meant for a panel view on a wall display or a phone.
+// PG Dash (Next) custom card: `type: custom:pg-dash-solace`, meant for a panel view on a wall display or a phone.
 // Home is this display's own room; Rooms, Climate, Media, Security, Calendar and Tasks are the same on every display.
+
+
+
 
 
 
@@ -9380,6 +10042,8 @@ class PgDash extends HTMLElement {
   constructor() {
     super();
     this._view = 'home';
+    this._customPages = new Map();
+    this._cardConfigRevision = 0;
     this._section = null;        // the open Settings section (SETTINGS_PAGES), or null for the overview
     this._arrange = null;        // the section being rearranged (wiggling), if any
     this._browser = browserInfo(navigator.userAgent, navigator.userAgentData);
@@ -9389,6 +10053,7 @@ class PgDash extends HTMLElement {
     this._detectHw();
     this._opt = new Map();       // optimistic state: entity id \u2192 {patch, until, stamp}
     this._events = [];
+    this._mediaReleases = new Map();
     this._wx = {daily: null, hourly: null};
     this._hist = new Map();        // sensor history: "<sensor>|<span>" \u2192 {status, at, start, end, points}
     this._synced = true;
@@ -9413,12 +10078,22 @@ class PgDash extends HTMLElement {
       kiosk: !!window.kioskSatellite, model});
   }
 
-  setConfig(config) { this._config = {exclude: [], names: {}, common_rooms: [], ...config}; }
+  setConfig(config) {
+    this._config = {exclude: [], names: {}, common_rooms: [], ...config};
+    this._customPages = parseCustomPages(config.custom_pages);
+    this._homeCarouselId = `custom-${config.home_card_carousel}`;
+    this._carouselIndex = 0;
+    this._carouselPaused = false;
+    this._carouselChanged = Date.now();
+    this._cardConfigRevision++;
+    this._render();
+  }
   getCardSize() { return 12; }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
+    this._mountCustomCards();
     if (this._mapCard) this._mapCard.hass = hass;   // the open person panel's map follows them
     if (first) this._init();
     else if (this._model) this._schedule();
@@ -9447,7 +10122,13 @@ class PgDash extends HTMLElement {
     // Taps anywhere count as use, including in Home Assistant's own dialogs over the dashboard.
     this._onTouch = () => { this._lastTouch = Date.now(); };
     for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, this._onTouch, {capture: true, passive: true});
-    this._onKey = ev => { if (this._clock) { if (ev.key === 'Escape') this._closeClock(); else this._revealClock(); } };
+    this._onKey = ev => {
+      if (this._clock) { if (ev.key === 'Escape') this._closeClock(); else this._revealClock(); }
+      else if (this._sheet?.type === 'artwork') {
+        if (ev.key === 'Escape') { ev.preventDefault(); this._back(); }
+        if (ev.key === 'Tab') { ev.preventDefault(); this.shadowRoot.querySelector('.artwork-close')?.focus(); }
+      }
+    };
     addEventListener('keydown', this._onKey);
     this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); };
     document.addEventListener('visibilitychange', this._onVisible);
@@ -9512,7 +10193,7 @@ class PgDash extends HTMLElement {
     this._timers = [
       setInterval(() => this._render(), 15000),                     // clock, media progress
       setInterval(() => { if (this._view === 'security') { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
-      setInterval(() => { this._idleCheck(); this._clockCheck(); }, IDLE_CHECK_MS),
+      setInterval(() => { this._idleCheck(); this._clockCheck(); this._tickHomeCarousel(); }, IDLE_CHECK_MS),
       setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
       setInterval(() => this._reloadRegistries(), 30 * 60000),      // new rooms/devices
       setInterval(() => this._loadRepairs(), 10 * 60000),          // Home Assistant's repairs (admins)
@@ -9821,6 +10502,11 @@ class PgDash extends HTMLElement {
 
   /** The shared press-and-hold menu for an item, as held in `section`. A light or fan held in a room opens its own panel. */
   _openMenu(id, section) {
+    if (section === 'sports-teams' || id === 'page.custom-sports') {
+      if (!this._profile.locked) { this._sheet = {type: 'sports-menu', id: section === 'sports-teams' ? id : null}; this._render(); }
+      return;
+    }
+    if (id.startsWith('page.custom-')) return;
     if (id.startsWith('issue:')) { this._sheet = {type: 'issue', key: id.slice(6)}; return this._render(); }   // an issue on the Alerts page
     if (id.startsWith('card.')) { this._sheet = {type: 'homecard', id: id.slice(5)}; return this._render(); }   // one of Home's own cards
     if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }   // a speaker or TV in Settings
@@ -10004,7 +10690,13 @@ class PgDash extends HTMLElement {
   }
 
   // Alerts is a page this display can turn off (Settings \u2192 Pages & Rooms), but it sits apart: directly above Settings.
-  _tabs() { return enabledPages(this._profile); }
+  _tabs() {
+    const tabs = enabledPages(this._profile);
+    const custom = [...this._customPages].map(([id, page]) => [id, page.title, id === 'custom-sports' ? 'trophy' : 'apps']);
+    const alerts = tabs.findIndex(([id]) => id === 'alerts');
+    tabs.splice(alerts < 0 ? tabs.length : alerts, 0, ...custom);
+    return tabs;
+  }
 
   // \u2500\u2500 rendering \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 
@@ -10047,6 +10739,7 @@ class PgDash extends HTMLElement {
   }
 
   _ctx() {
+    const nowPlaying = this._hass.states[this._config.now_playing_entity || 'sensor.now_playing'];
     const now = new Date(), m = this._model, p = this._profile, use24 = this._use24(), units = this._units();
     const issues = findIssues(m, {commonRooms: this._config.common_rooms, evening: isEvening(now.getHours()), now: +now});
     const w = m.weather.find(x => x.id === this._wxId);
@@ -10057,7 +10750,7 @@ class PgDash extends HTMLElement {
       return {label: use24 ? `${hr}:00` : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`, condition: h.condition, temperature: h.temperature};
     });
     return {
-      m, p, now, use24, arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
+      m, p, now, use24, nowPlaying, haSidebarShown: new URLSearchParams(window.location.search).has('disable_km'), sports: this._customPages.get('custom-sports'), carousel: this._configuredPage(this._homeCarouselId, true), arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
       selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
@@ -10110,12 +10803,12 @@ class PgDash extends HTMLElement {
     const tabs = this._tabs();
     if (this._view !== 'settings' && !tabs.some(([k]) => k === this._view)) this._view = startPage(p);
     const alerts = ctx.issues.filter(i => !i.key.startsWith('common')).length;
-    const nav = (v, label, ic) => `<button class="navbtn" data-act="nav" data-v="${v}" ${this._view === v ? 'aria-current="page"' : ''}><span class="pill">${icon(ic)}</span>${label}${v === 'security' && alerts ? '<span class="dot"></span>' : ''}</button>`;
+    const nav = (v, label, ic) => `<button class="navbtn" data-act="nav" data-v="${v}" ${this._view === v ? 'aria-current="page"' : ''}><span class="pill">${icon(ic)}</span>${esc(label)}${v === 'security' && alerts ? '<span class="dot"></span>' : ''}</button>`;
     // Last in the order, as it starts out, the bell sits directly above Settings. It has the usual color when all is well, red while anything needs attention.
     const n = ctx.alerts.count;
     const bell = `<button class="navbtn bell ${n ? 'alerting' : ''}" data-act="nav" data-v="alerts" ${this._view === 'alerts' ? 'aria-current="page"' : ''} aria-label="${n ? `Alerts: ${n} need${n === 1 ? 's' : ''} attention` : 'Alerts: all clear'}"><span class="pill">${icon('bell')}</span>Alerts</button>`;
     const item = t => (t[0] === 'alerts' ? bell : nav(...t)), bellLast = tabs[tabs.length - 1][0] === 'alerts';
-    let rail = `<button class="logo" data-act="clock" aria-label="Open Clock Mode" title="Clock Mode"><b>PG</b></button>${(bellLast ? tabs.slice(0, -1) : tabs).map(item).join('')}<div class="spacer"></div>${bellLast ? bell : ''}${nav('settings', 'Settings', 'settings')}`;
+    let rail = `<button class="logo" data-act="clock" aria-label="Open Clock Mode" title="Clock Mode"><img src="${SOLACE_LOGO}" alt=""></button>${(bellLast ? tabs.slice(0, -1) : tabs).map(item).join('')}<div class="spacer"></div>${bellLast ? bell : ''}${nav('settings', 'Settings', 'settings')}`;
     if (phone) {
       // A phone's bar holds five: Home and the first pages, then More for the rest (Alerts and Settings included).
       const all = [...tabs, ['settings', 'Settings', 'settings']];
@@ -10128,10 +10821,33 @@ class PgDash extends HTMLElement {
     } else this._more = [];
     const railEl = this.shadowRoot.querySelector('.rail');
     if (railEl._html !== rail) { morph(railEl, rail); railEl._html = rail; }
-    const html = this._setup ? renderSetup(this._setup, {m: ctx.m, p, detected: this._hw}) : this._lesson ? renderLesson(this._lesson) : this._view === 'settings'
+    const customPage = this._configuredPage(this._view);
+    if (this._view === 'media' && !this._setup && !this._lesson && !this._arrange) {
+      const player = pickPlayer(ctx.m, this._selPlayer, p.room, p);
+      const detected = detectedNowPlaying(ctx.nowPlaying, player, p.nowPlaying.media);
+      const release = this._mediaRelease(detected || player);
+      if (detected) ctx.detectedTrack = {...detected, release};
+      else ctx.release = release;
+    }
+    const showHomeExtras = this._view === 'home' && !this._setup && !this._lesson && this._arrange !== 'home-cards';
+    const homeCards = showHomeExtras && Array.isArray(this._config?.home_cards) ? this._config.home_cards : [];
+    const carousel = showHomeExtras && showsCard(p, 'sports') && ctx.carousel?.cards.length;
+    const index = carousel ? this._carouselIndex % ctx.carousel.cards.length : 0;
+    ctx.homeCarousel = carousel ? renderHomeCarousel(ctx.carousel, this._embeddedRevision(this._homeCarouselId, true), index, this._carouselPaused, ctx) : '';
+    const widget = showHomeExtras && ctx.nowPlaying && showsCard(p, 'nowplaying') ? this._nowPlayingConfig() : null;
+    ctx.nowPlayingHtml = widget ? renderNowPlayingHome(ctx, widget, this._nowPlayingRevision(widget)) : '';
+    const inlineCarousel = homeKind(ctx.layout.name);
+    const pageHtml = this._setup ? renderSetup(this._setup, {m: ctx.m, p, detected: this._hw}) : this._lesson ? renderLesson(this._lesson) : this._view === 'settings'
       ? renderSettings({...ctx, section: this._section, household: this._store.household(), synced: this._synced, version: PG_DASH_VERSION, browser: this._browser, detected: this._detected()})
+      : customPage ? renderCustomPage(this._view, customPage, this._embeddedRevision(this._view), ctx)
       : this._arrange === `page:${this._view}` ? arrangePage(ctx, this._view) : VIEWS[this._view] ? VIEWS[this._view](ctx) : phone ? renderPhoneHome(ctx) : renderHome(ctx);
-    if (html !== this._html) { morph(this.shadowRoot.getElementById('view'), html); this._html = html; }
+    const html = pageHtml
+      + (inlineCarousel ? '' : ctx.homeCarousel + ctx.nowPlayingHtml)
+      + (homeCards.length ? renderEmbeddedCards(homeCards, 'home', this._cardConfigRevision) : '');
+    const view = this.shadowRoot.getElementById('view');
+    view.toggleAttribute('data-home-cards', homeCards.length > 0 || (!!(carousel || widget) && !inlineCarousel));
+    if (html !== this._html) { morph(view, html); this._html = html; }
+    this._mountCustomCards();
     this._mountCameraStreams();
     this._renderSheet(ctx);
     pg.toggleAttribute('data-sheet', !!this._sheet);   // the wallpaper pauses under an open panel (its blurred backdrop is costly to redraw)
@@ -10139,6 +10855,86 @@ class PgDash extends HTMLElement {
     const bar = arrangeBar(ctx), barEl = this.shadowRoot.getElementById('arrange-root');
     if (barEl._html !== bar) { morph(barEl, bar); barEl._html = bar; }
     this._syncBack();
+  }
+
+  _mediaRelease(player) {
+    if (!player?.title || !['playing', 'paused', 'buffering'].includes(player.state)) return player?.release;
+    const key = releaseLookupKey(player), stored = this._mediaReleases.get(key);
+    if (stored && stored.retryAt > Date.now()) {
+      const {album, label, year} = player.release;
+      return {album: album || stored.release.album, label: label || stored.release.label, year: year || stored.release.year};
+    }
+    const pending = {release: stored?.release || player.release, retryAt: Infinity};
+    this._mediaReleases.set(key, pending);
+    if (this._mediaReleases.size > 50) this._mediaReleases.delete(this._mediaReleases.keys().next().value);
+    // Simulated dashboards do not expose the Home Assistant service registry.
+    const online = !!this._hass.services && this._config.metadata_lookup !== false;
+    loadPlayerRelease(player, this._hass, online).then(release => {
+      if (this._mediaReleases.get(key) !== pending) return;
+      const retryAt = release.album && release.label && release.year ? Infinity : Date.now() + 5 * 60000;
+      this._mediaReleases.set(key, {release, retryAt});
+      if (this.isConnected && this._view === 'media') this._render();
+    });
+    return pending.release;
+  }
+
+  _configuredPage(id, carousel = false) {
+    const page = this._customPages.get(id);
+    if (!page || id !== 'custom-sports') return page;
+    const p = this._profile;
+    const cards = sportsCards(page, (carousel ? null : p?.sportsPageTeams) ?? p?.sportsTeams);
+    return {...page, columns: p?.sportsColumns, cards: carousel ? cards : visibleSportsCards(cards, p)};
+  }
+
+  _embeddedRevision(id, carousel = false) {
+    const p = this._profile;
+    const teams = (carousel ? null : p?.sportsPageTeams) ?? p?.sportsTeams;
+    if (id !== 'custom-sports') return this._cardConfigRevision;
+    const hidden = carousel ? '' : (p?.hidden?.['sports-teams'] || []).join(',');
+    return `${this._cardConfigRevision}-${teams?.join(',') ?? 'default'}-${hidden}`;
+  }
+
+  _nowPlayingConfig() {
+    return nowPlayingWidget(this._config.now_playing_entity || 'sensor.now_playing', this._profile.nowPlaying);
+  }
+
+  _nowPlayingRevision(config) {
+    return `${this._cardConfigRevision}-${+config.compact}-${+config.artwork_overlay}-${config.vinyl_alignment}`;
+  }
+
+  _mountCustomCards() {
+    if (!this.shadowRoot) return;
+    const widget = this._view === 'home' && this.shadowRoot.querySelector('[data-embedded-cards="nowplaying"]') ? this._nowPlayingConfig() : null;
+    const entries = this._view === 'home'
+      ? [['home', this._config?.home_cards], ['carousel', this._configuredPage(this._homeCarouselId, true)?.cards], ['nowplaying', widget && [widget]]]
+      : [[this._view, this._configuredPage(this._view)?.cards]];
+    for (const [id, cards] of entries) {
+      if (!Array.isArray(cards) || !cards.length) continue;
+      const revision = id === 'nowplaying' ? this._nowPlayingRevision(widget)
+        : this._embeddedRevision(id === 'carousel' ? this._homeCarouselId : id, id === 'carousel');
+      const grid = this.shadowRoot.querySelector(`[data-key="embedded-${id}-${revision}"]`);
+      for (const host of grid?.children || []) {
+        mountCustomCard(host, cards[Number(host.dataset.customCard)], () => this._hass);
+      }
+    }
+  }
+
+  _stepHomeCarousel(step) {
+    const count = this._configuredPage(this._homeCarouselId, true)?.cards.length;
+    if (!count) return;
+    this._carouselIndex = (this._carouselIndex + step + count) % count;
+    this._carouselChanged = Date.now();
+    this._render();
+  }
+
+  _tickHomeCarousel() {
+    if (this._view !== 'home' || this._carouselPaused || this._g?.carousel || this._clock || this._sheet || document.hidden
+      || this._nativeSaver || this._configuredPage(this._homeCarouselId, true)?.cards.length < 2 || Date.now() - this._carouselChanged < 10000) return;
+    const slides = this.shadowRoot.querySelector('.home-carousel-slides');
+    if (!slides || slides.matches(':focus-within')) return;
+    const bounds = slides.getBoundingClientRect();
+    const view = (slides.closest('.home-carousel-column') || this.shadowRoot.getElementById('view')).getBoundingClientRect();
+    if (bounds.top < Math.min(view.bottom, window.innerHeight) && bounds.bottom > Math.max(view.top, 0)) this._stepHomeCarousel(1);
   }
 
   // HA's picture card owns playback and releases its stream when the host is removed.
@@ -10161,7 +10957,14 @@ class PgDash extends HTMLElement {
 
   _renderSheet(ctx) {
     const root = this.shadowRoot.getElementById('sheet-root'), s = this._sheet;
-    if (!s) { if (root.firstChild) root.innerHTML = ''; this._sheetHtml = null; this._mapCard = null; return; }
+    const artwork = s?.type === 'artwork', wasArtwork = !!root.querySelector('.artwork-sheet');
+    this.shadowRoot.querySelector('.app').inert = artwork;
+    if (!s) {
+      if (root.firstChild) root.innerHTML = '';
+      this._sheetHtml = null; this._mapCard = null;
+      if (wasArtwork) this.shadowRoot.querySelector('.artwork-open')?.focus({preventScroll: true});
+      return;
+    }
     let html = '';
     if (s.type === 'light' || s.type === 'fan') {
       const e = ctx.m.entities[s.id];
@@ -10195,6 +10998,8 @@ class PgDash extends HTMLElement {
     }
     else if (s.type === 'hapage') html = haPageSheet(s);
     else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p)) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q);
+    else if (artwork) html = artworkSheet(s);
+    else if (s.type === 'sports-menu') html = sportsMenuSheet(ctx, s.id);
     else if (s.type === 'homecard') html = homeCardSheet(ctx, s.id);
     else if (s.type === 'source') html = sourceSheet(ctx, s.which);
     else if (s.type === 'page') html = pageMenuSheet(ctx, s.page);
@@ -10239,8 +11044,16 @@ class PgDash extends HTMLElement {
     }
     if (!root.querySelector('.sheet')) root.innerHTML = '<div class="scrim" data-act="close-sheet"></div><div class="sheet" role="dialog"></div>';
     const sheet = root.querySelector('.sheet');
-    sheet.className = `sheet ${s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? 'wx-sheet' : s.type === 'person' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' ? 'hist-sheet' : ''}`;
+    sheet.className = `sheet ${artwork ? 'artwork-sheet' : s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? 'wx-sheet' : s.type === 'person' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' ? 'hist-sheet' : ''}`;
     if (html !== this._sheetHtml) { morph(sheet, html); this._sheetHtml = html; }
+    if (artwork) {
+      sheet.setAttribute('aria-label', 'Full-screen artwork');
+      sheet.setAttribute('aria-modal', 'true');
+      if (!wasArtwork) sheet.querySelector('.artwork-close')?.focus({preventScroll: true});
+    } else if (wasArtwork) {
+      sheet.removeAttribute('aria-label');
+      sheet.removeAttribute('aria-modal');
+    }
     this._mountMap(sheet);
   }
 
@@ -10666,6 +11479,50 @@ class PgDash extends HTMLElement {
     if (this._profile.locked && isLockedAct(a, el.dataset.k)) return this._toast('Interface lock is on \u00b7 turn it off in Settings to change this', 'lock', null, 4000);
     switch (a) {
       case 'nav': return this._go(el.dataset.v);
+      case 'ha-sidebar-toggle': {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('disable_km')) url.searchParams.delete('disable_km');
+        else url.searchParams.set('disable_km', '');
+        // Kiosk Mode reads the URL when loading the dashboard. Reload to apply or remove its styles.
+        window.location.replace(url.href);
+        return;
+      }
+      case 'sports-team': {
+        const page = this._customPages.get('custom-sports');
+        if (!page) return;
+        const onPage = el.dataset.k === 'page', field = onPage ? 'sportsPageTeams' : 'sportsTeams';
+        const selected = sportsTeamIds(this._profile, page, onPage);
+        const at = selected.indexOf(id);
+        const next = [...selected];
+        if (el.dataset.v === 'remove' && at >= 0) next.splice(at, 1);
+        if (el.dataset.v === 'add' && at < 0 && sportsTeamOptions(this._hass.states, page, selected).some(([entity]) => entity === id)) next.push(id);
+        if (el.dataset.v === 'up' || el.dataset.v === 'down') {
+          const to = at + (el.dataset.v === 'up' ? -1 : 1);
+          if (at >= 0 && to >= 0 && to < next.length) [next[at], next[to]] = [next[to], next[at]];
+        }
+        if (!onPage) this._carouselIndex = 0;
+        return this._save({[field]: el.dataset.v === 'reset' ? null : next});
+      }
+      case 'now-playing-option': {
+        const key = el.dataset.k;
+        if (!['compact', 'overlay', 'media', 'vinylAlignment'].includes(key)) return;
+        const value = key === 'vinylAlignment' ? (el.dataset.v === 'sleeve' ? 'sleeve' : 'group') : el.dataset.v === 'true';
+        return this._save({nowPlaying: {...this._profile.nowPlaying, [key]: value}});
+      }
+      case 'artwork-open': {
+        const sensor = this._hass.states[this._config.now_playing_entity || 'sensor.now_playing'];
+        const selected = pickPlayer(this._model, this._selPlayer, this._profile.room, this._profile);
+        const track = el.dataset.v === 'detected' ? detectedNowPlaying(sensor, selected, this._profile.nowPlaying.media) : e;
+        if (!track?.picture) return;
+        this._sheet = {type: 'artwork', src: this._hass.hassUrl ? this._hass.hassUrl(track.picture) : track.picture, title: track.title || track.app, artist: track.artist};
+        return this._render();
+      }
+      case 'carousel-prev': return this._stepHomeCarousel(-1);
+      case 'carousel-next': return this._stepHomeCarousel(1);
+      case 'carousel-pause':
+        this._carouselPaused = !this._carouselPaused;
+        this._carouselChanged = Date.now();
+        return this._render();
       // The Dashboard Tutorial. Only its own state changes, until it's finished.
       case 'lesson-open': this._haptic(); return this._setLesson({...this._lesson, step: 'menu'});
       case 'lesson-pick': return this._setLesson({...this._lesson, picked: +el.dataset.v});
@@ -11005,9 +11862,10 @@ class PgDash extends HTMLElement {
       }
       case 'page-arrange': {
         const page = el.dataset.v;
-        if (!canAdjust(this._ctx(), page)) return;
+        const sports = page === 'custom-sports';
+        if (sports ? !this._customPages.has(page) : !canAdjust(this._ctx(), page)) return;
         this._go(page);
-        this._arrange = `page:${page}`; this._html = null;
+        this._arrange = sports ? 'sports-teams' : `page:${page}`; this._html = null;
         this._haptic();
         return this._render();
       }
@@ -11020,7 +11878,7 @@ class PgDash extends HTMLElement {
       case 'arrange-done': this._arrange = null; this._html = null; return this._render();
       case 'alarms': return this._openAlarms(id);
       case 'hide-item': {
-        const sec = el.dataset.sec, name = itemName(m, id);
+        const sec = el.dataset.sec, name = sec === 'sports-teams' ? this._haName(id) : itemName(m, id);
         this._sheet = this._sheet?.type === 'hidden' ? this._sheet : this._sheet?.back || null;
         if (sec === 'home-cards') {
           this._toast(`${homeCardName(this._ctx(), id.slice(5))} hidden from Home`, 'eyeoff', () => this._save(hidePatch(this._profile, sec, id, false)));
@@ -11221,6 +12079,12 @@ class PgDash extends HTMLElement {
   _bindEvents() {
     const root = this.shadowRoot;
     root.addEventListener('click', ev => {
+      if (Date.now() - (this._carouselSwipeAt || 0) < 350 && ev.target.closest('.home-carousel-slides')) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+    }, {capture: true});
+    root.addEventListener('click', ev => {
       if (Date.now() - (this._heldAt || 0) < 350) return;   // the click fired by lifting the finger after a hold
       if (this._clock) {   // the first tap only brings up the buttons, so a tap in the dark never presses one
         const ready = this._clock.revealAt && Date.now() - this._clock.revealAt > 300;
@@ -11253,6 +12117,12 @@ class PgDash extends HTMLElement {
     root.addEventListener('contextmenu', ev => {
       // The lesson's lamp: a right-click, or the keyboard's menu key, opens its menu too (a finger's long press is timed in _down).
       if (ev.target.closest('[data-lesson]')) { ev.preventDefault(); if (!this._g?.lesson && this._lesson?.step === 'hold') this._act({dataset: {act: 'lesson-open'}}); return; }
+      const team = ev.target.closest('[data-sec="sports-teams"][data-hold]');
+      if (team) {
+        ev.preventDefault();
+        if (!this._g?.held) this._openMenu(team.dataset.hold, team.dataset.sec);
+        return;
+      }
       if (ev.target.closest('.tile,.sc,[data-hold],[data-move]')) ev.preventDefault();
     });
     root.addEventListener('pointerdown', ev => { this._lastTouch = Date.now(); this._down(ev); });
@@ -11294,6 +12164,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=deviceSize]')) this._save({deviceSize: t.value});
       else if (t.matches('[data-set=defaultPage]')) this._save({defaultPage: t.value});
       else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }
+      else if (t.matches('[data-set=sportsColumns]') && !this._profile.locked) this._save({sportsColumns: +t.value});
       else if (t.matches('[data-set=person]')) this._save({person: t.value || null});
       else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display'});
     });
@@ -11322,6 +12193,22 @@ class PgDash extends HTMLElement {
   _down(ev) {
     this._rise(this._g);   // a second finger takes over
     if (this._clock || Date.now() - (this._clockClosedAt || 0) < 350) return;   // Clock Mode has plain buttons only
+    // A horizontal swipe over an embedded score advances it; a stationary hold still opens the card menu.
+    const carousel = this._layoutInfo?.name === 'phone' && ev.target.closest('.home-carousel-slides');
+    if (carousel) {
+      if (ev.isPrimary === false || ev.button > 0) return;
+      const h = carousel.closest('[data-hold]');
+      const g = this._g = {carousel, h, pid: ev.pointerId, sx: ev.clientX, sy: ev.clientY, moved: false, held: false};
+      if (h && !this._profile.locked) {
+        g.hold = setTimeout(() => {
+          if (g.moved || this._g !== g) return;
+          g.held = true;
+          this._haptic();
+          this._openMenu(h.dataset.hold, h.dataset.sec);
+        }, HOLD_MS);
+      }
+      return;
+    }
     // Phone: a panel's header drags down to close it (once the panel is scrolled to its top).
     const sh = this._layoutInfo?.name === 'phone' && ev.target.closest('#sheet-root .sheet');
     if (sh && ev.target.closest('.sheet-h') && !ev.target.closest('button,input,select,textarea,[data-act]') && sh.scrollTop <= 0) {
@@ -11411,6 +12298,19 @@ class PgDash extends HTMLElement {
   _move(ev) {
     const g = this._g;
     if (!g) return;
+    if (g.carousel) {
+      if (ev.pointerId !== g.pid || g.held) return;
+      const dx = Math.abs(ev.clientX - g.sx), dy = Math.abs(ev.clientY - g.sy);
+      if (!g.moved && Math.max(dx, dy) > 10) {
+        g.moved = true;
+        clearTimeout(g.hold);
+        g.horizontal = dx > dy;
+        if (g.horizontal) {
+          try { g.carousel.setPointerCapture(g.pid); } catch { /* pointer already gone */ }
+        }
+      }
+      return;
+    }
     if (g.sheet) {
       g.dy = Math.max(0, ev.clientY - g.sy);
       if (!g.started && g.dy > 6) {
@@ -11516,13 +12416,23 @@ class PgDash extends HTMLElement {
     if (read) read.textContent = readoutText(p, d.kind, new Date(), this._use24());
   }
 
-  _up() {
+  _up(ev) {
     const g = this._g;
+    if (g?.carousel && ev.pointerId !== g.pid) return;
     this._g = null;
     if (!g) return;
     this._rise(g);
     if (g.sheet) return this._sheetDrop(g, g.dy > Math.min(120, g.sheet.offsetHeight * 0.25));
     if (g.held) this._heldAt = Date.now();   // the click that follows lifting the finger is not a tap
+    if (g.carousel) {
+      clearTimeout(g.hold);
+      const dx = ev.clientX - g.sx, dy = ev.clientY - g.sy;
+      if (g.held || g.horizontal) this._carouselSwipeAt = Date.now();
+      if (!g.held && g.horizontal && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        this._stepHomeCarousel(dx < 0 ? 1 : -1);
+      }
+      return;
+    }
     if (g.h) {
       clearTimeout(g.hold);
       if (!g.drag) return;
@@ -11654,6 +12564,12 @@ class PgDash extends HTMLElement {
       const rest = this._profile.shortcuts.filter(id => !ids.includes(id));   // ones not on screen keep their place at the end
       return this._save({shortcuts: [...ids, ...rest]});
     }
+    if (section === 'sports-teams') {
+      const page = this._customPages.get('custom-sports');
+      const queue = [...ids];
+      const order = sportsTeamIds(this._profile, page, true).map(id => ids.includes(id) ? queue.shift() : id);
+      return this._save({sportsPageTeams: order});
+    }
     if (section === 'home-media') return this._save(homePlayersPatch(this._profile, ids));
     if (section === 'pages') return this._save({pageOrder: ids.map(x => x.slice(5))});
     if (section?.startsWith('page:')) {
@@ -11662,7 +12578,7 @@ class PgDash extends HTMLElement {
     }
     if (section === 'home-cards') {
       const kind = homeKind(this._layoutInfo.name), lists = [...parent.parentElement.children].map(c => [...c.children].map(x => x.dataset.move.slice(5)));
-      return this._save({homeLayout: {...this._profile.homeLayout, [kind]: keepHidden(kind, homeArrangement(this._profile, kind), lists)}});
+      return this._save({homeLayout: {...this._profile.homeLayout, [kind]: keepHidden(kind, homeArrangement(this._profile, kind, !!this._configuredPage(this._homeCarouselId, true), !!this._hass.states[this._config.now_playing_entity || 'sensor.now_playing']), lists)}});
     }
     if (section && section.startsWith('room:')) {
       // The room panel splits a room into Lights and Fans: the moved group takes back the places it held, so the other keeps its order.
@@ -11701,10 +12617,11 @@ class PgDash extends HTMLElement {
   }
 }
 
-if (!customElements.get('pg-dash-next')) customElements.define('pg-dash-next', PgDash);
+if (!customElements.get('pg-dash-solace')) customElements.define('pg-dash-solace', PgDash);
+if (!customElements.get('pg-dash-next')) customElements.define('pg-dash-next', class extends PgDash {});
 // Test builds before 1.0 used `custom:pg-dash`; dashboards still set up that way keep working.
 if (!customElements.get('pg-dash')) customElements.define('pg-dash', class extends PgDash {});
 window.customCards = window.customCards || [];
-if (!window.customCards.some(c => c.type === 'pg-dash-next')) window.customCards.push({type: 'pg-dash-next', name: 'PG Dash (Next)', description: 'A room-aware dashboard for wall tablets, smart displays and phones', preview: false, documentationURL: 'https://github.com/power-geek-tech/pg-dash-next'});
+if (!window.customCards.some(c => c.type === 'pg-dash-solace')) window.customCards.push({type: 'pg-dash-solace', name: 'PG Dash Solace', description: 'A room-aware dashboard for wall tablets, smart displays and phones', preview: false, documentationURL: 'https://github.com/solacedesigns/pg-dash-next'});
 console.info(`%c PG Dash (Next) %c v${PG_DASH_VERSION} `, 'background:#ffb340;color:#2a1a00;font-weight:700', 'background:#222;color:#fff');
 })();

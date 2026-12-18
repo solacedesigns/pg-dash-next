@@ -6,7 +6,7 @@ import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {normalizeHomeLayout, homeArrangement, homeColumns, homeAreas} from '../src/core/homelayout.js';
 import {shuffleCalls, repeatCalls, nextRepeat, seekCalls, stopCalls, mediaPickCalls} from '../src/core/actions.js';
 import {exportSettings, readSettings, planImport} from '../src/core/transfer.js';
-import {renderMedia} from '../src/ui/media.js';
+import {artworkSheet, renderMedia} from '../src/ui/media.js';
 import {renderHome, homeCardSheet} from '../src/ui/home.js';
 import {renderPhoneHome} from '../src/ui/phone.js';
 
@@ -99,4 +99,26 @@ test('a card is held for its menu, arranged as blocks, and the layout travels in
   const p = normalizeProfile({...defaultProfile('a'), agendaOpen: false, homeLayout: {wide: [['sc'], ['room'], ['status', 'clock', 'agenda', 'people']]}});
   const next = planImport(readSettings(exportSettings(p)).file, normalizeProfile(defaultProfile('b')), {entity: () => true, area: () => true, device: () => true}).profile;
   assert.deepEqual([next.agendaOpen, next.homeLayout], [false, p.homeLayout]);
+});
+
+test('Sports joins Arrange Home and its placement and visibility belong to each display', () => {
+  const carousel = {title: 'Sports', cards: [{type: 'custom:teamtracker-card', entity: 'sensor.team_tracker_wild'}]};
+  const homeCarousel = '<section data-test-sports>Sports</section>';
+  const draw = (patch, arrange) => renderHome(ctx(patch, 'wide', {carousel, homeCarousel, arrange}));
+  const old = {wide: [['sc'], ['room'], ['clock', 'status']]};
+  assert.deepEqual(homeArrangement(prof({homeLayout: old}), 'wide', true)[0].slice(0, 2), ['sc', 'sports']);
+  const moved = prof({homeLayout: {wide: [['sc'], ['room'], ['sports', 'clock', 'status']]}});
+  assert.deepEqual(homeArrangement(moved, 'wide', true)[2].slice(0, 2), ['sports', 'clock']);
+  assert.match(draw(moved), /data-test-sports[\s\S]*a-clock/);
+  assert.match(draw(moved, 'home-cards'), /data-move="card.sports"/);
+  assert.doesNotMatch(draw({...moved, hidden: {'home-cards': ['card.sports']}}), /data-test-sports/);
+  assert.match(draw({}), /data-test-sports/);
+});
+
+test('only real Now Playing artwork opens the full-screen viewer', () => {
+  const artwork = big(media({'media_player.a': speaker({entity_picture: '/local/cover.jpg'})}));
+  assert.match(artwork, /<button class="art artwork-open"[^>]*data-act="artwork-open"/);
+  assert.doesNotMatch(big(media({'media_player.a': speaker()})), /data-act="artwork-open"/);
+  const viewer = artworkSheet({src: '/local/cover.jpg', title: 'A & B', artist: 'An Artist'});
+  assert.match(viewer, /data-act="close-sheet"[\s\S]*<img[^>]*src="\/local\/cover.jpg"[^>]*alt="Artwork for A &amp; B"/);
 });

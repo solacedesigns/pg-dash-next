@@ -23,7 +23,7 @@ body{display:flex;flex-direction:column;font:500 13px/1.35 system-ui,-apple-syst
 :is(#bar,dialog) :focus-visible{outline:2px solid #f2b05e;outline-offset:2px}
 #stage{flex:1;min-height:0;position:relative;width:100%;margin:0 auto}
 #stage.phone{max-width:412px;box-shadow:0 0 0 1px #262b36}
-pg-dash-next{display:block}
+pg-dash-solace{display:block}
 body.bare #bar{display:none}
 dialog{width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 32px);box-sizing:border-box;padding:20px;border:1px solid #343b4a;border-radius:18px;background:#161a22;color:inherit;font-size:14px;overflow:auto}
 dialog::backdrop{background:rgba(4,6,10,.66)}
@@ -104,8 +104,8 @@ window.loadCardHelpers = async () => ({createCardElement: () => {
 }});
 
 await import('../dist/pg-dash-next.js');
-const card = document.createElement('pg-dash-next');
-card.setConfig({type: 'custom:pg-dash-next', common_rooms: ['living_room', 'kitchen', 'dining_room', 'entry']});
+const card = document.createElement('pg-dash-solace');
+card.setConfig({type: 'custom:pg-dash-solace', common_rooms: ['living_room', 'kitchen', 'dining_room', 'entry']});
 $('stage').append(card);
 card.hass = home.hass;
 setInterval(() => home.tick(), 1000);

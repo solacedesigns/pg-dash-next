@@ -1,6 +1,6 @@
 # Developing PG Dash (Next)
 
-PG Dash (Next) is one custom Lovelace card, `custom:pg-dash-next`, written in plain JavaScript with no runtime dependencies and no framework.
+PG Dash (Next) is one custom Lovelace card, `custom:pg-dash-solace`, written in plain JavaScript with no runtime dependencies and no framework.
 
 ```sh
 npm test          # node --test test/*.test.js  (Node 20+, no packages to install)

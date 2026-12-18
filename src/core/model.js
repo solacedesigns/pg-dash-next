@@ -1,5 +1,6 @@
 // Builds PG Dash's view of the house from Home Assistant: floors → rooms (areas) → devices.
 // Pure function of HA data, so it is unit-tested without a browser or a live HA.
+import {playerRelease} from './release-metadata.js';
 import {displayName} from './names.js';
 import {personStatus} from './people.js';
 import {MP} from './actions.js';
@@ -14,6 +15,22 @@ const HUE_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww']);   // full color
 export const FAN = {speed: 1, oscillate: 2, direction: 4, preset: 8};
 const SHORTCUT_DOMAINS = {script: 'Scripts', scene: 'Scenes', input_boolean: 'Toggles', button: 'Buttons', input_button: 'Buttons'};
 const MEDIA_ACTIVE = new Set(['playing', 'paused']);
+// Radio integrations can put the station in media_artist and send one ICY title.
+function radioTrack(a) {
+  const title = typeof a.media_title === 'string' ? a.media_title.trim() : '';
+  const station = typeof a.media_artist === 'string' ? a.media_artist.trim() : '';
+  const radio = /^(radio|channel)$/i.test(a.media_content_type || '')
+    || /^(?:[^:]+:\/\/radio\/|radio:)/i.test(a.media_content_id || '')
+    || /^the current$/i.test(station);
+  if (!radio || !title || title.toLowerCase() === station.toLowerCase()) return null;
+  const separator = /\s+[-–—]\s+/g;
+  const spaced = [...title.matchAll(separator)].at(-1);
+  const index = spaced?.index ?? title.lastIndexOf('-');
+  if (index < 1) return null;
+  const song = title.slice(0, index).trim();
+  const artist = title.slice(index + (spaced?.[0].length ?? 1)).trim();
+  return song && artist ? {title: song, artist, trackArtist: artist, station, radioTrack: true} : null;
+}
 // When one speaker/TV appears through several integrations, show the most capable one.
 // Manufacturer integrations first, then aggregators, then generic casting. Unknown platforms sit in the middle.
 const MEDIA_PRIORITY = ['sonos', 'apple_tv', 'braviatv', 'samsungtv', 'webostv', 'roku', 'denonavr', 'yamaha_musiccast', 'heos', 'bluesound',
@@ -213,7 +230,8 @@ export function buildModel(ha, opts = {}) {
     } else if (domain === 'media_player') {
       mediaAll.push({id, name: fullName, room: base.room, platform: base.platform, available: base.available, state: s.state, hidden: unlisted});   // all of them, for Settings → Media
       if (unlisted && !added.has(id)) continue;
-      item = {...base, kind: 'media', title: a.media_title || null, artist: a.media_artist || appName(a.app_name),
+      item = {...base, kind: 'media', title: a.media_title || null, artist: a.media_artist || appName(a.app_name), trackArtist: a.media_artist || '',
+        ...radioTrack(a), release: playerRelease(a), mediaType: a.media_content_type || '', contentId: a.media_content_id || '',
         picture: a.entity_picture || null, position: num(a.media_position), duration: num(a.media_duration),
         positionAt: Date.parse(a.media_position_updated_at || '') || null, source: null,
         volume: num(a.volume_level), muted: !!a.is_volume_muted, features: a.supported_features || 0, app: appName(a.app_name),

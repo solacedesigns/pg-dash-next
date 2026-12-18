@@ -72,6 +72,19 @@ export const PHONE_CSS = `
 .ph-all{margin-top:10px;width:100%;justify-content:center}
 .ph-all svg.i{width:16px;height:16px}
 .phone-home>.card{animation-delay:0s!important}
+/* Embedded widgets share the phone card's surface and use less vertical space. */
+.pg[data-layout=phone] .home-nowplaying{padding:14px;--np-height:0px;--np-scene-height:112px;--np-ratio:auto;--np-art-column:minmax(0,34%);--np-art-width:100%;--np-art-radius:8px;--np-details-padding:4px 0 4px 12px;--np-title-size:16px;--np-artist-size:14px;--np-album-size:12px}
+.pg[data-layout=phone] .home-nowplaying .custom-page-card{padding:0;border:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+/* Active tracks need no heading; the Now Playing settings remain in Settings. */
+.pg[data-layout=phone] .home-nowplaying:not(.folded)>.card-h{display:none}
+.pg[data-layout=phone] .home-nowplaying>.card-h .end{display:none}
+
+
+.pg[data-layout=phone] :is(.home-carousel-slides,[data-embedded-cards=custom-sports]) .custom-page-card{padding:0;--sports-padding:12px 14px;--sports-font:13px;--sports-logo-width:62px;--sports-logo-height:52px;--sports-name-size:1.15em;--sports-date-size:1.1em;--sports-row-gap:6px;--sports-line-margin:7px 0}
+.pg[data-layout=phone] [data-embedded-cards=custom-sports]{grid-template-columns:minmax(0,1fr)}
+.pg[data-layout=phone] .home-carousel{max-width:none;margin:0;padding:0;min-width:0}
+.pg[data-layout=phone] .home-carousel>.page-h{display:none}
+.pg[data-layout=phone] .home-carousel-slides{touch-action:pan-y}
 /* shortcuts: two columns of slim rows, icon first */
 .phone-home .sc-card .shortcuts{overflow:visible;margin:0;padding:0;gap:8px}
 .phone-home .sc{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:56px;padding:8px 10px 8px 8px;font-size:13.5px;line-height:1.2}
@@ -111,7 +124,6 @@ export const PHONE_CSS = `
 .pg[data-layout=phone] .rc small{font-size:12px;line-height:1.3}
 .pg[data-layout=phone] .floor-h{flex-wrap:wrap}
 .pg[data-layout=phone] .tstat .dial{width:min(250px,100%);margin-left:auto;margin-right:auto}
-.pg[data-layout=phone] .bigplayer .art{width:150px;height:150px}
 .pg[data-layout=phone] .cam:first-child{min-height:220px}
 .pg[data-layout=phone] .lockrow .chip{flex:none}
 

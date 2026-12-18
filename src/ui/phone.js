@@ -21,14 +21,14 @@ export function renderPhoneHome(ctx) {
   if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
   const {p, now} = ctx;
   const cards = {glance: () => glanceCard(ctx, nextAlarmRow(ctx)),
-    status: () => statusCard(ctx, MAX_ATTENTION), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), people: () => peopleCard(ctx)};
+    status: () => statusCard(ctx, MAX_ATTENTION), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), people: () => peopleCard(ctx), sports: () => ctx.homeCarousel, nowplaying: () => ctx.nowPlayingHtml};
   return `<div class="home phone-home view" data-key="home">
     <header class="ph-head" data-key="ph-head">
       <div class="ph-hi"><h1>${esc(greetingFor(now.getHours(), primaryName(ctx)))}</h1>
         <span>${esc(now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
       <div class="ph-tools">${micButton(ctx.mic)}</div>
     </header>
-    ${homeArrangement(p, 'phone').filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
+    ${homeArrangement(p, 'phone', !!ctx.carousel, !!ctx.nowPlaying).filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;
 }
 
@@ -43,6 +43,7 @@ export function moreSheet(ctx, items, view) {
   const is = ([id]) => id === 'settings';
   return `<div class="sheet-h"><div><h2>More</h2></div><span class="end"><button class="iconbtn sm" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="page-list more-list">${items.filter(i => !is(i)).map(row).join('')}
+    <button class="page-row" data-act="ha-sidebar-toggle"><span class="ic">${icon('layout')}</span><span class="pr-t"><b>${ctx.haSidebarShown ? 'Hide Home Assistant sidebar' : 'Show Home Assistant sidebar'}</b><small>${ctx.haSidebarShown ? 'Return to full-screen PG Dash' : 'Switch dashboards and open Home Assistant navigation'}</small></span><span class="go">${icon('chev')}</span></button>
     <button class="page-row" data-act="clock"><span class="ic">${icon('moon')}</span><span class="pr-t"><b>Clock Mode</b><small>A full-screen clock</small></span><span class="go">${icon('chev')}</span></button>
     ${items.filter(is).map(row).join('')}</div>`;
 }

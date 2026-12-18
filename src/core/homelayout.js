@@ -9,9 +9,23 @@ const HOME_DEFAULTS = {
 /** The kind of arrangement a layout uses, or null when its Home is fixed. */
 export const homeKind = name => (HOME_DEFAULTS[name] ? name : null);
 
+// Older arrangements gain optional cards beside Shortcuts until the user gives them a position.
+function withHomeCard(kind, layout, id) {
+  if (layout.flat().includes(id)) return layout;
+  const lists = kind === 'wide' ? layout : [layout];
+  const column = lists.findIndex(list => list.includes('sc'));
+  const out = lists.map((list, i) => {
+    if (i !== (column < 0 ? lists.length - 1 : column)) return list;
+    const at = column < 0 ? list.length : list.indexOf('sc') + 1;
+    return [...list.slice(0, at), id, ...list.slice(at)];
+  });
+  return kind === 'wide' ? out : out[0];
+}
+
 /** Cleans a saved arrangement: every card exactly once. One that's missing goes back to where it started (its column, or the end of the list). */
 function cleanArrangement(kind, v) {
-  const base = HOME_DEFAULTS[kind], all = base.flat(), seen = new Set();
+  const base = ['sports', 'nowplaying'].reduce((layout, id) => v.flat().includes(id) ? withHomeCard(kind, layout, id) : layout, HOME_DEFAULTS[kind]);
+  const all = base.flat(), seen = new Set();
   // People used to be part of Up next, and the weather part of the clock: an arrangement saved before each had its own card keeps it right below.
   const after = (list, id, card) => list.flatMap(x => (Array.isArray(x) ? [after(x, id, card)] : x === id ? [id, card] : [x]));
   for (const [id, card] of [['agenda', 'people'], ['clock', 'glance']]) if (Array.isArray(v) && all.includes(card) && !v.flat().includes(card)) v = after(v, id, card);
@@ -34,14 +48,18 @@ export function normalizeHomeLayout(v) {
   return out;
 }
 /** Every card an arrangement can hold. */
-export const homeCards = kind => HOME_DEFAULTS[kind].flat();
+export const homeCards = (kind, sports, nowPlaying) => homeArrangement({}, kind, sports, nowPlaying).flat();
 /** The columns (or the one list) after a drag. Cards hidden from Home weren't on screen: they keep their place for when they're shown again. */
 export function keepHidden(kind, before, lists) {
   const old = kind === 'wide' ? before : [before], on = lists.flat();
   const out = lists.map((l, i) => { const next = [...l]; (old[i] || []).forEach((id, at) => { if (!on.includes(id)) next.splice(Math.min(at, next.length), 0, id); }); return next; });
   return kind === 'wide' ? out : out[0];
 }
-export const homeArrangement = (p, kind) => p.homeLayout?.[kind] || HOME_DEFAULTS[kind];
+export function homeArrangement(p, kind, sports = false, nowPlaying = false) {
+  const saved = p.homeLayout?.[kind] || HOME_DEFAULTS[kind];
+  const layout = sports ? withHomeCard(kind, saved, 'sports') : saved;
+  return nowPlaying ? withHomeCard(kind, layout, 'nowplaying') : layout;
+}
 export const homeMoved = (p, kind) => !!p.homeLayout?.[kind];
 
 /** Column widths for a wide Home: the one with the room's devices gets the most. Columns with no cards are left out. */

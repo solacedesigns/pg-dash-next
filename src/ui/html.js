@@ -58,7 +58,7 @@ function patchChildren(a, b) {
 }
 
 function patchElement(x, y) {
-  for (const {name} of [...x.attributes]) if (!y.hasAttribute(name)) x.removeAttribute(name);
+  for (const {name} of [...x.attributes]) if (!y.hasAttribute(name) && !(name === 'open' && y.hasAttribute('data-preserve-open'))) x.removeAttribute(name);
   for (const {name, value} of [...y.attributes]) if (x.getAttribute(name) !== value) x.setAttribute(name, value);
   if (x.tagName === 'INPUT' || x.tagName === 'SELECT') {
     if (x !== x.getRootNode().activeElement && 'value' in y && x.value !== y.value) x.value = y.value;

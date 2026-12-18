@@ -140,3 +140,18 @@ test('doors: outside vs inside, appliances left out, names cleaned up', async ()
   assert.equal(openingName('Cellar Door Sensor Window/door is open'), 'Cellar Door');
   assert.equal(openingName('Hall Closet Door Contact Door'), 'Hall Closet Door');
 });
+
+test('radio titles show the song and artist separately while preserving the station', () => {
+  const parse = attributes => buildModel({...ha, states: {
+    ...ha.states, 'media_player.radio_test': {state: 'playing', attributes},
+  }}).entities['media_player.radio_test'];
+  const current = parse({media_title: "Get Away From Me (I Think I'll Love You Soon)-Julia Jacklin", media_artist: 'The Current'});
+  assert.equal(current.title, "Get Away From Me (I Think I'll Love You Soon)");
+  assert.equal(current.artist, 'Julia Jacklin');
+  assert.equal(current.station, 'The Current');
+  const spaced = parse({media_content_type: 'radio', media_title: 'Re-Do - Jay-Z', media_artist: 'Radio'});
+  assert.equal(spaced.title, 'Re-Do');
+  assert.equal(spaced.artist, 'Jay-Z');
+  assert.equal(parse({media_content_type: 'music', media_title: 'Re-Do', media_artist: 'Artist'}).title, 'Re-Do');
+  assert.equal(parse({media_content_type: 'radio', media_title: 'The Current', media_artist: 'The Current'}).title, 'The Current');
+});

@@ -32,9 +32,17 @@ export function pickPlayer(m, selected, roomId, p) {
     || list.find(e => e.room === roomId && e.available && !isOff(e)) || list[0] || null;
 }
 
-function artOf(e, hassUrl, cls = 'art') {
-  if (e.picture) return `<div class="${cls}" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>`;
-  return `<div class="${cls} ph">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`;
+function artOf(e, hassUrl, interactive = false, detected = false) {
+  if (!e.picture) return `<div class="art ph">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>`;
+  const style = `style="background-image:url('${esc(hassUrl(e.picture))}')"`;
+  if (interactive) return `<button class="art artwork-open" ${style} data-act="artwork-open" data-id="${esc(e.id)}"${detected ? ' data-v="detected"' : ''} aria-label="View artwork full screen" title="View artwork full screen"><span>${icon('expand')}</span></button>`;
+  return `<div class="art" ${style}></div>`;
+}
+
+export function artworkSheet({src, title, artist}) {
+  return `<button class="iconbtn artwork-close" data-act="close-sheet" aria-label="Close full-screen artwork" title="Close">${icon('x')}</button>
+    <img class="artwork-image" src="${esc(src)}" alt="${esc(title ? `Artwork for ${title}` : 'Now playing artwork')}">
+    ${title || artist ? `<div class="artwork-caption"><b>${esc(title)}</b>${artist ? `<span>${esc(artist)}</span>` : ''}</div>` : ''}`;
 }
 
 /** Shuffle or Repeat: lit while it's on, with what it's set to written underneath. */
@@ -48,21 +56,42 @@ const groupChip = (m, p, e) => (e.group.length || groupable(m, e, playerOrder(m,
 /** For a TV without a volume slider of its own: whose volume to show here. Once chosen, it says whose. */
 const volumeChip = (m, p, e) => (!p.locked && (e.volumeFrom || volumeControl(e).kind !== 'level') && volumeChoices(m, e).length ? `<button class="chip ghost" data-act="volume-from-open" data-id="${esc(e.id)}">${icon('vol')}<span class="pc">${esc(e.volumeFrom ? `Volume: ${m.entities[e.volumeFrom].name}` : 'Volume from')}</span></button>` : '');
 
-function bigPlayer(e, {hassUrl, now, m, p}) {
+function playerStage(track, hassUrl, release, label, actions = '', detected = false) {
+  return `<div class="bp-top">${artOf(track, hassUrl, true, detected)}
+    <div class="meta"><div class="eyebrow" style="color:var(--accent)">${esc(label)}</div>
+      <h2>${esc(track.title || track.app || (track.state === 'playing' ? 'Playing' : 'Nothing playing'))}</h2><div class="artist">${esc(track.title ? track.artist || '' : '')}</div>
+      ${release && (release.album || release.label || release.year) ? `<div class="release-details">
+        ${release.album ? `<div class="release-album">${esc(release.album)}</div>` : ''}
+        ${release.label ? `<div>${esc(release.label)}</div>` : ''}
+        ${release.year ? `<div>${esc(release.year)}</div>` : ''}
+      </div>` : ''}
+      ${actions}</div></div>`;
+}
+
+const playerBackdrop = (track, hassUrl) => track.picture
+  ? `<div class="bg" style="background-image:url('${esc(hassUrl(track.picture))}')"></div>` : '';
+
+function detectedStage(track, hassUrl, actions = '') {
+  return playerBackdrop(track, hassUrl) + playerStage(track, hassUrl, track.release,
+    track.source ? `Listener detected · ${track.source}` : 'Listener detected', actions, true);
+}
+
+function bigPlayer(e, {hassUrl, now, m, p, release = e.release, detectedTrack}) {
   const room = m.rooms[e.room]?.name;
   const head = `<div class="eyebrow">${esc([room, e.name].filter(Boolean).join(' · '))}</div>`;
+  if (detectedTrack && (!e.available || isOff(e))) return detectedStage(detectedTrack, hassUrl);
   if (!e.available) return `${head}<div class="bp-empty">${icon('alert')}<div>${esc(e.name)} isn't responding</div></div>`;
   if (isOff(e)) return `${head}<div class="bp-empty">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}<div>${esc(e.name)} is off</div>
     ${e.features & MP.on ? `<button class="btn primary" data-act="mpower" data-id="${esc(e.id)}" data-v="on">${icon('power')}Turn on</button>` : ''}</div>`;
   const prog = mediaProgress(e, now);
   const pos = prog != null ? prog * e.duration : null;
   const ctl = e.ctl, can = bit => !!(ctl.play.features & bit), active = ['playing', 'paused', 'buffering'].includes(e.state);
-  return `${e.picture ? `<div class="bg" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : ''}${head}
-    <div class="bp-top">${artOf(e, hassUrl)}
-      <div class="meta"><div class="eyebrow" style="color:var(--accent)">${e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On'}</div>
-        <h2>${esc(e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing'))}</h2><div class="artist">${esc(e.title ? e.artist || '' : '')}</div>
-        <div class="groups">${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${volumeChip(m, p, e)}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div></div></div>
-    ${prog != null ? `<div class="scrub num"><span>${mmss(pos)}</span>${ctl.seek ? `<div class="hslider seek" data-seek="${esc(e.id)}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mmss(pos)} of ${mmss(e.duration)}"><i></i></div>` : `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mmss(e.duration)}</span></div>` : '<div class="scrub-gap"></div>'}
+  const actions = `<div class="groups">${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${volumeChip(m, p, e)}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div>`;
+  const status = e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On';
+  const stage = detectedTrack ? detectedStage(detectedTrack, hassUrl, actions)
+    : playerBackdrop(e, hassUrl) + playerStage(e, hassUrl, release, [status, e.station].filter(Boolean).join(' · '), actions);
+  return `${head}${stage}
+    ${!detectedTrack && prog != null ? `<div class="scrub num"><span>${mmss(pos)}</span>${ctl.seek ? `<div class="hslider seek" data-seek="${esc(e.id)}" data-dur="${e.duration}" style="--v:${prog.toFixed(4)}" role="slider" aria-label="Position" aria-valuemin="0" aria-valuemax="${Math.round(e.duration)}" aria-valuenow="${Math.round(pos)}" aria-valuetext="${mmss(pos)} of ${mmss(e.duration)}"><i></i></div>` : `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>`}<span>${mmss(e.duration)}</span></div>` : ''}
     <div class="transport">
       ${ctl.shuffle ? modeButton('shuffle', e, ctl.shuffle.on, 'shuffle', ctl.shuffle.on ? 'Shuffle on' : 'Shuffle off') : ''}
       <button class="iconbtn" data-act="media" data-cmd="prev" data-id="${esc(e.id)}" ${can(MP.prev) ? '' : 'disabled'}>${icon('prev')}</button>
@@ -75,13 +104,14 @@ function bigPlayer(e, {hassUrl, now, m, p}) {
 /** Media's blocks: the large player, and the list of speakers and TVs. */
 export function mediaBlocks({layout}) {
   const ids = ['card.player', 'card.players'];
-  return {items: {'card.player': {name: 'Large player', icon: 'music', weight: 1.35}, 'card.players': {name: 'Speakers & TVs', icon: 'speaker'}},
+  return {items: {'card.player': {name: 'Large player', icon: 'music', weight: layout?.name === 'wide' ? 2.5 : 1.35}, 'card.players': {name: 'Speakers & TVs', icon: 'speaker'}},
     std: isStacked(layout?.name) ? [ids] : padColumns(ids.map(id => [id]), layout?.name === 'wide' ? 3 : 2)};
 }
 
 export function renderMedia(ctx) {
   const {m, p, selPlayer, hassUrl} = ctx;
   const list = playerOrder(m, p);
+  if (!list.length && ctx.detectedTrack) return `<div class="view media-detected-only" data-key="media"><div class="page-h"><h1>Media</h1></div><section class="card bigplayer">${detectedStage(ctx.detectedTrack, hassUrl)}</section></div>`;
   if (!list.length) return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1></div><div class="empty">${m.players.length ? `No speakers or TVs are on for this display, or their rooms are off. ${settingsLink('media', 'Media')}` : 'No speakers or TVs found in Home Assistant.'}</div></div>`;
   const sel = pickPlayer(m, selPlayer, p.room, p);
   const offline = m.offlinePlayers.filter(id => playerOn(p, m, m.entities[id]) && !list.includes(m.entities[id])).length;

@@ -14,7 +14,6 @@ Set up a display, then use it on a made-up house, in your browser on a computer,
 
 **[Install](#install)** · **[What you get](#what-you-get)** · **[Guides](#guides)** · **[Screenshots](docs/SCREENSHOTS.md)** · **[Questions](docs/FAQ.md)**
 
-[![Home Assistant Marketplace](https://img.shields.io/badge/Marketplace-Add%20from%20link-41BDF5.svg)](#install)
 [![Version](https://img.shields.io/github/v/release/power-geek-tech/pg-dash-next?label=version)](https://github.com/power-geek-tech/pg-dash-next/releases)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.4%2B-18BCF2.svg)](https://www.home-assistant.io/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -38,30 +37,11 @@ You need **Home Assistant 2024.4 or newer**, and a browser or display that's rec
 <!-- ha-marketplace:exclude-start -->
 ## Install
 
-### Home Assistant Marketplace (recommended)
-
-The Marketplace is built into **Home Assistant 2026.11 and newer**. PG Dash isn't in its catalog yet, so you add it from a link. For that, the Marketplace asks you to connect a free GitHub account; it can only read public information.
-
-[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=power-geek-tech&repository=pg-dash-next&category=plugin)
-
-Use the button, or follow these steps as an administrator:
-
-1. In Home Assistant, go to **Settings → Marketplace**. The first time, read and accept its notice.
-2. Select **Add from link**, enter `https://github.com/power-geek-tech/pg-dash-next` and select **Add**. If it asks for a type, choose **Dashboard**.
-3. Open **PG Dash (Next)** in the list and select **Install**.
+1. Download [the JavaScript bundle](dist/pg-dash-next.js) from this fork.
+2. Copy it to `/config/www/pg-dash-solace.js` on your Home Assistant.
+3. Go to **Settings → Dashboards → ⋮ → Resources → Add resource**. Enter the URL `/local/pg-dash-solace.js` and choose **JavaScript module**.
 4. Reload your browser.
 
-The Marketplace adds the dashboard resource for you and offers new versions under **Settings → Updates**. If you manage resources in YAML, it shows you what to add.
-
-<details>
-<summary><b>Manual install</b>, for Home Assistant older than 2026.11 or without the Marketplace</summary>
-
-1. Download `pg-dash-next.js` from the [latest release](https://github.com/power-geek-tech/pg-dash-next/releases/latest).
-2. Copy it to `/config/www/pg-dash-next.js` on your Home Assistant.
-3. Go to **Settings → Dashboards → ⋮ → Resources → Add resource**. Enter the URL `/local/pg-dash-next.js` and choose **JavaScript module**.
-4. Reload your browser.
-
-</details>
 <!-- ha-marketplace:exclude-end -->
 
 ## Set up the dashboard
@@ -75,7 +55,7 @@ The Marketplace adds the dashboard resource for you and offers new versions unde
        path: home
        type: panel
        cards:
-         - type: custom:pg-dash-next
+         - type: custom:pg-dash-solace
    ```
 
 3. Open the dashboard on each tablet, display or phone. The first time, PG Dash asks a few questions about the device, its room and how it will be used. Then a short [Dashboard Tutorial](docs/SETTINGS.md#dashboard-tutorial) shows how to control things and where the menus are. That's all.
@@ -89,7 +69,7 @@ Most homes need no other configuration. If you do, see the [card options](docs/S
 - 💡 **Control made for fingers.** Tap to switch, slide to dim, press and hold for more: lights, fans, shades, climate and media.
 - 🔒 **The house at a glance.** Doors, locks, cameras, who's home, and alerts for what needs attention.
 - 🗓️ **The day ahead.** Calendar, to-do lists and weather.
-- 🔐 **Private by design.** It runs entirely inside Home Assistant, with no cloud, accounts or tracking.
+- 🔐 **Runs inside Home Assistant.** Optional iTunes and MusicBrainz lookups fill in missing album metadata on the Media page.
 
 <table>
 <tr>

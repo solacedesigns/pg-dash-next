@@ -1,3 +1,4 @@
+import {sportsTeamIds, sportsTeamOptions} from './custom-pages.js';
 // Settings for this display: an overview that lists every section with its current state, and one page per section (SETTINGS_PAGES).
 // Device holds what applies to the whole display; Pages & features has one section for each part of the dashboard with settings
 // of its own. Wide screens show the list and the open section side by side; the rest show one at a time, with Back.
@@ -6,7 +7,7 @@ import {icon} from './icons.js';
 import {esc} from './html.js';
 import {hiddenGroup, itemName} from './arrange.js';
 import {homeKind, homeCards} from '../core/homelayout.js';
-import {HOME_CARDS} from '../core/arrange.js';
+import {HOME_CARDS, isHidden} from '../core/arrange.js';
 import {HOME_CARD_INFO} from './cards.js';
 import {showsCard, showsStatus, hasCard, homeCardName, sourceChoices} from './home.js';
 import {pageLayoutRow} from './pages.js';
@@ -182,13 +183,14 @@ function showPage({m, p, layout}) {
       {sub: `${on} of ${rooms.length} on this display`, key: 'rooms-card', end: `<button class="chip" data-act="show-tap" data-k="rooms">${on === rooms.length ? 'Turn all off' : 'Turn all on'}</button>`}) : '');
 }
 
-function navigationPage({p, layout}) {
+function navigationPage({p, layout, haSidebarShown}) {
   const dock = dockKey(layout.name), start = startPage(p);
   return setCard('Layout', `<div class="set-row layout-row"><div><b>Layout</b><span>${p.layout === 'phone' ? 'Phone · one column, five page buttons and back-button support · on this device only' : 'Auto adapts to size and rotation · Phone suits the Home Assistant app'}</span></div>${seg('layout', p.layout, LAYOUT_CHOICES)}</div>
         <div class="set-row"><div><b>Navigation position</b><span>Where the page buttons sit${layout.name === 'phone' ? '' : ` while this display is ${dock === 'dock' ? 'upright' : 'in landscape'} · turned the other way, it keeps its own`}</span></div>
           ${seg(dock, p[dock], DOCKS.map(d => [d, d[0].toUpperCase() + d.slice(1)]))}</div>
         ${SCALING ? `<div class="set-row"><div><b>Size</b><span>Scale everything on this screen · ${p.zoom}%</span></div><input type="range" min="70" max="140" step="5" value="${p.zoom}" data-set="zoom"></div>` : ''}`,
   {sub: `now ${layout.width}×${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` · enlarged to ${Math.round(layout.zoom * 100)}%`}`})
+    + setCard('Home Assistant', `<div class="set-row inline"><div><b>Home Assistant sidebar</b><span>${haSidebarShown ? 'Native navigation is available' : 'Use the native navigation to switch dashboards'}</span></div><button class="chip" data-act="ha-sidebar-toggle">${icon('layout')}${haSidebarShown ? 'Hide' : 'Show'}</button></div>`)
     + setCard('Default Page', `<div class="set-row"><div><b>Default Page</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage)} is off on this display, so ${pageName(start)} opens until it’s back on`}</span></div>
           <select class="field" data-set="defaultPage" aria-label="Default Page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="set-row"><div><b>Return to Default Page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start)}` : 'Stays on the last page'} · the screensaver is set separately</span></div>
@@ -216,8 +218,8 @@ const itemCount = n => `${n} item${n === 1 ? '' : 's'}`;
 // A switch for each of Home's other cards (Status has its own above).
 function homeCardsCard(ctx) {
   const {p, layout} = ctx, kind = homeKind(layout.name);
-  if (!kind) return '';
-  const ids = homeCards(kind).filter(id => id !== 'status' && hasCard(ctx, id)), on = ids.filter(id => showsCard(p, id));
+  const ids = (kind ? homeCards(kind, !!ctx.carousel, !!ctx.nowPlaying) : ['sports', 'nowplaying']).filter(id => id !== 'status' && hasCard(ctx, id)), on = ids.filter(id => showsCard(p, id));
+  if (!ids.length) return '';
   return setCard('Cards on Home', `<div class="page-list cols">${ids.map(id => showRow(`data-act="${on.includes(id) ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.${id}" data-key="hcs-${id}"`, on.includes(id), homeCardName(ctx, id), {ic: HOME_CARD_INFO[id][1]})).join('')}</div>`, {sub: `${on.length} of ${ids.length}`});
 }
 
@@ -340,6 +342,59 @@ const ifOn = (k, words) => c => (hasService(c.p, k) ? words(c) : 'Page off');
 const clockWords = ({p: {clock: c}}) => [c.idle ? `Screensaver after ${c.idle / 60} min` : '', c.schedule ? 'On a schedule' : ''].filter(Boolean).join(' · ') || 'Opens only when you ask';
 
 /** Every section: its title, icon, page, and a few words on its current state for the overview. */
+function nowPlayingSettings({p, nowPlaying}) {
+  const opts = p.nowPlaying;
+  if (!nowPlaying) return setCard('Listening Habits', '<p>The Now Playing sensor is unavailable on this dashboard.</p>');
+  const toggle = (key, title, note) => `<div class="set-row inline"><div><b>${title}</b><span>${note}</span></div>
+    <button class="chip" data-act="now-playing-option" data-k="${key}" data-v="${!opts[key]}" aria-label="${title}" aria-pressed="${opts[key]}">${opts[key] ? 'On' : 'Off'}</button></div>`;
+  const shown = showsCard(p, 'nowplaying');
+  return setCard('Home widget', `<div class="set-row inline"><div><b>Show on Home</b><span>${esc(nowPlaying.entity_id || 'Listening Habits sensor')}</span></div>
+    <button class="chip" data-act="${shown ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.nowplaying" aria-pressed="${shown}">${shown ? 'Shown' : 'Hidden'}</button></div>
+    ${toggle('compact', 'Compact layout', 'Show artwork and details side by side')}
+    ${toggle('overlay', 'Artwork overlay', 'Show text over artwork in the full layout')}
+    <div class="set-row inline"><div><b>Vinyl alignment</b></div>
+    <div class="seg">${[['group', 'Center group'], ['sleeve', 'Center sleeve']].map(([value, label]) =>
+      `<button data-act="now-playing-option" data-k="vinylAlignment" data-v="${value}" aria-pressed="${opts.vinylAlignment === value}">${label}</button>`).join('')}</div></div>`)
+    + setCard('Media player', toggle('media', 'Show detected tracks in Media', 'Use live listener artwork and track details when Music Assistant isn’t playing directly'));
+}
+
+function sportsList(ctx, target) {
+  const {p, states, sports} = ctx, onPage = target === 'page';
+  const selected = sportsTeamIds(p, sports, onPage);
+  const options = sportsTeamOptions(states, sports, selected);
+  const names = new Map(options);
+  const action = (id, value, label, glyph, disabled = false) => `<button class="iconbtn sm" data-act="sports-team" data-k="${target}" data-id="${esc(id)}" data-v="${value}" aria-label="${esc(label)}" title="${esc(label)}"${disabled ? ' disabled' : ''}>${icon(glyph)}</button>`;
+  const rows = selected.map((id, i) => {
+    const name = names.get(id) || id;
+    const hidden = onPage && isHidden(p, 'sports-teams', id);
+    return `<div class="set-row inline" data-key="sport-${target}-${esc(id)}"><div><b>${esc(name)}</b>${hidden ? '<span>Hidden on Sports</span>' : ''}</div><span class="row-end">
+      ${hidden ? `<button class="chip" data-act="unhide-item" data-sec="sports-teams" data-id="${esc(id)}">Show</button>` : ''}
+      ${action(id, 'up', `Move ${name} up`, 'up', i === 0)}
+      ${action(id, 'down', `Move ${name} down`, 'down', i === selected.length - 1)}
+      ${action(id, 'remove', `Remove ${name}`, 'minus')}
+    </span></div>`;
+  }).join('');
+  const available = options.filter(([id]) => !selected.includes(id)).map(([id, name]) =>
+    `<div class="set-row inline"><div><b>${esc(name)}</b></div>${action(id, 'add', `Add ${name}`, 'plus', selected.length >= 24)}</div>`).join('');
+  const custom = onPage ? p.sportsPageTeams : p.sportsTeams;
+  const reset = custom ? `<button class="chip" data-act="sports-team" data-k="${target}" data-v="reset">${onPage ? 'Match Home teams' : 'Use dashboard defaults'}</button>` : '';
+  const add = available ? `<details data-preserve-open><summary>Add a team</summary>${available}</details>` : '';
+  return (rows || '<p>No teams selected.</p>') + reset + add;
+}
+
+function sportsSettings(ctx) {
+  const {p, sports, carousel} = ctx;
+  if (!sports) return '';
+  const show = showsCard(p, 'sports');
+  const visibility = `<div class="set-row inline"><div><b>Sports on Home</b></div>
+    <button class="chip" data-act="${show ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.sports" aria-pressed="${show}">${show ? 'Shown' : 'Hidden'}</button></div>`;
+  const columns = `<div class="set-row"><div><b>Cards per row</b><span>Smaller screens may fit fewer</span></div>
+    <select class="field" data-set="sportsColumns" aria-label="Sports cards per row">${[1, 2, 3, 4, 5, 6].map(n =>
+      `<option value="${n}" ${n === p.sportsColumns ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`;
+  const home = carousel ? setCard('Home carousel', visibility + sportsList(ctx, 'home'), {key: 'sports-home'}) : '';
+  return home + setCard('Sports page', columns + sportsList(ctx, 'page'), {key: 'sports-page', sub: p.sportsPageTeams ? '' : 'Matches Home teams until edited'});
+}
+
 export const SETTINGS_PAGES = {
   device: ['This Device', 'tablet', devicePage, ({p}) => p.name],
   find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
@@ -350,6 +405,8 @@ export const SETTINGS_PAGES = {
   hidden: ['Hidden Items', 'eyeoff', hiddenPage, ({p, household}) => { const n = hiddenTotal(hiddenLists(p)) + household.hidden.length; return n ? itemCount(n) : 'None'; }],
   backup: ['Backup & Reset', 'refresh', backupCard, () => 'Refresh · Export · Import'],
   home: ['Home Page', 'home', homePage, ({p}) => `${some(p.shortcuts.length, 'shortcut')} · Around the house ${p.statusCard ? 'on' : 'off'}`],
+  nowplaying: ['Now Playing', 'music', nowPlayingSettings, ({p}) => p.nowPlaying.media ? 'Home widget and detected Media tracks' : 'Home widget'],
+  sports: ['Sports', 'trophy', sportsSettings, () => 'Teams and order on this display'],
   rooms: ['Rooms', 'grid', roomsPage, ifOn('rooms', ({m, p}) => some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room'))],
   climate: ['Climate & Weather', 'thermo', climatePage, ifOn('climate', ({m, p}) => { const n = featureItems(m, p, 'thermostats').filter(i => i.on).length; return n ? some(n, 'thermostat') : 'Room temperatures'; })],
   media: ['Media', 'music', mediaPage, ifOn('media', ({m, p}) => `${featureItems(m, p, 'players').filter(i => i.on).length} speakers & TVs`)],
@@ -359,13 +416,13 @@ export const SETTINGS_PAGES = {
   alerts: ['Alerts', 'bell', alertsPage, ifOn('alerts', ({p}) => (p.ignored.length ? `${p.ignored.length} ignored` : 'Nothing ignored'))],
   about: ['About', 'info', aboutCard, ({version}) => `Version ${version}`],
 };
-const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts']], ['Support', ['about']]];
+const SETTINGS_GROUPS = [['Device', ['device', 'find', 'show', 'navigation', 'look', 'clock', 'hidden', 'backup']], ['Pages & features', ['home', 'nowplaying', 'sports', 'rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts']], ['Support', ['about']]];
 
 /** Is there room for the list and the open section side by side? Otherwise each is a screen of its own. */
 export const settingsSplit = layout => (layout.name === 'wide' || layout.name === 'compact') && layout.width >= 960;
 
 function settingsList(ctx, open) {
-  return SETTINGS_GROUPS.map(([title, ids]) => `<section class="card set-group" data-key="sg-${ids[0]}"><h2 class="sect-t">${title}</h2>${ids.map(id => {
+  return SETTINGS_GROUPS.map(([title, ids]) => `<section class="card set-group" data-key="sg-${ids[0]}"><h2 class="sect-t">${title}</h2>${ids.filter(id => (id !== 'sports' || ctx.sports) && (id !== 'nowplaying' || ctx.nowPlaying)).map(id => {
     const [name, ic, , words] = SETTINGS_PAGES[id], shown = id === 'device' && ctx.p.deviceType ? {phone: 'phone', desktop: 'monitor'}[ctx.p.deviceType] || ic : ic;
     return `<button class="set-link" data-act="set-open" data-v="${id}" data-key="sl-${id}" ${open === id ? 'aria-current="page"' : ''}><span class="ic">${icon(shown)}</span><span class="t"><b>${name}</b><small>${esc(words(ctx))}</small></span><span class="go">${icon('chev')}</span></button>`;
   }).join('')}</section>`).join('');
