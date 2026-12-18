@@ -145,10 +145,12 @@ export function buildModel(ha, opts = {}) {
     const device = devices.get(reg.device_id);
     const roomId = (byHand && rooms[placed[id]] ? placed[id] : null) || reg.area_id || device?.area_id || null;
     const room = rooms[roomId] || null;
-    const name = displayName({
+    let name = displayName({
       friendly: a.friendly_name || id, area: room?.names, override: aliases[id],
       entityName: reg.has_entity_name ? (reg.name || '') : '',
     });
+    // A thermostat's name can come out empty or generic once the room is stripped ("Living Room Thermostat" in Living Room): keep the full one.
+    if (domain === 'climate' && !aliases[id] && (!name || name === id || /^(thermostat|climate)$/i.test(name.trim()))) name = climateFallbackName(a.friendly_name, device, room, id);
     // Buttons and scenes that were never pressed are "unknown" — that's normal, not offline.
     const stateless = domain === 'scene' || domain === 'button' || domain === 'input_button';
     // Shortcuts appear outside their room, so they keep the room in their name ("Guest Room Reading Time").
@@ -224,7 +226,7 @@ export function buildModel(ha, opts = {}) {
       switches.push(id);
       if (room && (own || byHand)) room.switches.push(id);
     } else if (domain === 'camera') {
-      if (/_screenshot$|_screen$|_map$/.test(id)) continue;
+      if (/_screenshot$|_map$/.test(id)) continue;
       item = {...base, kind: 'camera', picture: a.entity_picture || null, lowRes: /low_res|_low$|_low_/.test(id), aliased: !!aliases[id]};
       cameras.push(item);
     } else if (domain === 'media_player') {
@@ -370,7 +372,9 @@ export function buildModel(ha, opts = {}) {
  */
 function pickCameras(cameras, entities, devices, states, registry) {
   const kioskDevices = new Set(Object.keys(states).filter(id => /^camera\..*_screenshot$/.test(id)).map(id => registry.get(id)?.device_id).filter(Boolean));
-  const keep = cameras.filter(c => !(c.device && kioskDevices.has(c.device)))
+  // A TV bridge's mirror of the TV's screen (camera.living_room_tv_screen) is a picture of a screen, not a camera.
+  const keep = cameras.filter(c => c.aliased || !/_screen$/.test(c.id))
+    .filter(c => !(c.device && kioskDevices.has(c.device)))
     .filter(c => !c.lowRes || !cameras.some(o => o !== c && o.device && o.device === c.device && !o.lowRes));
   for (const c of cameras) if (!keep.includes(c)) delete entities[c.id];
   for (const c of keep) {
@@ -593,3 +597,14 @@ const byName = entities => (x, y) => entities[x].name.localeCompare(entities[y].
 function idToName(id) { return String(id).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).replace(/ S\b/g, "'s"); }
 const names = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x) : []);
 function num(v) { const n = Number(v); return v === null || v === '' || !Number.isFinite(n) ? null : n; }
+
+/** A thermostat's name when stripping its room left nothing useful: its own full name, else the room, device or entity id. */
+export function climateFallbackName(friendly, device, room, id) {
+  const clean = t => (t || '').trim();
+  const generic = t => !clean(t) || /^(thermostat|climate)$/i.test(clean(t)) || clean(t) === id;
+  if (!generic(friendly)) return clean(friendly);
+  if (!generic(device?.name)) return clean(device.name);
+  if (room?.name) return `${room.name} Thermostat`;
+  const raw = id.split('.')[1].replace(/_/g, ' ').trim();
+  return raw.replace(/\b\w/g, c => c.toUpperCase());
+}

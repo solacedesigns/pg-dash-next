@@ -31,6 +31,7 @@ import {renderSettings, settingsSplit, SETTINGS_PAGES, SKIN_INFO, LAYOUT_NAMES} 
 import {resetSheet, exportSheet, importSheet} from './ui/backup.js';
 import {exportSettings, exportFileName, readSettings, planImport, EXPORT_MAX_BYTES} from './core/transfer.js';
 import {scriptUrlOf, freshenScript} from './core/refresh.js';
+import {installedVersion, pgDashResources, resourceVersion, healPlan, healUrls, HEAL_KEY, compareVersions} from './core/selfupdate.js';
 import {renderSetup} from './ui/setup.js';
 import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, lessonColor, lessonText, renderLesson} from './ui/lesson.js';
 import {findList, foundSheet, pickRoomSheet, roomSensorSheet, contactSheet} from './ui/finder.js';
@@ -185,7 +186,7 @@ class PgDash extends HTMLElement {
     addEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
     addEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
     // Taps anywhere count as use, including in Home Assistant's own dialogs over the dashboard.
-    this._onTouch = () => { this._lastTouch = Date.now(); };
+    this._onTouch = () => { this._lastTouch = this._touchedAt = Date.now(); };
     for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, this._onTouch, {capture: true, passive: true});
     this._onKey = ev => {
       if (this._clock) { if (ev.key === 'Escape') this._closeClock(); else this._revealClock(); }
@@ -247,6 +248,7 @@ class PgDash extends HTMLElement {
       this._loadEvents();
       this._subscribeWeather();
       this._loadRepairs();
+      this._versionCheck(true);
       setTimeout(() => this._checkMotion(), 10000);
     } catch (err) {
       this.shadowRoot.getElementById('view').innerHTML = `<div class="empty" style="padding:30px">PG Dash (Next) couldn't read Home Assistant: ${esc(err?.message || err)}</div>`;
@@ -258,7 +260,7 @@ class PgDash extends HTMLElement {
     this._timers = [
       setInterval(() => this._render(), 15000),                     // clock, media progress
       setInterval(() => { if (this._view === 'security') { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
-      setInterval(() => { this._idleCheck(); this._clockCheck(); this._tickHomeCarousel(); }, IDLE_CHECK_MS),
+      setInterval(() => { this._idleCheck(); this._clockCheck(); this._tickHomeCarousel(); this._versionCheck(); }, IDLE_CHECK_MS),
       setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
       setInterval(() => this._reloadRegistries(), 30 * 60000),      // new rooms/devices
       setInterval(() => this._loadRepairs(), 10 * 60000),          // Home Assistant's repairs (admins)
@@ -598,7 +600,7 @@ class PgDash extends HTMLElement {
     if (!stale) return c.list;
     this._tempSeen ||= new Map();
     const list = findHealth({states: this._hass.states, ...this._registries},
-      {exclude: this._config.exclude, vehicleKinds: this._profile.vehicleKinds, now, repairs: this._repairs || [], seen: this._tempSeen, temp: this._units().chosen, admin: !!this._hass.user?.is_admin});
+      {exclude: this._config.exclude, vehicleKinds: this._profile.vehicleKinds, now, repairs: [...(this._repairs || []), ...(this._selfIssues || [])], seen: this._tempSeen, temp: this._units().chosen, admin: !!this._hass.user?.is_admin});
     this._healthCache = {states: this._hass.states, reg: this._registries, at: now, list};
     return list;
   }
@@ -1035,12 +1037,12 @@ class PgDash extends HTMLElement {
       const e = ctx.m.entities[s.id];
       if (!e) { this._sheet = null; return this._renderSheet(ctx); }
       const inShortcuts = ctx.p.shortcuts.includes(s.id);
-      const locked = ctx.p.locked;
-      html = s.type === 'fan' ? fanSheet(e, ctx.m, s.section, {inShortcuts, locked}) : lightSheet(e, ctx.m, s.section, {tab: s.tab, inShortcuts, locked});
+      const locked = ctx.p.locked, ids = ctx.p.showIds;
+      html = s.type === 'fan' ? fanSheet(e, ctx.m, s.section, {inShortcuts, locked, ids}) : lightSheet(e, ctx.m, s.section, {tab: s.tab, inShortcuts, locked, ids});
     } else if (s.type === 'cover') {
       const e = ctx.m.entities[s.id];
       if (e?.kind !== 'cover') { this._sheet = s.back || null; return this._renderSheet(ctx); }
-      html = coverSheet(e, ctx.m, s.section, {locked: ctx.p.locked});
+      html = coverSheet(e, ctx.m, s.section, {locked: ctx.p.locked, ids: ctx.p.showIds});
     } else if (s.type === 'found' || s.type === 'room-pick' || s.type === 'room-sensor' || s.type === 'contact') {
       html = s.type === 'found' ? foundSheet(ctx, s.id) : s.type === 'room-pick' ? pickRoomSheet(ctx, s) : s.type === 'room-sensor' ? roomSensorSheet(ctx, s) : contactSheet(ctx, s.id);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
@@ -1062,7 +1064,7 @@ class PgDash extends HTMLElement {
       html = moreSheet(ctx, this._more, this._view);
     }
     else if (s.type === 'hapage') html = haPageSheet(s);
-    else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p)) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q);
+    else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p), ctx.p.showIds) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q, null, ctx.p.showIds);
     else if (artwork) html = artworkSheet(s);
     else if (s.type === 'sports-menu') html = sportsMenuSheet(ctx, s.id);
     else if (s.type === 'homecard') html = homeCardSheet(ctx, s.id);
@@ -1071,11 +1073,11 @@ class PgDash extends HTMLElement {
     else if (s.type === 'group') {
       const e = ctx.m.entities[s.id];
       if (!e?.available) { this._sheet = null; return this._renderSheet(ctx); }
-      html = groupSheet(ctx.m, e, groupable(ctx.m, e, playerOrder(ctx.m, ctx.p)));
+      html = groupSheet(ctx.m, e, groupable(ctx.m, e, playerOrder(ctx.m, ctx.p)), ctx.p.showIds);
     }
     else if (s.type === 'volume-from') {
       if (ctx.m.entities[s.id]?.kind !== 'media') { this._sheet = null; return this._renderSheet(ctx); }
-      html = volumeFromSheet(ctx.m, ctx.m.entities[s.id]);
+      html = volumeFromSheet(ctx.m, ctx.m.entities[s.id], ctx.p.showIds);
     }
     else if (s.type === 'media-pick') {
       html = ctx.m.entities[s.id] ? mediaPickSheet(ctx.m.entities[s.id], s.kind) : '';
@@ -1406,6 +1408,49 @@ class PgDash extends HTMLElement {
   }
 
   // ── refresh, backup and reset (Settings) ──────────────────────────────
+
+  /**
+   * Keeps this display on the PG Dash Home Assistant has installed (selfupdate.js). At start it reads the dashboard resources,
+   * so two copies set up show in Alerts; on every idle check it compares this build with PG Dash's update entity and, when an
+   * older copy is running, refreshes the stored copies and reloads once at a quiet moment.
+   */
+  async _versionCheck(start = false) {
+    let installed = installedVersion(this._hass?.states, 'solace');
+    if (start) {
+      let last = null;
+      try { last = JSON.parse(localStorage.getItem(HEAL_KEY) || 'null'); } catch { /* none */ }
+      if (last?.to && compareVersions(PG_DASH_VERSION, last.to) >= 0 && !last.shown) {
+        localStorage.setItem(HEAL_KEY, JSON.stringify({...last, shown: true}));
+        setTimeout(() => this._toast(`Updated to ${PG_DASH_VERSION}`, 'check', null, 4000), 1500);
+      }
+      try { this._resources = pgDashResources(await this._hass.connection.sendMessagePromise({type: 'lovelace/resources'}), 'solace'); } catch { this._resources = []; }
+      if (this._resources.length > 1) console.warn('PG Dash (Next): set up more than once, so an older copy can load instead:', this._resources.map(r => r.url));
+    }
+    if (!this._resources || this._healing) return;
+    installed ||= resourceVersion(this._resources);
+    if (installed === this._checkedFor && !start) return;
+    let last = null;
+    try { last = JSON.parse(localStorage.getItem(HEAL_KEY) || 'null'); } catch { /* none */ }
+    const plan = healPlan({running: PG_DASH_VERSION, installed, resources: this._resources, last});
+    const key = plan.issues.map(i => i.issue_id).join();
+    if (key !== (this._selfIssues || []).map(i => i.issue_id).join()) { this._selfIssues = plan.issues; this._healthCache = null; this._render(); }
+    if (!plan.reload) { this._checkedFor = installed; return; }
+    // A quiet moment: just loaded and untouched, Clock Mode, or a minute since the last tap with no panel open. Never with a
+    // thermostat change still waiting to be sent.
+    const now = Date.now(), untouched = !this._touchedAt || now - this._touchedAt > 60000;
+    if (this._sendLater.size || !(this._clock || (untouched && !this._sheet))) return;
+    this._healing = true;
+    try { localStorage.setItem(HEAL_KEY, JSON.stringify({to: installed, at: now})); } catch { /* the gap check then can't hold: still reload once now */ }
+    console.info(`PG Dash (Next): running ${PG_DASH_VERSION}, Home Assistant has ${installed}. Refreshing.`);
+    let up = true;
+    for (const url of healUrls(this._resources, SCRIPT_URL, location.origin)) {
+      up = await freshenScript({url, origin: location.origin, fetch: (...a) => fetch(...a), caches: window.caches});
+      if (!up) break;
+    }
+    this._healing = false;
+    if (up) return location.reload();
+    try { localStorage.removeItem(HEAL_KEY); } catch { /* none */ }   // Home Assistant didn't answer: try again later
+  }
 
   async _refreshPage() {
     if (this._refreshing) return;
@@ -2205,7 +2250,7 @@ class PgDash extends HTMLElement {
       const t = ev.target;
       if (t.matches('[data-picker-search]')) {
         this._sheet = {...this._sheet, q: t.value};
-        root.querySelector('[data-picker-list]').innerHTML = (this._sheet.target === 'clock' && !t.value ? clockPicker(this._model, this._profile).lead : '') + pickerList(this._model, this._sheet.target === 'clock' ? clockActions(this._profile.clock) : this._profile.shortcuts, this._sheet.group, t.value);
+        root.querySelector('[data-picker-list]').innerHTML = (this._sheet.target === 'clock' && !t.value ? clockPicker(this._model, this._profile).lead : '') + pickerList(this._model, this._sheet.target === 'clock' ? clockActions(this._profile.clock) : this._profile.shortcuts, this._sheet.group, t.value, this._profile.showIds);
       } else if (t.matches('[data-player-search]')) {
         this._sheet = {...this._sheet, q: t.value};
         root.querySelector('[data-player-list]').innerHTML = addPlayersList(this._ctx(), t.value);
@@ -2683,9 +2728,7 @@ class PgDash extends HTMLElement {
 }
 
 if (!customElements.get('pg-dash-solace')) customElements.define('pg-dash-solace', PgDash);
-if (!customElements.get('pg-dash-next')) customElements.define('pg-dash-next', class extends PgDash {});
-// Test builds before 1.0 used `custom:pg-dash`; dashboards still set up that way keep working.
-if (!customElements.get('pg-dash')) customElements.define('pg-dash', class extends PgDash {});
+// The upstream dashboard owns its own card tags. The Solace resource must never register those tags.
 window.customCards = window.customCards || [];
 if (!window.customCards.some(c => c.type === 'pg-dash-solace')) window.customCards.push({type: 'pg-dash-solace', name: 'PG Dash Solace', description: 'A room-aware dashboard for wall tablets, smart displays and phones', preview: false, documentationURL: 'https://github.com/solacedesigns/pg-dash-next'});
 console.info(`%c PG Dash (Next) %c v${PG_DASH_VERSION} `, 'background:#ffb340;color:#2a1a00;font-weight:700', 'background:#222;color:#fff');

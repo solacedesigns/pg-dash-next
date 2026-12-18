@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.13.5
+
+- **Mini: the two temperatures say which is which.** On the Mini layout, the strip beside the clock now has a small *Outside* above the outdoor temperature and *Inside* above the indoor one, matching the labels on every other layout. The strip stays the same height, so nothing else moves. Phones already had these labels.
+
+## 2.13.4
+
+- **Displays stop going back to an old version.** If PG Dash is set up twice in Home Assistant's resources (say an old `/local/pg-dash-next.js` beside the Marketplace's copy), whichever loads first wins, so the version on screen changed from one load to the next. Alerts now names the extra copy so you can remove it. And when Home Assistant has a newer PG Dash installed than the one a display is running, the display refreshes its stored copies and reloads by itself at a quiet moment, then says "Updated to …". If that doesn't help, Alerts says so instead of reloading again.
+
+## 2.13.3
+
+- **Security shows every camera.** The page used to stop at five, even if Home Assistant had more. Now all of them show. With five or fewer, nothing looks different. With more, they go in an even grid of two across, and the page scrolls.
+- **TV bridge screens no longer show as cameras.** Some TV bridges publish a picture of the TV's screen as a camera (its ID ends in `_screen`). Those aren't security cameras, so Security leaves them out. A camera you've renamed yourself still shows.
+
+## 2.13.2
+
+- **Thermostats always get a proper name.** On some Home Assistant setups a thermostat's card showed just "Thermostat" (its room name was taken out and nothing was left) or its raw ID. It now keeps its full Home Assistant name, then falls back to the device's name, then a readable version of its ID. Names you set yourself still win, and thermostats that already had good names look the same.
+
+## 2.13.1
+
+- **The light, fan and shade popups end with the entity ID too.** Press and hold a light or fan in a room and its popup now has the same small, faint ID at the bottom as every other menu, and a tap copies it. So does a door or window sensor's *What is it on?* popup, and a sensor's history graph.
+- **Lists of devices show each one's entity ID** at the right end of its row, in the same faint text, or on its own line under the name on phones and small screens. That's choosing a room's temperature or humidity sensor, *Volume from*, *Play together*, choosing speakers and TVs for Home, the lights in *Add shortcuts*, Find a Device's results, the Outside and Inside sources, hidden items and the sensors in a room's panel. These IDs are for reading; to copy one, use the device's own menu. **Settings → This Device → Show entity IDs in menus** turns them all off.
+
 ## 2.13.0
 
 - **Live camera views on Security.** Press and hold a camera and choose **Show live view** to watch its stream directly on the dashboard. Choose **Show snapshot** to switch back. Each camera’s choice is saved for this display.
