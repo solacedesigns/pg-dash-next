@@ -4,7 +4,9 @@ import {icon} from './icons.js';
 import {esc} from './html.js';
 import {greetingFor} from '../core/time.js';
 import {homeArrangement} from '../core/homelayout.js';
-import {arrangeHome, shortcutsCard, agenda, peopleCard, hasCard, glanceCard, nextAlarmRow, micButton, primaryName, statusCard, showsCard, emptyHome} from './home.js';
+import {homeTimers, canStartTimer} from './timers.js';
+import {arrangeHome, shortcutsCard, agenda, peopleCard, hasCard, glanceCard, nextAlarmRow, micButton, primaryName, statusCard, showsCard, emptyHome, roomSection, homeRoomId} from './home.js';
+import {updateNotice} from './update.js';
 
 const PAGE_NOTES = {rooms: 'Every room’s lights and fans', climate: 'Thermostats and room temperatures', media: 'Speakers and TVs',
   security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', settings: 'Layout and look on this phone'};
@@ -16,18 +18,21 @@ const MAX_ATTENTION = 3;
  * A phone moves around the house, so Home shows no room's devices; Rooms and Media in the bar are a tap away.
  * There's no alerts bell: Alerts is under More, whose button has a red dot when something needs attention.
  * The Home room is optional on a phone (it only picks the alarm clock and the inside temperature), so there's no room picker.
+ * A Custom Home room (a name and devices from any room) does show, as the room card, once it has a name or a device.
  */
 export function renderPhoneHome(ctx) {
   if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
   const {p, now} = ctx;
   const cards = {glance: () => glanceCard(ctx, nextAlarmRow(ctx)),
-    status: () => statusCard(ctx, MAX_ATTENTION), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), people: () => peopleCard(ctx), sports: () => ctx.homeCarousel, nowplaying: () => ctx.nowPlayingHtml};
+    status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), people: () => peopleCard(ctx), sports: () => ctx.homeCarousel, nowplaying: () => ctx.nowPlayingHtml};
   return `<div class="home phone-home view" data-key="home">
     <header class="ph-head" data-key="ph-head">
       <div class="ph-hi"><h1>${esc(greetingFor(now.getHours(), primaryName(ctx)))}</h1>
         <span>${esc(now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
-      <div class="ph-tools">${micButton(ctx.mic)}</div>
+      <div class="ph-tools">${ctx.p.navScroll ? `<button class="iconbtn" data-act="ha-sidebar-toggle" data-key="ph-ha-sidebar" aria-label="${ctx.haSidebarShown ? 'Hide' : 'Show'} Home Assistant sidebar" title="${ctx.haSidebarShown ? 'Hide' : 'Show'} Home Assistant sidebar">${icon('layout')}</button>` : ''}${ctx.p.navScroll ? `<button class="iconbtn" data-act="clock" data-key="ph-clock" aria-label="Open Clock Mode" title="Clock Mode">${icon('moon')}</button>` : ''}${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
     </header>
+    ${homeTimers(ctx, {button: false})}
+    ${updateNotice(ctx)}
     ${homeArrangement(p, 'phone', !!ctx.carousel, !!ctx.nowPlaying).filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;
 }

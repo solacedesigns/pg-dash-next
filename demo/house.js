@@ -35,16 +35,19 @@ export const AREAS = [
   ['entry', 'Entry', 'ground'], ['office', 'Office', 'ground'], ['garage', 'Garage', 'ground'],
   ['primary_bedroom', 'Primary Bedroom', 'upstairs'], ['mias_room', "Mia's Room", 'upstairs'], ['leos_room', "Leo's Room", 'upstairs'],
   ['bathroom', 'Bathroom', 'upstairs'], ['front_yard', 'Front Yard', null], ['backyard', 'Backyard', null],
-].map(([area_id, name, floor_id]) => ({area_id, name, floor_id, aliases: [], icon: null}));
+].map(([area_id, name, floor_id]) => ({area_id, name, floor_id, aliases: [], icon: null, picture: null}));
+// Photos for a few rooms, as Home Assistant's area settings would give them (made-up drawings).
+for (const [area, k] of [['garage', 'driveway'], ['front_yard', 'porch'], ['backyard', 'backyard']]) AREAS.find(a => a.area_id === area).picture = new URL(`./cam-${k}.svg`, import.meta.url).href;
 
 /** The demo's Home Assistant states and registries at `now` (a Date). */
-export function demoHouse(now = new Date()) {
+/** `cams`: how many cameras (3 drawn ones; more repeat the drawings, as a property with many cameras has). */
+export function demoHouse(now = new Date(), {cams = 3} = {}) {
   const t = +now;
   const iso = ms => new Date(t + ms).toISOString();
   const states = {}, entities = [], devices = [];
   const add = (id, state, attributes = {}, reg = {}) => {
     states[id] = {entity_id: id, state, attributes, last_changed: reg.changed ? iso(reg.changed) : iso(-3600e3), last_updated: iso(-60e3)};
-    entities.push({ei: id, ai: reg.area || undefined, di: reg.device || undefined, pl: reg.platform || undefined});
+    entities.push({ei: id, ai: reg.area || undefined, di: reg.device || undefined, pl: reg.platform || undefined, ec: reg.category});
   };
   const W = 'color_temp', B = 'brightness', HS = 'hs';
   const light = (id, name, area, on, {pct = 80, modes = [B], kelvin = 2700, hs = null, ...rest} = {}) => add(`light.${id}`, on ? 'on' : 'off', {
@@ -89,7 +92,10 @@ export function demoHouse(now = new Date()) {
   add('input_boolean.guest_mode', 'off', {friendly_name: 'Guest Mode', icon: 'mdi:account-group'});
 
   // Switches and shades; Patio Heater has no room yet, for Settings → Find a Device
-  add('switch.coffee_maker', 'on', {friendly_name: 'Coffee Maker', device_class: 'outlet'}, {area: 'kitchen'});
+  // A smart plug: the switch takes its room from the plug, which also reports its power (a diagnostic entity, so not shown).
+  devices.push({id: 'dev_coffee_plug', name: 'Coffee Maker Plug', area_id: 'kitchen', manufacturer: 'Demo', model: 'Smart Plug'});
+  add('switch.coffee_maker', 'on', {friendly_name: 'Coffee Maker', device_class: 'outlet'}, {device: 'dev_coffee_plug'});
+  add('sensor.coffee_maker_plug_power', '4.2', {friendly_name: 'Coffee Maker Plug Power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement'}, {device: 'dev_coffee_plug', category: 1});
   add('switch.office_printer', 'off', {friendly_name: 'Office Printer', device_class: 'outlet'}, {area: 'office'});
   add('switch.patio_heater', 'off', {friendly_name: 'Patio Heater', device_class: 'outlet'});
   add('cover.living_room_shades', 'open', {friendly_name: 'Living Room Shades', device_class: 'shade', supported_features: 15, current_position: 60}, {area: 'living_room'});
@@ -136,6 +142,8 @@ export function demoHouse(now = new Date()) {
   add('camera.front_porch', 'idle', {friendly_name: 'Front Porch', entity_picture: CAM.porch}, {area: 'front_yard'});
   add('camera.driveway', 'idle', {friendly_name: 'Driveway', entity_picture: CAM.driveway}, {area: 'front_yard'});
   add('camera.backyard', 'idle', {friendly_name: 'Backyard', entity_picture: CAM.backyard}, {area: 'backyard'});
+  const SPOTS = ['Side Gate', 'Garage Door', 'Patio', 'Shed', 'Pool', 'Mailbox', 'Back Gate', 'Barn', 'Workshop', 'Dock', 'Orchard', 'Carport', 'Trail'];
+  for (let i = 3; i < Math.min(cams, 16); i++) add(`camera.extra_${i - 2}`, 'idle', {friendly_name: SPOTS[i - 3], entity_picture: [CAM.porch, CAM.driveway, CAM.backyard][i % 3]}, {area: i % 2 ? 'backyard' : 'front_yard'});
   add('binary_sensor.hallway_smoke', 'off', {friendly_name: 'Upstairs Hallway Smoke', device_class: 'smoke'}, {area: 'primary_bedroom'});
   add('binary_sensor.kitchen_leak', 'off', {friendly_name: 'Kitchen Sink Leak', device_class: 'moisture'}, {area: 'kitchen'});
   add('binary_sensor.living_room_co', 'off', {friendly_name: 'Living Room CO', device_class: 'carbon_monoxide'}, {area: 'living_room'});
@@ -146,9 +154,12 @@ export function demoHouse(now = new Date()) {
     add(`sensor.${id}s_phone_battery_level`, String(battery), {friendly_name: `${name.split(' ')[0]}'s Phone Battery`, device_class: 'battery', unit_of_measurement: '%'});
     add(`sensor.${id}s_phone_last_update_trigger`, 'Periodic', {friendly_name: `${name.split(' ')[0]}'s Phone Last update trigger`});
     // 0°, 0° is open ocean: a position is only needed for the panel to ask for a map, which the demo draws itself.
-    add(`person.${id}`, where, {friendly_name: name, latitude: 0, longitude: 0, device_trackers: [`device_tracker.${id}s_phone`], source: `device_tracker.${id}s_phone`});
+    add(`person.${id}`, where, {friendly_name: name, latitude: 0, longitude: 0, device_trackers: [`device_tracker.${id}s_phone`], source: `device_tracker.${id}s_phone`, user_id: `user_${id}`});
   }
   add('zone.work', '1', {friendly_name: 'Work'});
+  // Timer helpers: one running (the laundry), one ready to start from PG Dash.
+  add('timer.laundry', 'active', {friendly_name: 'Laundry', duration: '0:45:00', remaining: '0:45:00', finishes_at: iso(23 * 60e3), editable: true});
+  add('timer.kitchen', 'idle', {friendly_name: 'Kitchen Timer', duration: '0:10:00', remaining: '0:10:00', editable: true});
   add('zone.school', '1', {friendly_name: 'School'});
   add('sensor.sams_phone_next_alarm', iso(21 * 3600e3), {friendly_name: "Sam's Phone Next alarm", device_class: 'timestamp'}, {area: 'primary_bedroom'});
 
@@ -171,12 +182,12 @@ export function demoHouse(now = new Date()) {
 /** The demo's calendar events for a calendar between two dates (Home Assistant's REST shape). */
 export function demoEvents(calendarId, now = new Date()) {
   const day = (d, h = 0, m = 0) => { const x = new Date(now); x.setDate(x.getDate() + d); x.setHours(h, m, 0, 0); return x; };
-  const timed = (summary, start, hours, location) => ({summary, location, start: {dateTime: start.toISOString()}, end: {dateTime: new Date(+start + hours * 3600e3).toISOString()}});
+  const timed = (summary, start, hours, location, description) => ({summary, location, description, start: {dateTime: start.toISOString()}, end: {dateTime: new Date(+start + hours * 3600e3).toISOString()}});
   const allDay = (summary, d, days = 1) => ({summary, start: {date: ymd(day(d))}, end: {date: ymd(day(d + days))}});
   if (calendarId === 'calendar.family') return [
     timed('Piano recital', day(-6, 17, 0), 1.5, 'Community Hall'), timed('Farmers market', day(-3, 9, 30), 1.5),
-    timed('Soccer practice', day(0, 16, 30), 1.5, 'Riverside Park'), timed('Dinner with the Parks', day(1, 18, 30), 2, 'Their place'),
-    timed('Dentist: Leo', day(2, 9, 0), 1, 'Smile Dental'), timed('Book club', day(3, 19, 0), 2), allDay('Grandma visiting', 5, 2),
+    timed('Soccer practice', day(0, 16, 30), 1.5, 'Riverside Park', 'Bring shin guards and a water bottle. Field 3.'), timed('Dinner with the Parks', day(1, 18, 30), 2, 'Their place'),
+    timed('Dentist: Leo', day(2, 9, 0), 1, 'Smile Dental', 'Checkup and cleaning.'), timed('Book club', day(3, 19, 0), 2), allDay('Grandma visiting', 5, 2),
     timed('Swim lessons', day(7, 10, 0), 1, 'Community Pool'), timed('Movie night', day(9, 19, 30), 2.5)];
   if (calendarId === 'calendar.school') return [allDay('Picture day', 1), allDay('Early dismissal', 4), timed('Science fair', day(11, 18, 0), 2, 'School gym'), allDay('School holiday', 16, 5)];
   return [];

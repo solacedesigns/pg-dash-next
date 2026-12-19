@@ -1,8 +1,8 @@
-// PG Dash (Next) v2.13.5 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
+// PG Dash (Next) v2.15.14 \u00b7 MIT license \u00b7 https://github.com/power-geek-tech/pg-dash-next
 // Built from src/ by scripts/build.mjs \u2014 edit the sources, not this file.
 (() => {
 'use strict';
-const PG_DASH_VERSION = '2.13.5';
+const PG_DASH_VERSION = '2.15.14';
 // \u2500\u2500 src/core/now-playing.js
 const activeMedia = new Set(['playing', 'buffering']);
 const tidyNowPlaying = value => typeof value === 'string' ? value.trim() : '';
@@ -213,6 +213,12 @@ function rgbToHs([r, g, b]) {
   return [Math.round((h * 60 + 360) % 360), Math.round((d / max) * 100)];
 }
 
+/** Sets (or with null, removes) one data attribute, only when it changes: setting the same value again still counts as a change for the browser's observers. */
+function setData(el, key, value) {
+  if (value == null) { if (key in el.dataset) delete el.dataset[key]; }
+  else if (el.dataset[key] !== String(value)) el.dataset[key] = value;
+}
+
 /** Replaces `parent`'s children with `html`, reusing existing nodes where the structure matches. */
 function morph(parent, html) {
   const tpl = document.createElement('template');
@@ -254,6 +260,14 @@ function rowId(id, show = true) {
   return show && id ? `<small class="row-id">${esc(id)}</small>` : '';
 }
 
+/**
+ * A press-and-hold menu's on/off setting: its name, what on means, and a switch that shows its state, like a row in
+ * Settings. The whole row is the switch. Actions (Rename, Move, Hide, Turn on) stay plain rows.
+ */
+function menuSwitch(act, ic, label, note, on, attrs = '') {
+  return `<button class="gn gsw" data-act="${act}" ${attrs} role="switch" aria-checked="${on}"><span class="st" style="background:var(--track)">${icon(ic)}</span><span class="gsw-t"><b>${esc(label)}</b><small>${esc(note)}</small></span><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
+}
+
 // \u2500\u2500 src/core/homelayout.js
 // Where Home's cards sit on a display. Each kind of layout keeps its own arrangement, so a display that turns doesn't lose one:
 // three columns on a wide screen, one list from top to bottom in portrait and on a phone. Short landscape screens (compact, mini)
@@ -261,7 +275,8 @@ function rowId(id, show = true) {
 const HOME_DEFAULTS = {
   wide: [['clock', 'glance', 'agenda', 'people'], ['room'], ['status', 'sc']],
   portrait: ['clock', 'glance', 'status', 'room', 'sc', 'agenda', 'people'],
-  phone: ['glance', 'status', 'sc', 'agenda', 'people'],
+  // The phone's room card shows only a Custom Home room (item 5); phones never show a real room's devices on Home.
+  phone: ['glance', 'status', 'room', 'sc', 'agenda', 'people'],
 };
 /** The kind of arrangement a layout uses, or null when its Home is fixed. */
 const homeKind = name => (HOME_DEFAULTS[name] ? name : null);
@@ -363,9 +378,9 @@ function foldButton(p, k, title) {
  * The title row of a card that collapses. Open or not, the markup up to the chevron has the same shape, so it stays the same
  * button and keeps the keyboard's focus. `count` is what a collapsed card still says, in the accent color (`counted` puts it in words); `keep` leaves `sub` there too.
  */
-function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, keep = false} = {}) {
-  const open = p[k] !== false;
-  return `<div class="card-h st-h"><h3>${title}</h3>${foldCount(p, k, count, counted)}<span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${foldButton(p, k, title)}</div>`;
+function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, keep = false, extra = ''} = {}) {
+  const open = p[k] !== false;   // extra: HTML after the sub, shown open or folded (Around the house's All secure)
+  return `<div class="card-h st-h"><h3>${title}</h3>${foldCount(p, k, count, counted)}<span class="sub">${(open || keep) && sub ? esc(sub) : ''}</span>${extra}${foldButton(p, k, title)}</div>`;
 }
 
 // \u2500\u2500 src/core/arrange.js
@@ -374,7 +389,7 @@ function foldHead(p, k, title, {sub = '', count = 0, counted = needAttention, ke
 // the Media player list ("players"), Security's lists ("doors-out", "cameras"\u2026). Hiding an item in one section
 // leaves it everywhere else (a light hidden from its room can still be a shortcut). Home Assistant is never changed.
 
-const SECTION_ID = /^[a-z]+(-[a-z]+)*(:[\w-]+)?$/;   // "doors-out", "room:kitchen"
+const SECTION_ID = /^[a-z]+(-[a-z]+)*(:[\w~-]+)?$/;   // "doors-out", "room:kitchen", "room:pg~s1" (a Custom Home room)
 const ITEM_ID = /^[a-z_]+\.[\w]+$/;     // entity ids, plus "area.<id>" for rooms
 
 const HOME_CARDS = 'home-cards';        // Home's own cards, as "card.<id>" (homelayout.js)
@@ -423,6 +438,21 @@ function cleanSections(v) {
   return out;
 }
 
+/**
+ * Change device on a camera (Security): `to` takes the spot `from` has, in this display's order. If `to` is already in
+ * another spot, the two swap places and nothing is hidden. Otherwise `from` is hidden (it comes back from Hidden Items)
+ * and `to` takes its live view or snapshot setting. `cameras` is every camera. Every other spot stays as it was.
+ */
+function cameraSwapPatch(p, cameras, from, to) {
+  if (from === to || !cameras.includes(from) || !cameras.includes(to)) return {};
+  const shown = arranged(p, 'cameras', cameras), at = shown.indexOf(from), there = shown.indexOf(to);
+  if (at < 0) return {};
+  if (there >= 0) { shown[at] = to; shown[there] = from; return orderPatch(p, 'cameras', shown); }
+  shown[at] = to;
+  const live = (p.liveCameras || []).filter(id => id !== to), hide = hidePatch({hidden: hidePatch(p, 'cameras', to, false).hidden}, 'cameras', from, true);
+  return {...orderPatch(p, 'cameras', shown), ...hide, liveCameras: (p.liveCameras || []).includes(from) ? [...live, to] : live};
+}
+
 // \u2500\u2500 src/core/units.js
 // Regional formats: the units and clock this display shows, whatever Home Assistant uses (Settings \u2192 This Device).
 // Readings are converted when they're read (model.js, weather, history). A thermostat keeps its own values, in Home Assistant's
@@ -431,6 +461,8 @@ function cleanSections(v) {
 const TEMP_UNITS = ['auto', 'F', 'C'];
 const TIME_FORMATS = ['auto', '12', '24'];
 const MEASURES = ['auto', 'imperial', 'metric'];
+/** Temperature steps (Settings \u2192 Climate & Weather): 'auto' follows each thermostat's own step. */
+const TEMP_STEPS = ['auto', 'whole', 'half'];
 
 /** 'F' or 'C' from any way of writing it ("\u00b0F", "F", "\u00b0C"); null for anything else. */
 const tempUnit = u => { const m = /^\u00b0?\s*([FC])$/i.exec(String(u ?? '').trim()); return m ? m[1].toUpperCase() : null; };
@@ -449,7 +481,8 @@ function convertTemp(v, from, to) {
 function displayUnits(p, config) {
   const ha = tempUnit(config?.unit_system?.temperature);
   const chosen = tempUnit(p?.unitTemp);
-  return {ha, chosen, temp: chosen || ha, measure: ['imperial', 'metric'].includes(p?.unitMeasure) ? p.unitMeasure : null};
+  return {ha, chosen, temp: chosen || ha, measure: ['imperial', 'metric'].includes(p?.unitMeasure) ? p.unitMeasure : null,
+    step: ['whole', 'half'].includes(p?.tempStep) ? p.tempStep : null};
 }
 
 /** 24-hour time? This display's choice, else what Home Assistant (or, through it, the device) uses. */
@@ -493,13 +526,30 @@ function weatherIn(values, u, from = values) {
 }
 
 /**
+ * The step a thermostat is shown and moved by, in the unit shown. `pick` (Temperature steps) is 'whole', 'half' or null. With none it's
+ * the thermostat's own step, or 1 \u00b0F or 0.5 \u00b0C when the display converts. A pick is never finer than the thermostat accepts: Half
+ * degrees on one that takes whole degrees stays at 1.
+ */
+function climateGrid(e) {
+  const same = !e.show || e.show === e.unit, pick = e.pick === 'whole' ? 1 : e.pick === 'half' ? 0.5 : null;
+  if (!pick) return same ? e.step : e.show === 'C' ? 0.5 : 1;
+  return same ? Math.max(pick, e.step) : pick;
+}
+
+/** Half degrees picked, but this thermostat only takes whole degrees (or coarser), so it keeps its own step. */
+const halfFallsBack = e => e?.pick === 'half' && (!e.show || e.show === e.unit) && e.step > 0.5;
+
+/**
  * A thermostat as this display shows it: the same entity with its temperatures converted, setpoints to the step used in that unit
- * (1 \u00b0F or 0.5 \u00b0C). Only for drawing; commands use the entity itself.
+ * (1 \u00b0F or 0.5 \u00b0C, or the Temperature steps pick). Only for drawing; commands use the entity itself.
  */
 function shownClimate(e) {
-  if (!e || !e.show || e.show === e.unit) return e;
-  const step = e.show === 'C' ? 0.5 : 1, at = grid => v => (v == null ? v : Math.round(convertTemp(v, e.unit, e.show) / grid) * grid), set = at(step);
-  return {...e, unit: e.show, step, current: e.current == null ? null : Math.round(at(0.1)(e.current) * 10) / 10, target: set(e.target), low: set(e.low), high: set(e.high), min: set(e.min), max: set(e.max)};
+  const same = !e?.show || e.show === e.unit;
+  if (!e || (same && !e.pick)) return e;
+  const to = same ? e.unit : e.show, step = climateGrid(e);
+  const at = grid => v => (v == null ? v : Math.round(Math.round(convertTemp(v, e.unit, to) / grid) * grid * 1000) / 1000), set = at(step);
+  return {...e, unit: to, step, current: e.current == null ? null : e.pick ? set(e.current) : Math.round(at(0.1)(e.current) * 10) / 10,
+    target: set(e.target), low: set(e.low), high: set(e.high), min: set(e.min), max: set(e.max)};
 }
 
 /** Comfort marks in a unit: below `cool` a room is cold, above `warm` it's hot; the dial runs from `lo` to `hi`. */
@@ -845,6 +895,8 @@ const CLOCK_IDLE = [0, 60, 120, 300, 600, 900, 1800];
 const CLOCK_MAX_ACTIONS = 4;
 /** A built-in quick action: the Home room's lights off. The others are entities, as in Home's shortcuts. */
 const LIGHTS_OFF = 'pg.lights_off';
+/** The Timer quick action: leaves Clock Mode and opens the Timer popup (ui/timers.js). */
+const TIMER_ACTION = 'pg.timer';
 /** The schedule waits for this long without a tap before it opens, so it doesn't cover a display someone is using. */
 const SCHEDULE_QUIET_MS = 60e3;
 /** Closed by hand during the schedule, Clock Mode stays away until the display has been left alone this long. */
@@ -852,7 +904,7 @@ const SCHEDULE_RESUME_MS = 5 * 60e3;
 
 /** Screensaver and schedule are off until chosen, so a display with its own screensaver keeps it. `actions` null: automatic (Lights off). */
 function defaultClock() {
-  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, actions: null};
+  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: false, actions: null};
 }
 
 const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -865,9 +917,20 @@ function normalizeClock(c) {
   return {
     idle: CLOCK_IDLE.includes(+c.idle) ? +c.idle : d.idle,
     schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
-    date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'),
-    actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
+    date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: flag('tapClose'),
+    actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || x === TIMER_ACTION || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
   };
+}
+
+/**
+ * What a tap in Clock Mode does: 'close', 'reveal' (bring up the bottom row, pressing nothing) or 'press' (the row is up: the
+ * tap goes to what it landed on). `inRow`: the tap is inside the bottom row, gaps and grayed-out buttons included, which never
+ * closes. `ready`: the row has been up long enough to take a tap. With Tap anywhere to close, a tap outside the row closes once
+ * the row is up, or straight away when the row would only hold Exit (no quick actions).
+ */
+function clockTap({tapClose, inRow, hasActions, ready}) {
+  if (tapClose && !inRow && (ready || !hasActions)) return 'close';
+  return ready ? 'press' : 'reveal';
 }
 
 /** The quick actions to show: the chosen ones, or Lights off. */
@@ -1288,8 +1351,8 @@ function fanStep(e) { return e.on && e.speeds && e.percentage != null ? Math.max
  * "All off" for a room: every light and fan that is on. Groups are skipped when their members are listed,
  * so nothing is switched twice. Returns the calls plus an undo snapshot.
  */
-function roomOffCalls(model, roomId, only = null) {
-  const room = model.rooms[roomId];
+/** `room`: a Custom Home room (spaceRoom()) isn't in model.rooms, so it's passed in. */
+function roomOffCalls(model, roomId, only = null, room = model.rooms[roomId]) {
   if (!room) return {calls: [], undo: []};
   // `only`: the ids this display shows for the room (hidden devices are left alone).
   const ids = [...room.lights, ...room.fans].filter(id => !only || only.includes(id)).map(id => model.entities[id]).filter(e => e?.available && e.on && !e.members);
@@ -1356,23 +1419,40 @@ const setpointGap = e => Math.max(e.step, e.unit === 'C' ? 0.5 : 1);
 
 /**
  * One +/\u2212 tap on a setpoint. `which` is 'low', 'high' or 'target'. Everything on `e`, and the patch returned for it, is in the
- * thermostat's own unit. On a display showing the other unit a tap moves what's shown by one step there (1 \u00b0F or 0.5 \u00b0C), to the
- * nearest setting the thermostat has. Stays within its limits, and keeps heat below cool.
+ * thermostat's own unit. The tap moves what's shown by one step there (climateGrid(): the thermostat's step, 1 \u00b0F or 0.5 \u00b0C on a
+ * display showing the other unit, or the Temperature steps pick), to the nearest setting the thermostat has. Stays within its limits,
+ * and keeps heat below cool.
  */
 function bumpSetpoint(e, which, delta, gap = setpointGap(e)) {
   const tidy = v => Math.round(v * 1000) / 1000, snap = v => tidy(Math.round(v / e.step) * e.step), clampT = v => Math.min(e.max, Math.max(e.min, v));
   const cur = e[which] ?? e.current ?? (e.unit === 'C' ? 21 : 70);
+  const same = !e.show || e.show === e.unit, to = same ? e.unit : e.show, grid = climateGrid(e);
   let v = snap(cur + delta * e.step);
-  if (e.show && e.show !== e.unit) {
-    const grid = e.show === 'C' ? 0.5 : 1, shown = Math.round(convertTemp(cur, e.unit, e.show) / grid) * grid;
-    const to = snap(convertTemp(shown + delta * grid, e.show, e.unit));
-    v = (to - cur) * delta > 0 ? to : v;   // a coarse thermostat still moves by a step of its own
+  if (!same || grid !== e.step) {
+    const shown = Math.round(convertTemp(cur, e.unit, to) / grid) * grid;
+    const next = snap(convertTemp(shown + delta * grid, to, e.unit));
+    v = (next - cur) * delta > 0 ? next : v;   // a coarse thermostat still moves by a step of its own
+    if (same) gap = Math.max(gap, grid);
   }
   v = clampT(v);
   // Against the other setpoint: stop short of it, and never jump the other way because the two were already closer than this.
   if (which === 'low') { const top = Math.max(e.min, tidy((e.high ?? e.max) - gap)); return {low: v > top ? (delta > 0 ? Math.max(cur, Math.min(v, top)) : v) : v}; }
   if (which === 'high') { const floor = Math.min(e.max, tidy((e.low ?? e.min) + gap)); return {high: v < floor ? (delta < 0 ? Math.min(cur, Math.max(v, floor)) : v) : v}; }
   return {target: v};
+}
+
+/**
+ * A setpoint dragged on the dial to `shown` (in the unit shown): snapped to the step shown, then to a setting the thermostat has,
+ * within its limits. Heat stops short of cool and cool short of heat, by setpointGap(), so the two knobs never cross.
+ */
+function dragSetpoint(e, which, shown, gap = setpointGap(e)) {
+  const tidy = v => Math.round(v * 1000) / 1000;
+  const same = !e.show || e.show === e.unit, to = same ? e.unit : e.show, grid = climateGrid(e);
+  if (same) gap = Math.max(gap, grid);
+  let v = tidy(Math.round(convertTemp(Math.round(shown / grid) * grid, to, e.unit) / e.step) * e.step);
+  if (which === 'low' && e.high != null) v = Math.min(v, tidy(e.high - gap));
+  if (which === 'high' && e.low != null) v = Math.max(v, tidy(e.low + gap));
+  return {[which]: Math.min(e.max, Math.max(e.min, v))};
 }
 
 function hvacModeCalls(e, mode) { return [call('climate', 'set_hvac_mode', {entity_id: e.id, hvac_mode: mode})]; }
@@ -1617,6 +1697,15 @@ function openingName(name) {
     .replace(/\s+/g, ' ').trim().replace(/\b(\w+)( \1\b)+/gi, '$1') || name;
 }
 
+/** Home Assistant labels that say what a door or window sensor is on, for every display: matched by name, any case. */
+const CONTACT_LABELS = {'outside door': 'outside', 'inside door': 'inside', window: 'window', 'not a door': 'none'};
+
+/** What an entity's labels say it's on (CONTACT_KINDS), or null. `names` maps label id \u2192 name. */
+function labelKind(labelIds, names) {
+  for (const l of labelIds || []) { const k = CONTACT_LABELS[String(names.get(l) ?? l).trim().toLowerCase().replace(/[_-]+/g, ' ')]; if (k) return k; }
+  return null;
+}
+
 /** 'outside' (a way into the house), 'window', 'inside' (room doors, closets) or null (not part of the house). */
 function openingKind(id, name, deviceClass) {
   if (NOT_HOUSE_OPENING.test(`${id} ${name}`)) return null;
@@ -1652,7 +1741,7 @@ function buildModel(ha, opts = {}) {
   const placed = opts.placed || {}, chosenSensors = opts.roomSensors || {}, contactKinds = opts.contactKinds || {}, units = opts.units || {};
   const keep = new Set([...Object.values(chosenSensors), ...(opts.keep || [])]);
   const devices = new Map((ha.devices || []).map(d => [d.id, d]));
-  const registry = new Map((ha.entities || []).map(e => [e.entity_id, e]));
+  const registry = new Map((ha.entities || []).map(e => [e.entity_id, e])), labelNames = new Map((ha.labels || []).map(l => [l.id, l.name]));
   const cars = vehicleDevices(ha.states || {}, ha.entities, opts.vehicleKinds), vehicles = {};
   const unseen = new Set(Object.entries(opts.hiddenSensors || {}).flatMap(([r, ids]) => ids.map(id => `${r}|${id}`)));
   const floors = [...(ha.floors || [])].sort((a, b) => (a.level ?? 99) - (b.level ?? 99));
@@ -1660,6 +1749,8 @@ function buildModel(ha, opts = {}) {
   const rooms = {};
   for (const a of ha.areas || []) rooms[a.area_id] = {
     id: a.area_id, name: a.name, floor: a.floor_id || null, icon: a.icon || null,
+    // The photo set in the area's settings in Home Assistant (/api/image/serve/\u2026, which needs no sign-in, or an outside link).
+    picture: typeof a.picture === 'string' && a.picture ? a.picture : null,
     // Renamed areas keep their original id ("office" \u2192 "Library"); entity names often still use it.
     names: [...new Set([a.name, idToName(a.area_id), ...(a.aliases || [])])],
     lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {},
@@ -1732,7 +1823,7 @@ function buildModel(ha, opts = {}) {
         target: num(a.temperature), low: num(a.target_temp_low), high: num(a.target_temp_high), modes: a.hvac_modes || [],
         fanMode: a.fan_mode || null, fanModes: a.fan_modes || [], preset: a.preset_mode || null,
         // Every temperature here is in Home Assistant's unit (`unit`), as it expects them back. `show` is the unit this display shows.
-        unit: units.ha || 'F', show: units.temp || units.ha || 'F',
+        unit: units.ha || 'F', show: units.temp || units.ha || 'F', pick: units.step || null,
         step: num(a.target_temp_step) || (units.ha === 'C' ? 0.5 : 1), min: num(a.min_temp) ?? (units.ha === 'C' ? 7 : 45), max: num(a.max_temp) ?? (units.ha === 'C' ? 35 : 95),
         humidity: num(a.current_humidity), activity: hvacActivity(s.state, a)};
       room?.climate.push(id);
@@ -1786,10 +1877,12 @@ function buildModel(ha, opts = {}) {
         forecast: !!(a.supported_features & 3), hourly: !!(a.supported_features & 2), room: roomId, device: reg.device_id || null});
       continue;
     } else if (domain === 'binary_sensor' && HOUSE_CONTACTS.has(a.device_class)) {
+      // This display's choice wins, then a label in Home Assistant (shared by every display), then the guess from the name.
       const guess = openingKind(id, a.friendly_name || id, a.device_class), set = CONTACT_KINDS.includes(contactKinds[id]) ? contactKinds[id] : null;
-      const kind = set === 'none' ? null : set || guess;
+      const labeled = labelKind(reg.labels, labelNames), pick = set || labeled || guess;
+      const kind = pick === 'none' ? null : pick;
       const label = aliases[id] || openingName(fullName);
-      contacts.push({id, name: label, room: base.room, device: base.device, available: base.available, guess, set, kind});
+      contacts.push({id, name: label, room: base.room, device: base.device, available: base.available, guess, labeled, set, kind});
       if (!kind) continue;
       item = {...base, kind: 'opening', where: kind, set: !!set, name: label, fullName: label, open: s.state === 'on',
         since: Date.parse(s.last_changed || '') || null};
@@ -2143,11 +2236,94 @@ function climateFallbackName(friendly, device, room, id) {
   return raw.replace(/\b\w/g, c => c.toUpperCase());
 }
 
+// \u2500\u2500 src/core/spaces.js
+// Custom Home room (item 5): a space this display names and fills with devices from any room. It's a virtual room, kept out of
+// m.rooms so the Rooms page, room pickers and counts never see it; roomOf() finds it wherever the room card and panel look a room up.
+// `p.spaces` is a list so a later version can have several named sections; Home uses the first.
+
+const SPACE_PREFIX = 'pg~';
+/** What Add devices offers: lights, fans, switches, covers (shades, blinds, garage doors), locks, and door and window contacts. */
+const SPACE_KINDS = ['light', 'fan', 'switch', 'cover', 'lock', 'opening'];
+const MAX_SPACES = 8, MAX_ITEMS = 60;
+
+const spaceKey = s => `${SPACE_PREFIX}${s.id}`;
+const isSpaceId = id => typeof id === 'string' && id.startsWith(SPACE_PREFIX);
+const spaceAddable = e => !!e && SPACE_KINDS.includes(e.kind);
+
+/** Cleans `p.spaces` read from storage or an import: [{id, name, items}], names trimmed to 60, items unique ids. */
+function normalizeSpaces(v) {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set();
+  return v.filter(s => s && typeof s === 'object' && typeof s.id === 'string' && /^[a-z0-9]{1,12}$/.test(s.id) && !seen.has(s.id) && seen.add(s.id)).slice(0, MAX_SPACES)
+    .map(s => ({id: s.id, name: typeof s.name === 'string' ? s.name.slice(0, 60) : '', items: Array.isArray(s.items) ? [...new Set(s.items.filter(x => typeof x === 'string'))].slice(0, MAX_ITEMS) : []}));
+}
+
+/** The space Home's room card shows: only with no Home room, and once it has a name or a device. Until then, Home looks as it always did. */
+function homeSpace({m, p}) {
+  if (m.rooms[p.room]) return null;
+  const s = p.spaces?.[0];
+  return s && (s.name.trim() || s.items.some(id => spaceAddable(m.entities[id]))) ? s : null;
+}
+
+/** A space drawn as a room: the same lists a room has, filled from its items. */
+function spaceRoom(m, s) {
+  const ids = s.items.filter(id => spaceAddable(m.entities[id])), of = (...k) => ids.filter(id => k.includes(m.entities[id].kind));
+  return {id: spaceKey(s), name: s.name.trim() || 'Custom', space: true, items: ids, floor: null, icon: null, picture: null, names: [],
+    lights: of('light'), fans: of('fan'), switches: of('switch'), covers: of('cover'), locks: of('lock'), openings: of('opening'),
+    media: [], climate: [], readings: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null};
+}
+
+/** A room or a space by its id. */
+function roomOf({m, p}, id) {
+  if (m.rooms[id]) return m.rooms[id];
+  const s = isSpaceId(id) && (p.spaces || []).find(x => spaceKey(x) === id);
+  return s ? spaceRoom(m, s) : null;
+}
+
+/** The first space, made when it's first needed. */
+const firstSpace = p => p.spaces?.[0] || {id: 's1', name: '', items: []};
+const withFirst = (p, s) => ({spaces: [s, ...(p.spaces || []).slice(1)]});
+
+function spaceNamePatch(p, name) { return withFirst(p, {...firstSpace(p), name: String(name || '').trim().slice(0, 60)}); }
+
+/** Adds a device to the space, or takes it out. */
+function spaceTogglePatch(p, id) {
+  const s = firstSpace(p), has = s.items.includes(id);
+  return withFirst(p, {...s, items: has ? s.items.filter(x => x !== id) : [...s.items, id].slice(0, MAX_ITEMS)});
+}
+
+/** Add devices' kind filters: [id, label, test]. A garage, gate or door is a cover with `access`. */
+const SPACE_FILTERS = [
+  ['all', 'All', () => true],
+  ['light', 'Lights', e => e.kind === 'light'],
+  ['fan', 'Fans', e => e.kind === 'fan'],
+  ['switch', 'Switches', e => e.kind === 'switch'],
+  ['cover', 'Shades', e => e.kind === 'cover' && !e.access],
+  ['lock', 'Locks', e => e.kind === 'lock'],
+  ['opening', 'Doors & windows', e => e.kind === 'opening'],
+  ['garage', 'Garage doors', e => e.kind === 'cover' && e.access],
+];
+
+/**
+ * What Add devices lists: [{room, items: [entity]}], by room. `found` is Find a Device's search (findDevices) for a typed query,
+ * so the same words match; with nothing typed, every device it can add.
+ */
+function spaceChoices(m, {q = '', kind = 'all', found = null} = {}) {
+  const test = (SPACE_FILTERS.find(f => f[0] === kind) || SPACE_FILTERS[0])[2];
+  const ids = q.trim() && found ? found.groups.flatMap(g => g.items.map(i => i.id)) : Object.keys(m.entities);
+  const list = [...new Set(ids)].map(id => m.entities[id]).filter(e => spaceAddable(e) && test(e));
+  const rooms = new Map();
+  for (const e of list) { const r = m.rooms[e.room]?.name || 'No room'; if (!rooms.has(r)) rooms.set(r, []); rooms.get(r).push(e); }
+  const named = [...rooms.keys()].filter(r => r !== 'No room').sort((a, b) => a.localeCompare(b));
+  return [...named, ...(rooms.has('No room') ? ['No room'] : [])].map(room => ({room, items: rooms.get(room).sort((a, b) => (a.fullName || a.name).localeCompare(b.fullName || b.name))}));
+}
+
 // \u2500\u2500 src/core/profiles.js
 // Display profiles: what each screen in the house shows.
 // Stored in Home Assistant (frontend user data, so every tablet signed in as that user can see and
 // manage them) with a local copy on the device, so a cleared cache or a dropped connection never
 // leaves a kid's tablet unconfigured. Each device remembers which profile is its own.
+
 
 
 
@@ -2184,14 +2360,21 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], sportsTeams: null, sportsPageTeams: null, sportsColumns: 3, nowPlaying: {compact: true, overlay: false, vinylAlignment: 'group', media: false}, roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], sportsTeams: null, sportsPageTeams: null, sportsColumns: 3, nowPlaying: {compact: true, overlay: false, vinylAlignment: 'group', media: false}, roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
 /** The setting that holds the navigation's side in a layout. (`dock` alone is the upright one, its name since before there were others.) */
-const dockKey = layout => (layout === 'phone' ? 'dockPhone' : layout === 'portrait' ? 'dock' : 'dockWide');
+const dockKey = (layout, landscape = false) => (layout === 'phone' ? (landscape ? 'dockPhoneWide' : 'dockPhone') : layout === 'portrait' ? 'dock' : 'dockWide');
+/**
+ * The two navigation settings this display uses: [upright, landscape]. Upright is the phone's own when it's a phone. Landscape is the
+ * phone's own only with the layout set to Phone; on Auto a phone turned sideways gets a landscape layout (Mini), which uses dockWide.
+ */
+const dockPair = (p, layout) => [layout === 'phone' || p.deviceType === 'phone' ? 'dockPhone' : 'dock', p.layout === 'phone' ? 'dockPhoneWide' : 'dockWide'];
+/** Where the navigation sits. The Phone layout turned sideways keeps its upright place until one is chosen for landscape (dockPhoneWide null). */
+const dockOf = (p, layout, landscape = false) => p[dockKey(layout, landscape)] ?? p.dockPhone;
 
 /** Device types offered for each system. A computer has only one, so it's never asked: its screen resolution is. */
 const DEVICE_TYPES = {ios: ['phone', 'tablet'], android: ['phone', 'tablet'], computer: ['desktop']};
@@ -2237,6 +2420,8 @@ function normalizeProfile(p, id = p?.id) {
     name: str(p.name, d.name),
     ...cleanDevice(p),
     room: str(p.room, null),
+    // The Custom Home room: a space this display names and fills (src/core/spaces.js). Home shows it only with no Home room.
+    spaces: normalizeSpaces(p.spaces),
     // The Quick Setup preset this display last started from. Only a label: the settings it suggested are saved on their own.
     preset: Object.keys(PRESETS).includes(p.preset) ? p.preset : null,
     // The rooms this display shows: 'all' of them except roomsOff (a new room shows until switched off), or only those listed. The Home room always counts.
@@ -2276,6 +2461,10 @@ function normalizeProfile(p, id = p?.id) {
     order: cleanSections(p.order),
     // Whose next alarm Home shows: a sensor, null (automatic) or 'off' (Home shows no alarm row).
     alarm: p.alarm === 'off' || (typeof p.alarm === 'string' && /^sensor\.[\w]+$/.test(p.alarm)) ? p.alarm : null,
+    // Where this display starts a timer: null (automatic), 'kiosk' (Kiosk Satellite's own) or a timer.* helper.
+    // Timers on this display (2.15.11): off hides the Timer buttons and the countdowns on Home and in Clock Mode.
+    timersOn: p.timersOn !== false,
+    timer: p.timer === 'kiosk' || (typeof p.timer === 'string' && /^timer\.[\w]+$/.test(p.timer)) ? p.timer : null,
     // Home's two tiles: the weather service, and the thermostat or temperature sensor for inside. null: automatic.
     weather: typeof p.weather === 'string' && /^weather\.[\w]+$/.test(p.weather) ? p.weather : null,
     inside: typeof p.inside === 'string' && /^(climate|sensor)\.[\w]+$/.test(p.inside) ? p.inside : null,
@@ -2296,6 +2485,8 @@ function normalizeProfile(p, id = p?.id) {
     shortcutsOpen: p.shortcutsOpen !== false,
     houseOpen: p.houseOpen !== false,
     peopleOpen: p.peopleOpen !== false,
+    // Climate on Phone and Mini: the modes and fan row under More, closed until opened (2.14.5).
+    climateOpen: p.climateOpen === true,
     // Where Home's cards sit, for each kind of layout that was rearranged (see homelayout.js).
     homeLayout: normalizeHomeLayout(p.homeLayout),
     pageLayouts: normalizePageLayouts(p.pageLayouts),
@@ -2310,6 +2501,9 @@ function normalizeProfile(p, id = p?.id) {
     dock: cleanDock(p.dock, d.dock),
     dockWide: cleanDock(p.dockWide, d.dockWide),
     dockPhone: cleanDock(p.dockPhone, d.dockPhone),
+    dockPhoneWide: DOCKS.includes(p.dockPhoneWide) ? p.dockPhoneWide : null,
+    // A phone's page buttons slide when they don't all fit (2.15.6, on for every display), or the first four stay put and the rest go under More.
+    navScroll: p.navScroll !== false,
     pageOrder: cleanPageOrder(p.pageOrder),
     // The page this display opens on and returns to. Kept while that page is switched off; startPage() says what applies.
     defaultPage: PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
@@ -2319,6 +2513,7 @@ function normalizeProfile(p, id = p?.id) {
     unitTemp: TEMP_UNITS.includes(p.unitTemp) ? p.unitTemp : 'auto',
     timeFormat: TIME_FORMATS.includes(p.timeFormat) ? p.timeFormat : 'auto',
     unitMeasure: MEASURES.includes(p.unitMeasure) ? p.unitMeasure : 'auto',
+    tempStep: TEMP_STEPS.includes(p.tempStep) ? p.tempStep : 'auto',   // Temperature steps: 'auto' follows each thermostat
     locked: p.locked === true,   // Interface lock: controls work, rearranging doesn't. A guard against slips, not security, so it has no PIN.
     // The touch lesson was finished (or a display saved before there was one was already set up, so its people know their way around).
     learned: typeof p.learned === 'boolean' ? p.learned : !!(p.os || p.room || p.updatedAt > 0),
@@ -2332,6 +2527,21 @@ function normalizeProfile(p, id = p?.id) {
     motion: ['auto', 'on', 'off'].includes(p.motion) ? p.motion : 'auto',
     // Animations off: low-power mode for older or slower displays. Everything is static: no animation, transition or blur.
     animations: p.animations !== false,
+    // Light sliders and tiles fill in the accent color; the bulb's own color stays on its icon and color button.
+    accentSliders: p.accentSliders === true,
+    // Enhanced animations: an animated sky behind Home's Outside tile and the forecast (src/ui/wxsky.js). Off by default (2.14.4).
+    // Enhanced weather animations: on by default since 2.15.7, and switched on once for displays saved before then (no fxV); after that, their choice stands.
+    weatherFx: p.fxV >= 1 ? p.weatherFx === true : true,
+    fxV: 1,
+    // The update notice on Home (admins only): on unless switched off; `updateLater` is the version put off with Later.
+    updateNotice: p.updateNotice !== false,
+    updateLater: typeof p.updateLater === 'string' && /^v?\d+(\.\d+){0,3}([-+][\w.]+)?$/.test(p.updateLater) ? p.updateLater : null,
+    // Flat's color: neutral (one accent, as before 2.14.1) or by kind (each page and kind of device has a hue of its own).
+    flatColor: p.flatColor === 'kind' ? 'kind' : 'neutral',
+    // Rooms page tiles: large (as before 2.14.1), short (about half as tall), or photos (rooms with a Home Assistant photo stay large and show it).
+    roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
+    // All secure on Home's Around the house: a chip in the title line (2.15.8) or its own row, as before 2.15.8.
+    allSecure: p.allSecure === 'row' ? 'row' : 'chip',
     // Clock Mode: screensaver, schedule, what it shows, its quick actions and burn-in reduction (see clock.js).
     clock: normalizeClock(p.clock),
     updatedAt: Number.isFinite(+p.updatedAt) ? +p.updatedAt : 0,
@@ -2360,14 +2570,30 @@ function canReachRoom(profile, roomId) {
 function hasService(profile, service) { return profile.services.includes(service); }
 /** A saved page order: every page once, with ones it doesn't know about last. Empty when it's the standard order. */
 function cleanPageOrder(v) {
-  const all = PAGES.map(([k]) => k), own = [...new Set((Array.isArray(v) ? v : []).filter(k => all.includes(k)))];
+  const all = PAGES.map(([k]) => k), own = [...new Set((Array.isArray(v) ? v : []).filter(k => all.includes(k) || (typeof k === 'string' && /^custom-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(k))))];
   const order = [...own, ...all.filter(k => !own.includes(k))];
   return order.join() === all.join() ? [] : order;
 }
 /** Every page, on or off, in this display's order. */
-function orderedPages(profile) {
+function orderedPages(profile, custom = []) {
+  const pages = [...PAGES.slice(0, -1), ...custom, PAGES.at(-1)];
   const order = profile.pageOrder || [];
-  return order.length ? order.map(k => PAGES.find(([id]) => id === k)) : PAGES;
+  const customIds = new Set(custom.map(([id]) => id));
+  const ranked = order.map(k => pages.find(([id]) => id === k)).filter(Boolean);
+  const missing = pages.filter(([id]) => !order.includes(id));
+  if (!ranked.length) return pages;
+  // Older orders only contain native pages; keep new custom pages next to Alerts.
+  if (!ranked.some(([id]) => customIds.has(id))) {
+    const alerts = ranked.findIndex(([id]) => id === 'alerts');
+    ranked.splice(alerts < 0 ? ranked.length : alerts, 0, ...missing.filter(([id]) => customIds.has(id)));
+    return [...ranked, ...missing.filter(([id]) => !customIds.has(id))];
+  }
+  return [...ranked, ...missing];
+}
+/** The full page order after the dock's icons were dragged: the dock's pages take the dock's new order, in the places dock pages held; the rest stay where they were. */
+function dockOrder(all, moved) {
+  const q = [...moved];
+  return all.map(k => (moved.includes(k) ? q.shift() : k));
 }
 /** The pages this display shows, in its order. Settings isn't one of them: it's always reachable, and always last. */
 function enabledPages(profile) { return orderedPages(profile).filter(([k]) => k === 'home' || hasService(profile, k)); }
@@ -2530,7 +2756,7 @@ function sectionAttr(section) { return `data-section="${esc(section)}"`; }
 function sectionLabel(m, section) {
   const [kind, arg] = section.split(':');
   if (kind === 'page') return PAGES.find(([id]) => id === arg)?.[1] || 'Page';
-  if (kind === 'room') return m.rooms[arg]?.name || 'Room';
+  if (kind === 'room') return m.rooms[arg]?.name || (arg?.startsWith('pg~') ? 'This room card' : 'Room');
   if (kind === 'scenes') return `${m.rooms[arg]?.name || 'Room'} scenes`;
   if (kind === 'rooms') return `Rooms \u00b7 ${m.floors.find(f => f.id === arg)?.name || 'Other'}`;
   if (kind === 'sensors') return `${m.rooms[arg]?.name || 'Room'} sensors`;
@@ -2550,7 +2776,7 @@ function itemName(m, id) {
 /** The floating bar shown while a section is being arranged. */
 function arrangeBar(ctx) {
   const s = ctx.arrange;
-  if (!s) return '';
+  if (!s || s === 'dock') return '';   // the dock's icons: no bar, a tap outside the dock ends it
   const from = {'page:climate': 'thermostats', 'page:tasks': 'todos'}[s] || s;   // what a page's blocks are hidden from
   const n = s === 'shortcuts' || s === 'home-media' ? 0 : hiddenIn(ctx.p, from).length, hides = !s.startsWith('page:') || from !== s;
   return `<div class="arrange-bar" role="toolbar" aria-label="Arranging ${esc(sectionLabel(ctx.m, s))}">
@@ -2796,12 +3022,12 @@ const SOLACE_LOGO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQABLAEsAAD/4QESRXhp
 /** Loads areas, floors, devices and entity display info. Missing APIs (older HA) degrade to empty lists. */
 async function loadRegistries(connection) {
   const ask = type => connection.sendMessagePromise({type}).catch(() => null);
-  const [areas, floors, devices, display] = await Promise.all([
+  const [areas, floors, devices, display, labels] = await Promise.all([
     ask('config/area_registry/list'), ask('config/floor_registry/list'),
-    ask('config/device_registry/list'), ask('config/entity_registry/list_for_display'),
+    ask('config/device_registry/list'), ask('config/entity_registry/list_for_display'), ask('config/label_registry/list'),
   ]);
   return {
-    areas: areas || [], floors: floors || [],
+    areas: areas || [], floors: floors || [], labels: (labels || []).map(l => ({id: l.label_id, name: l.name || ''})),
     devices: (devices || []).map(d => ({id: d.id, name: d.name_by_user || d.name, rawName: d.name || null, area_id: d.area_id, manufacturer: d.manufacturer || null, model: d.model || null, entry_type: d.entry_type || null})),
     entities: fromDisplayRegistry(display),
   };
@@ -2813,9 +3039,72 @@ function fromDisplayRegistry(display) {
   const cats = display.entity_categories || {};
   return display.entities.map(e => ({
     entity_id: e.ei, device_id: e.di || null, area_id: e.ai || null, name: e.en || '',
-    has_entity_name: !!e.hn, platform: e.pl || null, entity_category: e.ec != null ? (cats[e.ec] || 'other') : null, hidden: !!e.hb,
+    has_entity_name: !!e.hn, platform: e.pl || null, entity_category: e.ec != null ? (cats[e.ec] || 'other') : null, hidden: !!e.hb, labels: e.lb || [],
   }));
 }
+
+// \u2500\u2500 src/core/churn.js
+// How soon a change in Home Assistant has to show. Rebuilding the model reads every entity, so on a large home a slow tablet
+// spends tens of milliseconds on it: changes nobody can see wait for the regular redraw, and plain sensor readings for a few seconds.
+
+/** Shows within a second: anything someone switches, opens, locks or watches move. */
+const CHANGE_NOW = 0;
+/** A sensor reading: within SENSOR_WAIT_MS. */
+const CHANGE_SOON = 1;
+/** A diagnostic or hidden reading PG Dash doesn't show: the next regular redraw (every 15 s) rebuilds. */
+const CHANGE_LATER = 2;
+const SENSOR_WAIT_MS = 5000;
+
+/**
+ * The ids Home Assistant keeps out of the way (hidden, or a config or diagnostic entity), from the entity registry.
+ * @param {Array<{entity_id:string, hidden?:boolean, entity_category?:string|null}>} entities
+ */
+function unlistedIds(entities) {
+  return new Set((entities || []).filter(e => e.hidden || e.entity_category).map(e => e.entity_id));
+}
+
+/** One changed entity's urgency. `shown`: the model has it (so some page can show it). */
+function entityUrgency(id, unlisted, shown) {
+  const domain = id.slice(0, id.indexOf('.'));
+  if (domain !== 'sensor' && domain !== 'binary_sensor') return CHANGE_NOW;
+  if (unlisted.has(id) && !shown) return CHANGE_LATER;
+  return domain === 'sensor' ? CHANGE_SOON : CHANGE_NOW;   // doors, windows and motion show at once
+}
+
+/**
+ * The most urgent change between two `hass.states`. The same object (Home Assistant's theme or user changed) and any entity
+ * added or removed count as now.
+ * @param {Record<string, object>|undefined} before
+ * @param {Record<string, object>} after
+ * @param {{unlisted: Set<string>, shown: (id:string) => boolean}} known
+ */
+function changeUrgency(before, after, {unlisted, shown}) {
+  if (!before || before === after) return CHANGE_NOW;
+  let level = CHANGE_LATER, count = 0;
+  for (const id in after) {
+    count++;
+    const was = before[id];
+    if (was === after[id]) continue;
+    if (!was) return CHANGE_NOW;
+    level = Math.min(level, entityUrgency(id, unlisted, shown(id)));
+    if (level === CHANGE_NOW) return CHANGE_NOW;
+  }
+  if (count !== Object.keys(before).length) return CHANGE_NOW;   // one went away
+  return level;
+}
+
+/** How long after the last rebuild a change of this urgency rebuilds again; null waits for the regular redraw. */
+function changeWait(level, sinceLast, soonest) {
+  if (level === CHANGE_LATER) return null;
+  return Math.max(0, (level === CHANGE_SOON ? SENSOR_WAIT_MS : soonest) - sinceLast);
+}
+
+/** Home Assistant's events for registry changes: rooms, floors, devices and entities added, renamed or moved. */
+const REGISTRY_EVENTS = ['area_registry_updated', 'floor_registry_updated', 'device_registry_updated', 'entity_registry_updated'];
+/** After a registry event, wait for the burst to end (adding a device changes several entries). */
+const REGISTRY_SETTLE_MS = 10000;
+/** Read the registries again this often even without events, in case one was missed while the connection was down. */
+const REGISTRY_FALLBACK_MS = 6 * 3600e3;
 
 // \u2500\u2500 src/core/issues.js
 // "Needs attention" rules for the Home page and the Good Night check.
@@ -3279,6 +3568,10 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .prog{height:4px;border-radius:2px;background:var(--track);margin-top:9px;overflow:hidden}
 .prog i{display:block;height:100%;width:var(--p);background:var(--ink);border-radius:2px;transition:width 1s linear}
 .np .ctl{display:flex;gap:6px;align-items:center}
+.np :is(.art,.np-info)[data-act]{cursor:pointer}
+.np .np-power{margin-right:6px}
+.sheet .sheet-player{position:relative;isolation:isolate;min-height:0;padding:18px;border-radius:var(--r-lg);background:var(--tile)}
+.pg .sheet .sheet-player>.eyebrow{display:none!important}
 .playbtn{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--glass-solid);transition:transform .3s var(--spring)}
 .playbtn:active{transform:scale(.9)}
 .playbtn svg.i{width:22px;height:22px;stroke:none}
@@ -3324,6 +3617,31 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .rc small{font-size:12.5px;color:var(--ink2);font-weight:550;margin-top:2px}
 .rc .temp{font-size:14px;font-weight:600;color:var(--ink2)}
 .rc .qt{width:36px;height:36px}
+/* Mini: a room is one short row (icon, name and what's on, temperature), so more rooms fit. Item 3's short tiles can build on this. */
+.pg[data-layout=mini] .rooms{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.pg[data-layout=mini] .rc{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b t" "ic s t";column-gap:12px;row-gap:2px;align-items:center;align-content:center;min-height:68px;padding:10px 14px}
+.pg[data-layout=mini] .rc .row{display:contents}
+.pg[data-layout=mini] .rc .ric{grid-area:ic}
+.pg[data-layout=mini] .rc .temp{grid-area:t}
+.pg[data-layout=mini] .rc b{grid-area:b;margin:0;padding:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg[data-layout=mini] .rc small{grid-area:s;margin:0;font-size:12px;line-height:1.3}
+.pg[data-tiny] .rc{min-height:60px;padding:8px 12px;column-gap:10px}
+.pg[data-tiny] .rc .ric{width:36px;height:36px;border-radius:12px}
+/* Room tiles (Settings \u2192 Rooms): short is one row, as on Mini; rows are half a large tile, and a photo tile spans two of them, so a floor stays a clean rectangle. */
+.rooms:is([data-tiles=short],[data-tiles=photos]){grid-auto-rows:minmax(60px,auto)}
+.rc.short{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b t" "ic s t";column-gap:12px;row-gap:2px;align-items:center;align-content:center;min-height:60px;padding:8px 14px}
+.rc.short .row{display:contents}.rc.short .ric{grid-area:ic;width:38px;height:38px;border-radius:12px}.rc.short .temp{grid-area:t}
+.rc.short b{grid-area:b;margin:0;padding:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc.short small{grid-area:s;margin:0;font-size:12px;line-height:1.3}
+.rc.photo{grid-row:span 2;color:#fff;isolation:isolate}
+.rc.photo .rc-ph{position:absolute;inset:0;z-index:-1;background:#333 center/cover no-repeat}
+.rc.photo .rc-ph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.3),rgba(0,0,0,0) 40%,rgba(0,0,0,.72))}
+.rc.photo.lit::before{display:none}
+.pg .rooms .rc.photo .ric{background:rgba(0,0,0,.45);color:#fff;box-shadow:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}.pg .rooms .rc.photo.lit .ric{background:var(--accent);color:#fff}
+.rc.photo :is(.temp,small,b){color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.rc.photo .rc-open.bad{color:#ff8a80}.rc.photo .rc-open.warn{color:#ffd180}
+.pg[data-layout=mini] .rc.photo{display:flex;align-items:stretch;min-height:0;padding:12px 14px}
+.pg[data-layout=mini] .rc.photo .row{display:flex}.pg[data-layout=mini] .rc.photo b{margin-top:auto;padding-top:6px}
 
 /* \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Climate \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
 .climate{display:grid;grid-template-columns:1fr 1fr 320px;gap:var(--gap);height:calc(100% - 58px)}
@@ -3416,20 +3734,64 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .lockrow.busy .chip{opacity:.55;pointer-events:none}
 
 /* \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Calendar & tasks \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
-.cal{display:grid;grid-template-columns:330px 1fr;gap:var(--gap);height:calc(100% - 58px)}
-.month{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
-.month .dow{font-size:11px;font-weight:650;color:var(--ink3);letter-spacing:.06em;padding:4px 0}
-.month button{aspect-ratio:1;border-radius:50%;font-size:14px;font-weight:550;position:relative;color:var(--ink2)}
-.month button.out{opacity:.3}
-.month button.has::after{content:"";position:absolute;bottom:5px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--accent)}
-.month button.today{background:var(--accent);color:var(--accent-ink);font-weight:700}
-.month button.sel:not(.today){background:var(--tile);color:var(--ink);box-shadow:inset 0 0 0 1px var(--stroke-hi)}
-.legend{display:flex;flex-direction:column;gap:8px;margin-top:18px}
-.legend div{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:550}
-.legend i{width:12px;height:12px;border-radius:4px;background:var(--c)}
-.day{margin-bottom:18px}
-.day h4{margin:0 0 8px 4px;font-size:13px;font-weight:650;color:var(--ink2);letter-spacing:.04em;text-transform:uppercase}
-.day .ev{padding:12px 14px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);margin-bottom:8px}
+.cal-page{display:flex;flex-direction:column;min-height:0}
+.cal-month{height:calc(100% - 4px)}
+.cal-h{gap:12px;flex-wrap:wrap}
+.cal-h h1{white-space:nowrap}
+.cal-leg{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+.cal-leg span{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:99px;background:var(--tile);border:1px solid var(--stroke);color:var(--ink2)}
+.cal-leg i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.cm{flex:1;min-height:0;display:flex;flex-direction:column;padding:0;overflow:hidden}
+.cm-dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid var(--stroke)}
+.cm-dow div{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--ink3);text-align:center;padding:8px 0;text-transform:uppercase}
+.cm-weeks{flex:1;min-height:0;display:flex;flex-direction:column}
+.cm-wk{flex:1;min-height:0;position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));row-gap:2px;align-content:start;border-bottom:1px solid var(--stroke);overflow:hidden}
+.cm-wk:last-child{border-bottom:0}
+.cm-bg{position:absolute;inset:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.cm-day{border-left:1px solid var(--stroke);display:flex;justify-content:center;align-items:flex-start;padding-top:5px;border-radius:0;transition:background .2s}
+.cm-day:first-child{border-left:0}
+.cm-day:active{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.cm-day.out{background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.cm-day.out .cm-n{opacity:.4}
+.cm-n{font-size:13px;font-weight:600;color:var(--ink2);width:24px;height:24px;display:grid;place-items:center;border-radius:50%}
+.cm-day.today .cm-n{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.cm-e,.cm-more{position:relative;z-index:1;margin:0 4px;min-width:0;font-size:12px;line-height:22px;height:22px;border-radius:6px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:var(--ink);text-align:left}
+.cm-e.bar{background:var(--c);color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.25)}
+.cm-e.bar.from{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:0}
+.cm-e.bar.on{border-top-right-radius:0;border-bottom-right-radius:0;margin-right:0}
+.cm-e.timed{display:flex;align-items:center;gap:5px;padding:0 4px}
+.cm-e.timed:active{background:color-mix(in srgb,var(--c) 18%,transparent)}
+.cm-e.timed i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--c)}
+.cm-e.timed small{flex:none;color:var(--ink2);font-weight:550;font-size:11.5px}
+.cm-e.timed span{overflow:hidden;text-overflow:ellipsis}
+.cm-e.past{opacity:.5}
+.cm-more{color:var(--ink2);font-size:11.5px;font-weight:650}
+.cal-list{height:calc(100% - 4px)}
+.cl{flex:1;min-height:0;padding:6px 16px}
+.cl-day{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--stroke)}
+.cl-day:first-child{border-top:0}
+.cl-date{display:flex;flex-direction:column;align-items:center;padding-top:4px;line-height:1}
+.cl-date small{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+.cl-date b{font-size:22px;font-weight:700;margin-top:3px}
+.cl-day.today .cl-date small{color:var(--accent)}
+.cl-day.today .cl-date b{background:var(--accent);color:var(--accent-ink);width:34px;height:34px;display:grid;place-items:center;border-radius:50%;margin-top:4px;font-size:18px}
+.cl-evs{display:flex;flex-direction:column;gap:6px;min-width:0}
+.cl-e{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:10px;background:color-mix(in srgb,var(--c) 16%,transparent);border-left:4px solid var(--c);min-width:0;line-height:1.3}
+.cl-e.bar{background:var(--c);border-left-color:transparent;color:#fff}
+.cl-e b{display:block;font-size:14.5px;font-weight:650;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-e>span{display:block;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.cl-e.bar b{color:#fff}.cl-e.bar>span{color:rgba(255,255,255,.88)}
+.cl-e.past{opacity:.5}
+.cl-e .cl-prog{height:3px;border-radius:2px;background:color-mix(in srgb,var(--c) 30%,transparent);margin-top:6px;overflow:hidden}
+.cl-prog i{display:block;height:100%;background:var(--c)}
+.cl-none{font-size:13px;color:var(--ink3);padding:8px 0}
+.cal-day-list{max-height:min(60vh,520px);overflow:auto}
+.ce-h .ce-sw{flex:none;width:14px;height:14px;border-radius:4px;background:var(--c);margin:0 4px}
+.ce-body{display:flex;flex-direction:column;gap:12px;padding:2px 4px 6px}
+.ce-line{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:550}
+.ce-line>svg.i{flex:none;width:20px;height:20px;color:var(--ink2)}
+.ce-line .cal-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:8px}
+.ce-desc{margin:4px 0 0;font-size:14px;line-height:1.5;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
 .tasks{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap);height:calc(100% - 58px)}
 .task{display:flex;align-items:center;gap:12px;padding:11px 8px;border-radius:14px;text-align:left;width:100%;font-size:14.5px;font-weight:550;transition:opacity .3s}
 .task .box{width:24px;height:24px;border-radius:8px;border:2px solid var(--ink3);display:grid;place-items:center;flex:none;transition:all .3s var(--spring)}
@@ -3677,7 +4039,7 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 [data-layout=phone] .navbtn{font-size:0;gap:0}
 [data-layout=phone] .clock{font-size:64px}
 /* other views */
-:is([data-layout=portrait],[data-layout=phone]) :is(.media,.security,.cal,.tasks,.settings){grid-template-columns:1fr}
+:is([data-layout=portrait],[data-layout=phone]) :is(.media,.security,.tasks,.settings){grid-template-columns:1fr}
 :is([data-layout=portrait],[data-layout=phone]) .settings .wide{grid-column:auto}
 :is([data-layout=portrait],[data-layout=compact],[data-layout=mini]) .climate{grid-template-columns:1fr 1fr}
 :is([data-layout=portrait],[data-layout=compact],[data-layout=mini]) .climate>.card:last-child{grid-column:1/-1}
@@ -3685,10 +4047,38 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 .pg:not([data-layout=wide]) .cams{height:auto;grid-template-rows:none;grid-auto-rows:minmax(170px,auto)}
 .pg:not([data-layout=wide]) .cam:first-child{min-height:260px}
 [data-layout=mini] .tasks{grid-template-columns:repeat(3,1fr)}
-[data-layout=mini] .cal{grid-template-columns:240px 1fr}
+:is([data-layout=portrait],[data-layout=phone]) .bigplayer .art{width:180px;height:180px}
+[data-layout=phone] .bp-top{flex-direction:column;align-items:flex-start}
 /* sheets on small screens */
 .pg:is([data-layout=mini],[data-layout=phone],[data-layout=compact]) .sheet{width:calc(100% - 24px);max-height:calc(100% - 24px);padding:18px;border-radius:26px}
 :is([data-layout=mini],[data-layout=phone]) .light-detail{grid-template-columns:110px 1fr;gap:16px}
+/* Mini (Echo Show 8 and similar) and tiny: popups sized for the screen, with the page still showing around them. Panels full of controls
+   (a light, fan, shade, room, the weather, a history) stay wide; menus, lists and questions are narrower. Full-screen ones keep their own size. */
+.pg[data-layout=mini] #sheet-root .sheet{width:min(560px,calc(100% - 96px));max-height:calc(100% - 40px);padding:16px 18px;border-radius:24px}
+.pg[data-layout=mini] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick,.s-player,.s-state-history){width:min(720px,calc(100% - 64px))}
+.pg[data-layout=mini] .sheet-h{gap:12px;margin-bottom:14px}
+.pg[data-layout=mini] .sheet-h h2{font-size:20px}
+.pg[data-layout=mini] .sheet-h span{font-size:13px}
+.pg[data-layout=mini] .sheet-h .iconbtn{width:40px;height:40px}
+.pg[data-tiny] #sheet-root .sheet{width:min(520px,calc(100% - 56px));max-height:calc(100% - 20px);padding:12px 14px;border-radius:20px}
+.pg[data-tiny] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick,.s-player,.s-state-history){width:calc(100% - 28px)}
+.pg[data-tiny] .sheet-h{margin-bottom:10px}
+.pg[data-tiny] .sheet-h h2{font-size:18px}
+.pg[data-tiny] .sheet-h .iconbtn{width:36px;height:36px}
+.pg[data-tiny] .light-detail{grid-template-columns:96px 1fr;gap:12px}
+.pg[data-tiny] .vslider{height:170px}
+/* Press-and-hold menus and their steps (rename): a list of rows, so no wider than the rows need, on every layout but the phone's bottom sheet.
+   Rows stay at least 44px to tap; the tiny Mini tightens them a little more. */
+.pg:not([data-layout=phone]) #sheet-root .sheet.s-item{width:min(520px,calc(100% - 64px))}
+.pg[data-layout=mini] #sheet-root .sheet.s-item{width:min(480px,calc(100% - 96px))}
+.pg[data-tiny] #sheet-root .sheet.s-item{width:min(460px,calc(100% - 48px))}
+.s-item .actions-list{gap:6px}
+.s-item .actions-list .gn{padding:10px 12px;min-height:48px}
+.s-item .menu-gap{height:4px}
+.s-item .menu-id{margin-top:8px}
+.pg[data-tiny] .s-item .actions-list{gap:5px}
+.pg[data-tiny] .s-item .actions-list .gn{padding:7px 10px;min-height:44px;font-size:14px}
+.pg[data-tiny] .s-item .gsw-t small{font-size:12px}
 :is([data-layout=mini],[data-layout=phone]) .vslider{height:220px}
 :is([data-layout=mini]) .doorbell .cam{height:200px!important}
 [data-layout=phone] .picker{grid-template-columns:1fr}
@@ -3723,6 +4113,33 @@ const PHONE_CSS = `
 .pg[data-layout=phone] .navbtn .pill svg.i{width:21px;height:21px}
 .pg[data-layout=phone] .navbtn .dot{top:5px;right:calc(50% - 21px)}
 .pg[data-layout=phone] .navbtn.bell.alerting .pill{color:var(--bad)}
+/* \u2500\u2500 scrolling navigation (navScroll): every page in one sliding row, each button a fifth of the bar as before, so the bar keeps its size.
+   The indicator is a 3px pill in the bar's own bottom padding (beside it in a column): its length is how much fits, its place where you are.
+   A page out of view that needs attention puts a red dot at that end. \u2500\u2500 */
+.pg[data-layout=phone][data-navscroll] .navscroll{display:flex;flex:1 1 auto;min-width:0;min-height:0;align-self:stretch;overflow:auto;scrollbar-width:none;overscroll-behavior:contain;scroll-snap-type:x mandatory}
+.pg[data-layout=phone][data-navscroll] .navscroll::-webkit-scrollbar{display:none}
+.pg[data-layout=phone][data-navscroll] .navscroll>.navbtn{flex:0 0 20%;scroll-snap-align:start}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .rail{overflow:hidden}
+.pg[data-layout=phone][data-navscroll] .navscroll>.navbtn:first-child{margin-left:auto}
+.pg[data-layout=phone][data-navscroll] .navscroll>.navbtn:last-child{margin-right:auto}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll>.navbtn:first-child{margin:auto 0 0}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll>.navbtn:last-child{margin:0 0 auto}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll{flex-direction:column;gap:8px;scroll-snap-type:y mandatory;padding:0}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll>.navbtn{flex:none}
+.pg[data-layout=phone] .navind{display:none;position:absolute;left:0;right:0;bottom:1px;height:3px;pointer-events:none}
+.pg[data-layout=phone] .navind[data-over]{display:block}
+.pg[data-layout=phone] .navind>b{position:absolute;left:30%;right:30%;top:0;bottom:0}
+.pg[data-layout=phone] .navind>b>s{position:absolute;top:0;bottom:0;left:calc(var(--a,0) * 100%);width:calc(var(--w,1) * 100%);border-radius:2px;background:var(--ink3,var(--ink2));opacity:.55}
+.pg[data-layout=phone] .navind::before,.pg[data-layout=phone] .navind::after{content:'';display:none;position:absolute;top:-1px;width:5px;height:5px;border-radius:50%;background:var(--bad)}
+.pg[data-layout=phone] .navind::before{left:24px}
+.pg[data-layout=phone] .navind::after{right:24px}
+.pg[data-layout=phone] .navind:is([data-flag=start],[data-flag=both])::before,.pg[data-layout=phone] .navind:is([data-flag=end],[data-flag=both])::after{display:block}
+.pg[data-layout=phone]:not([data-bar]) .navind{left:auto;right:2px;top:0;bottom:0;width:3px;height:auto}
+.pg[data-layout=phone][data-dock=left] .navind{right:auto;left:calc(2px + var(--sal))}
+.pg[data-layout=phone]:not([data-bar]) .navind>b{left:0;right:0;top:30%;bottom:30%}
+.pg[data-layout=phone]:not([data-bar]) .navind>b>s{left:0;right:0;width:auto;top:calc(var(--a,0) * 100%);height:calc(var(--w,1) * 100%)}
+.pg[data-layout=phone]:not([data-bar]) .navind::before{left:-1px;top:14px}
+.pg[data-layout=phone]:not([data-bar]) .navind::after{left:-1px;right:auto;top:auto;bottom:14px}
 .pg[data-layout=phone] #toasts{bottom:calc(84px + var(--sab));width:calc(100% - 24px)}
 .pg[data-layout=phone] .toast{max-width:100%}
 .pg[data-layout=phone] .arrange-bar{bottom:calc(84px + var(--sab))}
@@ -3748,6 +4165,10 @@ const PHONE_CSS = `
 
 /* \u2500\u2500 Home: greeting, glance, attention, then the controls \u2500\u2500 */
 .phone-home{display:flex!important;flex-direction:column;gap:var(--gap)}
+/* The page scrolls, so every card keeps its own height. Shrinking (or Shortcuts' flex:1) let a card fall below its content
+   when the column got a set height, and the next card drew over it. */
+.pg[data-layout=phone] .phone-home>*{flex:none!important}
+.pg[data-layout=phone] .phone-home>.upd-chip{align-self:flex-start;margin:0}
 .ph-head{display:flex;align-items:center;gap:12px;padding:4px 6px 2px}
 .ph-hi{flex:1;min-width:0}
 .ph-hi h1{margin:0;font-size:25px;font-weight:650;letter-spacing:-.02em;line-height:1.15}
@@ -3756,9 +4177,9 @@ const PHONE_CSS = `
 .ph-tools .vmic{margin:0;width:44px;height:44px}
 .ph-rows{display:flex;flex-direction:column;gap:8px}
 .ph-row{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 12px 8px 8px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);text-align:left;color:inherit;font:inherit}
-.ph-row .ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--track);color:var(--ink2)}
 .ph-row.ph-ok .ic{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
-.status+.ph-rows,.ph-all+.ph-rows{margin-top:8px}
+.ph-row .ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--track);color:var(--ink2)}
+.status+.ph-rows,.ph-all+.ph-rows,.ph-rows+.ph-rows{margin-top:8px}
 .ph-row.lit .ic{background:rgba(var(--glow),.18);color:var(--accent)}
 .ph-row .t{flex:1;min-width:0}
 .ph-row b{display:block;font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -3821,6 +4242,13 @@ const PHONE_CSS = `
 .pg[data-layout=phone] .rc .ric{width:36px;height:36px;border-radius:12px}
 .pg[data-layout=phone] .rc b{font-size:15px;padding-top:10px}
 .pg[data-layout=phone] .rc small{font-size:12px;line-height:1.3}
+.pg[data-layout=phone] .rooms:is([data-tiles=short],[data-tiles=photos]){grid-auto-rows:minmax(56px,auto)}
+.pg[data-layout=phone] .rc.short{min-height:56px;padding:8px 11px;column-gap:9px;border-radius:16px}
+.pg[data-layout=phone] .rc.short .ric{width:32px;height:32px;border-radius:10px}
+.pg[data-layout=phone] .rc.short{grid-template-areas:"ic b t" "ic s s"}
+.pg[data-layout=phone] .rc.short b{font-size:14px;padding:0;white-space:normal;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.pg[data-layout=phone] .rc.photo{min-height:0}
+.pg[data-layout=phone] .sh-row{grid-template-columns:auto minmax(0,1fr);row-gap:2px}.pg[data-layout=phone] .sh-row span{grid-column:2;white-space:normal}
 .pg[data-layout=phone] .floor-h{flex-wrap:wrap}
 .pg[data-layout=phone] .tstat .dial{width:min(250px,100%);margin-left:auto;margin-right:auto}
 .pg[data-layout=phone] .cam:first-child{min-height:220px}
@@ -3858,6 +4286,12 @@ const PHONE_CSS = `
 .more-list .page-row.warn .ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
 .more-list .page-row.warn small{color:var(--bad)}
 .pg[data-layout=phone][data-motion=static] #sheet-root .sheet{animation:none}
+/* Clock Mode events with whose calendar they're from: the short name goes under the title, so the title keeps the width */
+.pg[data-layout=phone] .ck-events>div{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:0 16px;align-items:baseline}
+.pg[data-layout=phone] .ck-events .cal-dot{margin-right:-8px}
+.pg[data-layout=phone] .ck-events{gap:12px}
+.pg[data-layout=phone] .ck-events>div>b{line-height:1.2}
+.pg[data-layout=phone] .ck-events .cal-tag{grid-column:3;max-width:none;line-height:1.2}
 `;
 
 // \u2500\u2500 src/ui/clock-styles.js
@@ -3880,13 +4314,18 @@ const CLOCK_CSS = `
 .ck-stage{flex:1;min-height:0;display:grid;place-items:center;padding:0 14px}
 .ck-block{max-width:90%;text-align:center;transition:transform 4s ease-in-out}
 .ck-time{font-size:min(300px,calc(var(--ch) * 38),calc(var(--cw) * 33));font-weight:200;letter-spacing:-.055em;line-height:1;opacity:var(--ck-hi)}
+.ck-timers{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 12px;margin-top:calc(var(--ch) * 1.4)}
+.ck-tm{display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.18);font-size:clamp(14px,calc(var(--ch) * 2.4),22px);font-weight:550}
+.ck-tm svg.i{width:1.1em;height:1.1em}.ck-tm b{font-weight:650}.ck-tm.paused{opacity:.6}
 .ck-sub{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 26px;margin-top:calc(var(--ch) * 1.6);font-size:clamp(15px,calc(var(--ch) * 2.9),26px);font-weight:500;opacity:var(--ck-lo)}
 .ck-sub span{display:flex;align-items:center;gap:8px}
 .ck-sub b{font-weight:600}
 .ck-sub svg.i{width:1.15em;height:1.15em}
 .ck-events{display:inline-grid;gap:8px;max-width:100%;margin-top:calc(var(--ch) * 3.6);font-size:clamp(14px,calc(var(--ch) * 2.5),22px);text-align:left;opacity:var(--ck-lo)}
 .ck-events>div{display:flex;gap:16px;align-items:baseline;min-width:0}
-.ck-events span{flex:none;min-width:7.2em;text-align:right;font-weight:500}
+.ck-events>div>.num{flex:none;min-width:7.2em;text-align:right;font-weight:500}
+.ck-events .cal-dot{flex:none;align-self:center;width:.5em;height:.5em;margin-right:-6px;border-radius:50%;background:var(--c);opacity:.75}
+.ck-events .cal-tag{flex:none;max-width:9em;font-size:.78em;font-weight:500;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ck-events b{min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ck-ctl{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:12px;padding:10px 20px max(28px,env(safe-area-inset-bottom,0px));visibility:hidden;opacity:0;transition:opacity .4s,visibility 0s .4s}
 .clockm.reveal .ck-ctl{visibility:visible;opacity:1;transition:opacity .25s}
@@ -3902,6 +4341,8 @@ const CLOCK_CSS = `
 .pg[data-layout=mini] .ck-ctl button{height:44px;padding:0 14px;font-size:13.5px;min-width:0}
 .pg[data-layout=mini] .ck-ctl .ck-exit{flex:none}
 .pg[data-layout=mini] .ck-events{gap:4px}
+.pg[data-layout=mini] .ck-events>div{gap:10px}
+.pg[data-layout=mini] .ck-events .cal-dot{margin-right:-3px}
 .pg[data-clock] .toast{background:#1a0d05;color:#ff9f5a;border-color:rgba(255,159,90,.3);box-shadow:none}
 .pg[data-clock] .toast svg.i{color:#ff9f5a}
 .pg[data-clock] #toasts{top:22px;bottom:auto}
@@ -4542,14 +4983,307 @@ ${F}[data-theme=light] .tile.on small{color:var(--ink2)}
 ${F}[data-theme=light] .tile .fill{background:rgba(var(--tglow,var(--glow)),.3)}
 ${F} .vslider i{background:rgba(var(--tglow,var(--glow)),.9)}
 
+/* \u2500\u2500 Color: By kind (Settings \u2192 Appearance \u2192 Color, off unless chosen). One hue per page and kind of device, only on icons, the
+   current page's pill and thin edges, never as a wash, so surfaces stay flat. Proposal and screenshots: docs/roadmap/flat-color \u2500\u2500 */
+${F}[data-palette=kind]{--k-home:59,130,246;--k-rooms:245,158,11;--k-climate:249,115,22;--k-media:167,139,250;--k-security:34,197,94;--k-calendar:236,72,153;--k-tasks:20,184,166;--k-alerts:239,68,68;--k-settings:148,163,184;--k-fan:45,212,191;--k-switch:56,189,248;--k-scene:192,132,252;--k-script:129,140,248}
+${F}[data-palette=kind][data-theme=light]{--k-home:37,99,235;--k-rooms:217,119,6;--k-climate:234,88,12;--k-media:124,58,237;--k-security:22,163,74;--k-calendar:219,39,119;--k-tasks:13,148,136;--k-fan:13,148,136;--k-switch:2,132,199;--k-scene:147,51,234;--k-script:79,70,229}
+${F}[data-palette=kind] .navbtn[data-v=home]{--k:var(--k-home)}${F}[data-palette=kind] .navbtn[data-v=rooms]{--k:var(--k-rooms)}${F}[data-palette=kind] .navbtn[data-v=climate]{--k:var(--k-climate)}${F}[data-palette=kind] .navbtn[data-v=media]{--k:var(--k-media)}${F}[data-palette=kind] .navbtn[data-v=security]{--k:var(--k-security)}${F}[data-palette=kind] .navbtn[data-v=calendar]{--k:var(--k-calendar)}${F}[data-palette=kind] .navbtn[data-v=tasks]{--k:var(--k-tasks)}${F}[data-palette=kind] .navbtn[data-v=settings]{--k:var(--k-settings)}
+${F}[data-palette=kind] .navbtn[data-v] .pill{color:rgb(var(--k,var(--k-settings)))}
+${F}[data-palette=kind] .navbtn[data-v][aria-current=page] .pill{background:rgba(var(--k),.16);box-shadow:inset 0 0 0 1px rgba(var(--k),.4);color:rgb(var(--k))}
+${F}[data-palette=kind] .sc[data-id^="scene."] .ic{background:rgba(var(--k-scene),.15);color:rgb(var(--k-scene))}
+${F}[data-palette=kind] .sc[data-id^="script."] .ic{background:rgba(var(--k-script),.15);color:rgb(var(--k-script))}
+${F}[data-palette=kind] .sc[data-id^="input_boolean."] .ic,${F}[data-palette=kind] .sc[data-id^="switch."] .ic{background:rgba(var(--k-switch),.15);color:rgb(var(--k-switch))}
+${F}[data-palette=kind] .sc[data-id^="light."]:not(.on) .ic{background:rgba(var(--lit),.12);color:rgb(var(--lit))}
+${F}[data-palette=kind] .tile.fan.on{border-color:rgba(var(--k-fan),.5)}${F}[data-palette=kind] .tile.fan.on .fill{background:rgba(var(--k-fan),.22)}${F}[data-palette=kind] .tile.fan .ic{color:rgb(var(--k-fan))}
+${F}[data-palette=kind] .tile.sw.on{border-color:rgba(var(--k-switch),.5)}${F}[data-palette=kind] .tile.sw.on .fill{background:rgba(var(--k-switch),.22)}${F}[data-palette=kind] .tile.sw .ic{color:rgb(var(--k-switch))}
+${F}[data-palette=kind] .np{border-color:rgba(var(--k-media),.35)}${F}[data-palette=kind] .np .src{color:rgb(var(--k-media))}${F}[data-palette=kind] .np .eq i{background:rgb(var(--k-media))}
+${F}[data-palette=kind] .lockrow.ok .ic{background:rgba(var(--k-security),.14)}
+${F}[data-palette=kind] .rc .ric{color:rgb(var(--k-rooms))}
+${F}[data-palette=kind] .card-h h3,${F}[data-palette=kind] .floor-h h2{display:flex;align-items:center;gap:8px}
+${F}[data-palette=kind] .floor-h h2::before{content:"";width:8px;height:8px;border-radius:3px;background:rgb(var(--k-rooms))}
+
 /* \u2500\u2500 springs on the shared presses: pressing sinks, letting go settles back with one small overshoot \u2500\u2500 */
 ${F} :is(.tile,.sc,.rc,.chip,.btn,.iconbtn,.playbtn){transition-duration:.45s}
 ${F} .switch i{transition:transform .5s var(--spring)}
 ${F} .navbtn .pill{transition:background .35s var(--ease),box-shadow .35s var(--ease),transform .45s var(--spring)}
 `;
 
+// \u2500\u2500 src/ui/wxsky.js
+// Enhanced animations (Settings \u2192 Climate & Weather, profile `weatherFx`): an animated sky behind Home's Outside tile and the top
+// of the forecast. Drawn only with CSS: a few elements per condition that move or fade (transform and opacity), no canvas,
+// images or WebGL. The idea comes from cielo-weather-card (MIT); none of its code is used. The sky follows the same state as the
+// icon and label beside it, and the forecast's night rule (sun.sun), so it never says something the text doesn't.
+// It moves only with data-motion=on, holds still under an open panel (on Home) and in Clock Mode, and every frame is a finished
+// still picture, so lite, still, off and static show the same sky without motion.
+
+/** The sky drawn for a Home Assistant condition: one of sun, clear, part, cloud, fog, rain, pour, storm, stormrain, snow, sleet, hail, wind, plain. */
+function skyKind(cond, night = false) {
+  const k = {sunny: 'sun', 'clear-night': 'clear', partlycloudy: 'part', cloudy: 'cloud', fog: 'fog', rainy: 'rain', pouring: 'pour', lightning: 'storm',
+    'lightning-rainy': 'stormrain', snowy: 'snow', 'snowy-rainy': 'sleet', hail: 'hail', windy: 'wind', 'windy-variant': 'wind'}[cond] || 'plain';
+  return k === 'sun' && night ? 'clear' : k;
+}
+
+/** Night for the sky: sun.sun below the horizon, or without it, before 7 or from 19 (as the forecast decides). */
+const skyNight = (states, now) => { const sun = states?.['sun.sun']; return sun ? sun.state === 'below_horizon' : now.getHours() < 7 || now.getHours() >= 19; };
+
+// --x is where the cloud sits when nothing moves: the same spot its drift (-100px to 260px) starts from, so a still sky matches a paused one.
+const skyCloud = (top, w, a, d, dl) => `<i class="wx-cl" style="top:${top}%;width:${w}px;--a:${a};--d:${d}s;--dl:${dl}s;--x:${Math.round(-100 + 360 * (-dl / d))}px"></i>`;
+const SKY_PARTS = {
+  sun: '<i class="wx-rays"></i><i class="wx-sun"></i>',
+  clear: '<i class="wx-stars"></i><i class="wx-stars b"></i><i class="wx-moon"></i>',
+  cloud: skyCloud(10, 90, .5, 44, -5) + skyCloud(40, 70, .4, 58, -25) + skyCloud(68, 80, .35, 50, -40),
+  fog: '<i class="wx-fog" style="top:30%;--d:20s"></i><i class="wx-fog" style="top:55%;--d:28s"></i><i class="wx-fog" style="top:78%;--d:24s"></i>',
+  rain: skyCloud(6, 90, .45, 44, -5) + skyCloud(28, 70, .35, 58, -25) + '<i class="wx-rain"></i><i class="wx-rain b"></i>',
+  pour: skyCloud(6, 100, .5, 40, -5) + skyCloud(30, 80, .4, 50, -25) + '<i class="wx-rain"></i><i class="wx-rain b"></i>',
+  storm: '<i class="wx-flash"></i>' + skyCloud(6, 100, .5, 40, -5) + skyCloud(34, 80, .4, 50, -25),
+  stormrain: '<i class="wx-flash"></i>' + skyCloud(6, 100, .45, 40, -5) + '<i class="wx-rain"></i>',
+  snow: skyCloud(8, 80, .45, 50, -5) + '<i class="wx-snow"></i><i class="wx-snow b"></i>',
+  sleet: skyCloud(8, 80, .45, 50, -5) + '<i class="wx-rain b"></i><i class="wx-snow"></i>',
+  hail: skyCloud(8, 90, .5, 44, -5) + '<i class="wx-snow hail"></i><i class="wx-rain b"></i>',
+  wind: skyCloud(14, 70, .4, 14, -3) + skyCloud(50, 56, .32, 18, -11) + skyCloud(76, 64, .28, 16, -7),
+  plain: '',
+};
+
+/** The sky's HTML, the first child of the tile or the forecast's top. Partly cloudy at night keeps its clouds under a moon. */
+function skyScene(cond, night = false) {
+  const kind = skyKind(cond, night);
+  const parts = kind === 'part' ? (night ? '<i class="wx-moon"></i>' : SKY_PARTS.sun) + skyCloud(22, 70, .6, 38, -10) + skyCloud(60, 54, .45, 52, -30) : SKY_PARTS[kind];
+  return `<div class="wxsky" data-sky="${kind}"${night ? ' data-night' : ''} aria-hidden="true"><i class="wx-bg"></i>${parts}</div>`;
+}
+
+// The tile or forecast that holds a sky: .gt.out on Home, .wxbig in the forecast. Its own content sits above the sky.
+const HOST = ':is(.gt.out,.wxbig):has(>.wxsky)';
+const WXSKY_CSS = `
+${HOST}{position:relative;isolation:isolate;overflow:hidden}
+${HOST}>:not(.wxsky){position:relative;z-index:1}
+${HOST}>:not(.wxsky){text-shadow:0 1px 3px rgba(0,0,0,.5)}   /* the text stays readable over a cloud or the sun */
+.pg[data-theme=light] ${HOST}>:not(.wxsky){text-shadow:0 0 3px rgba(255,255,255,.85),0 0 1px rgba(255,255,255,.9)}
+.gt.out:has(>.wxsky) .gl{color:var(--ink)}   /* the small label is full ink over the sky, or a passing cloud hides it */
+.gt.out:has(>.wxsky) .gi{visibility:hidden}   /* the sky draws the condition; the label still names it */
+.wxsky{position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;pointer-events:none;contain:strict}
+.wxsky>i{position:absolute;display:block;will-change:transform}   /* each moving part on its own layer: moved, never repainted */
+.wx-bg{inset:0}
+.wxsky[data-sky=sun] .wx-bg{background:linear-gradient(170deg,rgba(90,170,255,.45),rgba(255,200,110,.18) 80%)}
+.wxsky[data-sky=part] .wx-bg{background:linear-gradient(170deg,rgba(100,160,230,.4),rgba(200,210,230,.12))}
+.wxsky:is([data-sky=cloud],[data-sky=wind],[data-sky=plain]) .wx-bg{background:linear-gradient(170deg,rgba(140,150,170,.4),rgba(90,100,120,.15))}
+.wxsky:is([data-sky=rain],[data-sky=pour],[data-sky=sleet],[data-sky=hail]) .wx-bg{background:linear-gradient(170deg,rgba(70,90,130,.55),rgba(40,55,85,.2))}
+.wxsky:is([data-sky=storm],[data-sky=stormrain]) .wx-bg{background:linear-gradient(170deg,rgba(60,55,100,.6),rgba(30,30,60,.25))}
+.wxsky[data-sky=snow] .wx-bg{background:linear-gradient(170deg,rgba(170,190,220,.4),rgba(220,230,245,.12))}
+.wxsky[data-sky=fog] .wx-bg{background:linear-gradient(170deg,rgba(160,165,175,.4),rgba(120,125,135,.2))}
+.wxsky:is([data-sky=clear],[data-night]) .wx-bg{background:linear-gradient(170deg,rgba(20,30,80,.7),rgba(60,40,110,.25))}
+.wx-sun{right:-46px;top:-46px;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(255,226,120,.95) 0 22%,rgba(255,200,80,.35) 34%,transparent 66%);animation:wxPulse 6s ease-in-out infinite alternate}
+.wx-rays{right:-90px;top:-90px;width:240px;height:240px;border-radius:50%;background:repeating-conic-gradient(rgba(255,220,130,.16) 0 6deg,transparent 6deg 22deg);-webkit-mask:radial-gradient(circle,#000 20%,transparent 70%);mask:radial-gradient(circle,#000 20%,transparent 70%);animation:wxSpin 60s linear infinite}
+.wx-moon{right:16px;top:12px;width:32px;height:32px;border-radius:50%;box-shadow:inset -9px 3px 0 0 rgba(240,240,255,.9);filter:drop-shadow(0 0 8px rgba(200,210,255,.5))}
+.wx-stars{inset:0;background-image:radial-gradient(1.2px 1.2px at 12% 20%,#fff,transparent),radial-gradient(1px 1px at 30% 60%,#fff,transparent),radial-gradient(1.4px 1.4px at 55% 25%,#fff,transparent),radial-gradient(1px 1px at 70% 75%,#fff,transparent),radial-gradient(1.2px 1.2px at 85% 45%,#fff,transparent),radial-gradient(1px 1px at 20% 85%,#fff,transparent),radial-gradient(1px 1px at 45% 45%,#fff,transparent);animation:wxTwinkle 4s ease-in-out infinite alternate}
+.wx-stars.b{transform:translate(17px,11px) scaleX(-1);animation-delay:-2s}
+.wx-cl{left:0;height:28px;border-radius:28px;background:rgba(255,255,255,calc(var(--a,.55) * .75));animation:wxDrift var(--d,40s) linear infinite;animation-delay:var(--dl,0s)}
+.wx-cl::before,.wx-cl::after{content:"";position:absolute;background:inherit;border-radius:50%}
+.wx-cl::before{width:44%;height:150%;left:14%;bottom:20%}
+.wx-cl::after{width:36%;height:120%;left:46%;bottom:30%}
+.wxsky:not([data-sky=part]) .wx-cl{background:rgba(190,198,215,calc(var(--a,.5) * .75))}
+.wx-rain{inset:-60px 0 0;background:repeating-linear-gradient(105deg,transparent 0 13px,rgba(190,215,255,.45) 13px 14px,transparent 14px 31px);-webkit-mask:repeating-linear-gradient(180deg,#000 0 14px,transparent 14px 30px);mask:repeating-linear-gradient(180deg,#000 0 14px,transparent 14px 30px);animation:wxFall .7s linear infinite}
+.wx-rain.b{animation-duration:1.05s;opacity:.55;background-position:9px 0}
+.wxsky[data-sky=pour] .wx-rain{animation-duration:.45s}
+.wx-snow{inset:-60px 0 0;background-image:radial-gradient(2px 2px at 10% 10%,#fff,transparent),radial-gradient(2.4px 2.4px at 35% 40%,#fff,transparent),radial-gradient(1.8px 1.8px at 60% 15%,#fff,transparent),radial-gradient(2.2px 2.2px at 82% 50%,#fff,transparent),radial-gradient(2px 2px at 25% 75%,#fff,transparent),radial-gradient(1.6px 1.6px at 70% 85%,#fff,transparent);background-size:100% 60px;animation:wxSnow 6s linear infinite}
+.wx-snow.b{animation-duration:9s;opacity:.6;background-size:100% 45px;left:13px}
+.wx-snow.hail{animation-duration:1.4s}
+.wx-flash{inset:0;background:rgba(220,220,255,.5);opacity:0;animation:wxFlash 7s infinite}
+.wx-fog{left:-50%;width:200%;height:22px;border-radius:20px;background:linear-gradient(90deg,transparent,rgba(230,232,238,.35),transparent 45%,rgba(230,232,238,.3) 70%,transparent);filter:blur(4px);animation:wxFog var(--d,24s) ease-in-out infinite alternate}
+.pg[data-theme=light] .wx-snow{filter:drop-shadow(0 0 1px rgba(60,90,140,.9))}
+.pg[data-theme=light] .wxsky:is([data-sky=clear],[data-night]) .wx-bg{background:linear-gradient(170deg,rgba(60,80,160,.35),rgba(140,120,200,.12))}
+.pg[data-theme=light] .wx-stars{filter:brightness(.4) drop-shadow(0 0 1px #446)}
+.pg[data-theme=light] .wx-moon{box-shadow:inset -9px 3px 0 0 rgba(90,100,170,.85)}
+@keyframes wxSpin{to{transform:rotate(360deg)}}
+@keyframes wxPulse{to{transform:scale(1.08)}}
+@keyframes wxTwinkle{to{opacity:.35}}
+@keyframes wxDrift{from{transform:translateX(-100px)}to{transform:translateX(260px)}}
+@keyframes wxFall{to{transform:translate(-8px,30px)}}
+@keyframes wxSnow{to{transform:translateY(60px)}}
+@keyframes wxFlash{0%,88%,92%,100%{opacity:0}89%,91%{opacity:1}90%{opacity:.2}}
+@keyframes wxFog{to{transform:translateX(18%)}}
+.pg:not([data-motion=on]) .wxsky *,.pg[data-clock] .wxsky *,.pg[data-sheet] .gt .wxsky *{animation-play-state:paused!important}
+:is(.pg[data-motion=off],.pg[data-motion=static]) .wxsky *{animation:none!important}
+:is(.pg[data-motion=off],.pg[data-motion=static]) .wx-flash{opacity:0}
+:is(.pg[data-motion=off],.pg[data-motion=static]) .wx-cl{transform:translateX(var(--x))}
+.pg[data-motion=static] .wx-fog{filter:none}
+`;
+
+// \u2500\u2500 src/core/selfupdate.js
+// Keeping a display on the PG Dash that Home Assistant has installed (item 14).
+// Two things put an old version on screen:
+//  1. Two dashboard resources load PG Dash (say an old /local/pg-dash-next.js beside the Marketplace's /hacsfiles copy). Both
+//     load, the first to finish defines the card and the other is ignored, so which version shows changes from load to load.
+//     Refreshing can't fix that: the old file is still on disk. Alerts names the extra resource so it can be removed.
+//  2. A copy kept on the device (the browser's cache, or the service worker's) outlives an update. When PG Dash's update entity
+//     says a newer version is installed, the display refreshes its copies and reloads once, at a quiet moment.
+
+const cleanVersion = v => String(v ?? '').trim().replace(/^v/i, '');
+
+/** < 0 when a is older than b. Missing parts count as 0; anything after a "-" is ignored. */
+function compareVersions(a, b) {
+  const parts = v => cleanVersion(v).split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
+  const x = parts(a), y = parts(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+}
+
+const PG_DASH = /pg[\s_-]*dash[\s_-]*\(?\s*next/i;
+
+/** The version of PG Dash Home Assistant has installed, from its update entity (the Marketplace's), or null. */
+const SOLACE = /pg[\s_-]*dash[\s_-]*\(?\s*solace/i;
+
+function installedVersion(states, edition = 'next') {
+  const identifier = edition === 'solace' ? SOLACE : PG_DASH;
+  for (const [id, s] of Object.entries(states || {})) {
+    if (!id.startsWith('update.')) continue;
+    const a = s?.attributes || {};
+    if (identifier.test(`${id} ${a.title || ''} ${a.friendly_name || ''}`) && a.installed_version) return cleanVersion(a.installed_version);
+  }
+  return null;
+}
+
+/** The dashboard resources that load PG Dash, from lovelace/resources. */
+function pgDashResources(list, edition = 'next') {
+  const filename = edition === 'solace' ? /\/pg-dash-solace[^/]*\.js(\?|$)/i : /\/pg-dash-next[^/]*\.js(\?|$)/i;
+  return (list || []).filter(r => filename.test(String(r?.url || '')));
+}
+
+/** Manual installations can advertise their release in the dashboard resource's version parameter. */
+function resourceVersion(resources) {
+  if (resources.length !== 1) return null;
+  try {
+    const version = new URL(resources[0].url, 'https://local.invalid').searchParams.get('v');
+    return /^v?\d+\.\d+\.\d+(?:-[\w.]+)?$/.test(version || '') ? cleanVersion(version) : null;
+  } catch { return null; }
+}
+
+const HEAL_KEY = 'pg-dash-solace:heal';
+const HEAL_GAP = 30 * 60000;   // one automatic reload per installed version in this long: a copy that won't freshen can't loop
+
+/**
+ * What to do about the version this display runs.
+ * @param {object} d  running (this build), installed (update entity), resources (PG Dash's), last ({to, at} from HEAL_KEY), now
+ * @returns {{reload: boolean, issues: object[]}}  issues are repair-shaped, for Alerts
+ */
+function healPlan({running, installed, resources = [], last = null, now = Date.now()}) {
+  const issues = [];
+  if (resources.length > 1) {
+    issues.push({domain: 'pg_dash', issue_id: 'two_copies', severity: 'error', page: '/config/lovelace/resources',
+      title: 'PG Dash is set up twice', detail: `Remove all but one in Settings \u2192 Dashboards \u2192 Resources: ${resources.map(r => r.url).join(' \u00b7 ')}`});
+  }
+  const old = !!installed && compareVersions(running, installed) < 0;
+  const tried = !!last && last.to === installed && now - (last.at || 0) < HEAL_GAP;
+  if (old && tried) {
+    issues.push({domain: 'pg_dash', issue_id: 'old_copy', severity: 'error', page: '/config/lovelace/resources',
+      title: `This display runs PG Dash ${cleanVersion(running)}`, detail: `Home Assistant has ${installed}. Refreshing didn't help, so an older copy is still being loaded.`});
+  }
+  return {reload: old && !tried, issues};
+}
+
+/** The absolute addresses to refresh before reloading: every PG Dash resource, and the copy that's running. */
+function healUrls(resources, running, origin) {
+  const urls = new Set();
+  for (const r of resources || []) { try { urls.add(new URL(r.url, `${origin}/`).href); } catch { /* not an address */ } }
+  if (running) urls.add(running);
+  return [...urls];
+}
+
+const UPDATE_INSTALL = 1, UPDATE_NOTES = 16;   // UpdateEntityFeature: INSTALL, RELEASE_NOTES
+
+/** PG Dash's own update entity (the Marketplace's), as [id, state] or null. */
+function pgDashUpdate(states, edition = 'next') {
+  const identifier = edition === 'solace' ? SOLACE : PG_DASH;
+  for (const [id, s] of Object.entries(states || {})) {
+    if (id.startsWith('update.') && identifier.test(`${id} ${s?.attributes?.title || ''} ${s?.attributes?.friendly_name || ''}`)) return [id, s];
+  }
+  return null;
+}
+
+/**
+ * The update notice on Home (item 41), or null. Only for administrators (installing needs one), only while Home Assistant offers a newer
+ * version, and not on a display that switched it off or chose Later for this version. `installing` while Home Assistant is at it.
+ */
+function updateOffer(states, p, admin, edition = 'next') {
+  const u = pgDashUpdate(states, edition);
+  if (!admin || !u || p?.updateNotice === false) return null;
+  const [id, s] = u, a = s.attributes || {}, latest = cleanVersion(a.latest_version), installed = cleanVersion(a.installed_version);
+  const installing = a.in_progress === true || (typeof a.in_progress === 'number' && a.in_progress > 0);
+  if (!latest || !installed || (!installing && (s.state !== 'on' || compareVersions(latest, installed) <= 0))) return null;
+  if (!installing && cleanVersion(p?.updateLater) === latest) return null;
+  const f = a.supported_features || 0;
+  return {id, version: latest, installed, installing, percent: typeof a.update_percentage === 'number' ? Math.round(a.update_percentage) : null,
+    canInstall: !!(f & UPDATE_INSTALL), hasNotes: !!(f & UPDATE_NOTES), url: typeof a.release_url === 'string' ? a.release_url : null};
+}
+
+/** The release notes Home Assistant gives (Markdown), as safe HTML: headings, bullets, bold, code and links' text; everything else is plain text. */
+function notesHtml(md) {
+  const esc2 = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const inline = t => esc2(t).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/(^|\W)\*([^*\s][^*]*)\*(?=\W|$)/g, '$1<i>$2</i>');
+  const out = [];
+  let list = false;
+  for (const raw of String(md || '').replace(/\r/g, '').split('\n')) {
+    const line = raw.trimEnd(), item = /^\s*[-*]\s+(.*)$/.exec(line), head = /^#{1,6}\s+(.*)$/.exec(line);
+    if (item) { if (!list) { out.push('<ul>'); list = true; } out.push(`<li>${inline(item[1])}</li>`); continue; }
+    if (list) { out.push('</ul>'); list = false; }
+    if (head) out.push(`<h3>${inline(head[1])}</h3>`);
+    else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+  }
+  if (list) out.push('</ul>');
+  return out.join('');
+}
+
+// \u2500\u2500 src/ui/update.js
+// The update notice on Home (item 41): "PG Dash 2.15.1 is ready", with Update now, What's new and Later, for administrators only.
+// updateOffer() in src/core/selfupdate.js decides whether it shows; index.js installs it and loads the notes.
+
+
+
+const updX = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
+
+/**
+ * The chip in Home's clock card (and under a phone's greeting), beside where the alerts chip sits: small enough for every layout.
+ * A tap opens What's new, with Later and Update now. While installing it only says so.
+ */
+function updateNotice(ctx) {
+  const u = ctx.update;
+  if (!u) return '';
+  if (u.installing) return `<span class="chip upd-chip busy" data-key="upd" role="status">${icon('download')}Installing ${esc(u.version)}\u2026${u.percent != null ? ` ${u.percent}%` : ''}</span>`;
+  return `<button class="chip upd-chip" data-act="update-notes" data-key="upd" aria-label="PG Dash ${esc(u.version)} is ready: what\u2019s new, and Update now">${icon('download')}PG Dash ${esc(u.version)} is ready</button>`;
+}
+
+/** Update now asks once. */
+function updateAskSheet(ctx) {
+  const u = ctx.update;
+  if (!u) return '';
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('download')}</span><div><h2>Install PG Dash ${esc(u.version)}?</h2><span>Home Assistant downloads it, then every display reloads onto it at a quiet moment.</span></div><span class="end">${updX}</span></div>
+    <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button><button class="btn primary" data-act="update-install">Install</button></div>`;
+}
+
+/** What's new: Home Assistant's release notes for the version that's ready. */
+function updateNotesSheet(ctx, s) {
+  const u = ctx.update, v = u?.version || s.version || '';
+  const body = s.notes ? `<div class="upd-notes">${notesHtml(s.notes)}</div>`
+    : s.error ? `<div class="empty">Home Assistant didn\u2019t send the release notes. ${s.url || u?.url ? `They\u2019re also on GitHub: ${esc(s.url || u.url)}` : ''}</div>`
+      : '<div class="empty" role="status">Loading the release notes\u2026</div>';
+  const go = !u ? '' : u.canInstall ? '<button class="btn primary" data-act="update-ask">Update now</button>' : `<button class="btn primary" data-act="more" data-id="${esc(u.id)}">Open in Home Assistant</button>`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('download')}</span><div><h2>PG Dash ${esc(v)} is ready</h2><span>${u ? `You have ${esc(u.installed)} \u00b7 ` : ''}What\u2019s new</span></div><span class="end">${updX}</span></div>
+    ${body}
+    ${u && !u.installing ? `<div class="sheet-actions"><button class="btn" data-act="update-later" data-v="${esc(u.version)}">Later</button>${go}</div>` : ''}`;
+}
+
+const UPDATE_CSS = `
+.upd-chip{display:inline-flex;margin-top:10px;margin-right:6px;border-color:rgba(var(--glow),.55);color:var(--accent);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-layout=mini] .upd-chip{height:30px;margin-top:0;font-size:0;gap:0;padding:0 9px;flex:none}[data-layout=mini] .upd-chip svg{width:18px;height:18px}
+.upd-chip.busy svg{animation:upd-pulse 1.6s ease-in-out infinite}
+@keyframes upd-pulse{50%{opacity:.45}}
+.pg:not([data-motion=on]) .upd-chip.busy svg{animation:none}
+.upd-notes{max-height:min(60vh,520px);overflow:auto;font-size:14px;line-height:1.5}.upd-notes h3{font-size:15px;margin:12px 0 4px}.upd-notes ul{margin:4px 0;padding-left:20px}.upd-notes li{margin:4px 0}.upd-notes p{margin:6px 0}
+`;
+
 // \u2500\u2500 src/ui/styles.js
 // PG Dash additions on top of the demo styles: first run, settings controls, picker search, HA icons.
+
+
 
 
 
@@ -4620,6 +5354,7 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .media .art{background:var(--track) center/cover no-repeat}
 .media .art.ph{display:grid;place-items:center;color:var(--ink3)}.media .art.ph svg.i{width:40%;height:40%}
 .bigplayer .bg{background-size:cover;background-position:center}
+.bigplayer .art:not(.ph){background:var(--track) center/contain no-repeat}
 .bp-empty{flex:1;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;color:var(--ink2);font-size:16px;font-weight:550}
 .bp-empty>svg.i{width:48px;height:48px;color:var(--ink3)}
 .volpct{width:44px;text-align:right;font-size:13px;color:var(--ink2);font-weight:600}
@@ -4644,15 +5379,48 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 :is([data-layout=mini],[data-layout=compact]) .tstat .dial{width:min(230px,100%)}
 [data-layout=mini] .tstat .dial{width:min(190px,100%)}
 [data-layout=mini] .dial .big{font-size:40px}
-[data-layout=mini] .cams{grid-auto-rows:minmax(120px,auto)}[data-layout=mini] .cam:first-child{min-height:190px}
+/* Thermostats (2.14.5): knobs drag (only they stop the page scrolling), a setpoint about to be sent is underlined, and Phone and Mini fold
+   the modes and fan row behind More. The fold is invisible elsewhere. */
+.dial .center{pointer-events:none}
+.dial .knob{touch-action:none;cursor:grab;outline:none}
+.dial .knob:focus-visible{stroke:var(--accent);stroke-width:3;stroke-opacity:.6}
+.tstat.wait .sp b,.tstat.wait .dial .lbl{text-decoration:underline dotted;text-underline-offset:4px;text-decoration-thickness:2px}
+.tstat .ts-fold{display:contents}
+.tstat .ts-more{display:none}
+.pg:is([data-layout=phone],[data-layout=mini]) .tstat .ts-more{display:inline-flex;align-self:center;margin-top:10px}
+.pg:is([data-layout=phone],[data-layout=mini]) .tstat:not(.open) .ts-fold{display:none}
+/* tiny (an Echo Show 5 at 640 \u00d7 360): a smaller dial, so the dial, setpoints and More fit on the screen. The bottom of the dial's square is
+   empty (the arc stops at 45\u00b0 below the middle), so the setpoints come up into it. */
+.pg[data-tiny] .tstat .dial{width:min(150px,100%);margin-bottom:-22px}
+.pg[data-tiny] .dial .big{font-size:32px}
+.pg[data-tiny] .dial .act{font-size:10px;margin-bottom:2px}
+.pg[data-tiny] .dial .lbl{font-size:11px;margin-top:2px}
+.pg[data-tiny] .tstat .ts-more{margin-top:6px}
+:is([data-layout=mini],[data-layout=compact]) .bigplayer .art{width:120px;height:120px;border-radius:20px}
+:is([data-layout=mini],[data-layout=compact]) .bigplayer h2{font-size:20px}
+:is([data-layout=mini],[data-layout=compact]) .bigplayer{min-height:340px}
+.pg:not([data-layout=wide]) .bigplayer{min-height:420px}
 .player>div span .eq{display:inline-flex;height:11px;vertical-align:-1px}
-.cam-stream{position:absolute;inset:0;display:block;pointer-events:none;overflow:hidden}.cam-stream hui-picture-card{display:block;width:100%;height:100%;--ha-card-border-width:0;--ha-card-border-radius:0}
+.cam-stream{position:absolute;inset:0;display:block;pointer-events:none;overflow:hidden}.cam-stream>*{display:block;width:100%;height:100%;--ha-card-border-width:0;--ha-card-border-radius:0}
 .cams img.feed{width:100%;height:100%;object-fit:cover;display:block}
 .cams[data-n="1"]{grid-template-rows:1fr}
 .cams[data-n="2"]{grid-template-rows:1fr 1fr}.cams[data-n="2"] .cam{grid-column:span 2}
 .cams[data-n="4"],.cams[data-n="5"]{grid-template-rows:1.3fr 1fr 1fr}
 .cams[data-n="4"] .cam:last-child{grid-column:span 2}
 .cams[data-n=many]{grid-template-rows:none;grid-auto-rows:minmax(150px,1fr);height:auto;min-height:100%}.cams[data-n=many] .cam:first-child{grid-column:auto}
+/* Wide pages are the screen's height and each card scrolls inside itself: so do the cameras, when more than fit (GitHub issue #3). */
+.pg[data-layout=wide] .security>.cams[data-n=many]{height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+/* Mini: one column that scrolls. Two cameras side by side across the top, the rest three to a row under them (in this display's order),
+   then the locks and the doors and windows. One camera alone is a wide picture of a set height; three are three across. */
+.pg[data-layout=mini] .view[data-key=security]{overflow-y:auto;scrollbar-width:none}
+.pg[data-layout=mini] .security{grid-template-columns:minmax(0,1fr);height:auto}
+.pg[data-layout=mini] .security>.card.scroll{overflow:visible;max-height:none;height:auto;-webkit-mask-image:none;mask-image:none}
+.pg[data-layout=mini] .cams{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:auto;height:auto;min-height:0;gap:10px}
+.pg[data-layout=mini] .cams .cam{grid-column:span 2;aspect-ratio:16/9;min-height:0;height:auto}
+.pg[data-layout=mini] .cams:not([data-n="3"]) .cam:nth-child(-n+2){grid-column:span 3}
+.pg[data-layout=mini] .cams[data-n="1"] .cam:first-child{grid-column:1/-1;aspect-ratio:auto;height:240px}
+.pg[data-tiny] .cams{gap:8px}
+.pg[data-tiny] .cams[data-n="1"] .cam:first-child{height:170px}
 .security.nocams{grid-template-columns:minmax(0,640px)}
 .alarmseg{margin:0 0 14px;width:100%;display:flex}.alarmseg button{flex:1}
 .sect-count{display:flex;justify-content:space-between;align-items:baseline}.sect-count span{text-transform:none;letter-spacing:0;font-weight:700;color:var(--warn);font-size:12.5px}
@@ -4688,6 +5456,8 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* big cards bob instead of tilting (tilted thin borders shimmer); list rows stay still and show their grip */
 .cam.wiggle,.rc.wiggle{animation-name:wig-s}
 @keyframes wig-s{from{transform:translateY(-1px)}to{transform:translateY(1px)}}
+.rail .navbtn.wiggle{animation:wig-d .16s ease-in-out infinite alternate}.rail .navbtn.wiggle:nth-child(2n){animation-delay:-.08s;animation-direction:alternate-reverse}
+@keyframes wig-d{from{transform:rotate(-4deg) translateY(-1px)}to{transform:rotate(4deg) translateY(1px)}}
 .wiggle.by-grip{animation:none}
 [data-move]{position:relative;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
 .pg[data-layout] [data-move]:not(.by-grip){touch-action:none}   /* a phone's own tile and button rules would let the page scroll instead */
@@ -4730,6 +5500,18 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* press-and-hold options */
 .actions-list{display:flex;flex-direction:column;gap:8px}
 .actions-list .gn{width:100%;text-align:left;font:inherit;font-size:15px;font-weight:600;color:inherit;transition:transform .3s var(--spring)}
+.gsw-t{display:flex;flex-direction:column;gap:2px;min-width:0}.gsw-t b{font-weight:600}.gsw-t small{font-size:12.5px;font-weight:500;color:var(--ink2)}
+.gn.gsw>.switch{flex:none;margin-left:auto}
+/* A room card's line: at most two lines; what's open comes first, in Security's colors */
+.rc .rc-line{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.rc .rc-line i{font-style:normal}
+.rc .rc-open{font-weight:650;white-space:nowrap}.rc .rc-open svg.i{width:1.15em;height:1.15em;vertical-align:-.2em;margin-right:3px}
+.rc .rc-open.bad{color:var(--bad)}.rc .rc-open.warn{color:var(--warn)}
+/* Appearance \u2192 Accent-colored light sliders: lights fill in the accent; the bulb's color stays on its icon and color button */
+.pg[data-sliders=accent] .lt{--tglow:var(--glow)!important}
+.pg[data-sliders=accent] .tile.lt.on .ic{color:rgb(var(--bulb))}
+.pg[data-sliders=accent] .tile.lt.on .cbtn{box-shadow:inset 0 0 0 3px var(--c)}
+.cam .ts.live{display:flex;align-items:center;gap:6px;letter-spacing:.04em;top:8px;left:8px;right:auto;height:22px;padding:0 9px;border-radius:11px;background:rgba(0,0,0,.72);opacity:1}.cam[data-move] .ts.live{display:none}.cam .ts.live i{width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 2px rgba(255,77,77,.25)}
 .rename{display:flex;gap:10px}.rename .field{flex:1;min-width:0}
 .hint{color:var(--ink2);font-size:13px;margin:10px 2px 0}
 .linkbtn{font:inherit;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;font-weight:600}
@@ -4751,6 +5533,12 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .setup .floor-t{font-size:12px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin:16px 0 8px}
 .setup .pickrooms{display:flex;flex-wrap:wrap;gap:8px}
 .setup .pickrooms .chip{height:44px;padding:0 18px;font-size:14.5px}
+.setup .pickrooms .chip.custom{height:auto;min-height:52px;padding:7px 18px;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;text-align:left}
+.setup .pickrooms .chip.custom small{font-size:12px;font-weight:500;opacity:.75}
+.setup .space-name{display:grid;gap:6px;margin:12px 0 4px;max-width:420px;font-size:13.5px;color:var(--ink2)}
+.tile.lk.bad .ic,.tile.op.bad .ic{color:var(--bad)}.tile.lk.ok .ic,.tile.op.ok .ic{color:var(--good)}
+.space-kinds{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.pg .space-kinds .chip[aria-pressed=true]{background:rgba(var(--glow),.2);border-color:rgba(var(--glow),.6);color:var(--accent)}
 .setup .chip[aria-pressed=true]{background:rgba(var(--glow),.2);border-color:rgba(var(--glow),.6);color:var(--accent)}
 .pg[data-setup] .rail{display:none}
 .pg[data-setup] .app{grid-template-columns:minmax(0,1fr)!important}
@@ -4828,6 +5616,14 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* Home's Status card: the chevron's tap area is 44px, set into the card's padding so the title row stays its usual height */
 .st-h .fold{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:-12px -10px -12px auto;border-radius:14px;color:var(--ink2)}
 .st-h .fold:active{background:var(--tile-press)}
+.st-ok{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:30px;margin:-6px 0 -6px auto;padding:0 9px 0 7px;border-radius:15px;background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good);font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap}
+.st-ok svg.i{width:16px;height:16px;stroke-width:2.2}
+.st-ok:active{background:color-mix(in srgb,var(--good) 26%,transparent)}
+.st-ok+.fold{margin-left:0}
+.st-h:has(>.st-ok){container-type:inline-size}
+.st-h:has(>.st-ok) h3{flex:none;white-space:nowrap}
+@container (max-width:300px){.st-ok{padding:0 7px}.st-ok>span{display:none}}   /* a narrow card: the shield alone (its label still says All secure) */
+.st-h:has(>.st-ok) .sub{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .home .folded .card-h{margin-bottom:0}
 .fold-n{display:grid;place-items:center;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-size:13.5px;font-weight:750}
 .fold-n[hidden]{display:none}
@@ -5032,6 +5828,7 @@ button.artwork-open{cursor:zoom-in;padding:0;border:0}
 .set-title{margin:4px 6px 14px;font-size:22px;font-weight:650;letter-spacing:-.02em;line-height:1.1}
 .set-note{margin:10px 4px 2px;font-size:13px;line-height:1.4;color:var(--ink2)}
 .card-h+.set-note{margin:-4px 0 12px}
+.set-row.sub-row{margin-left:6px;padding-left:14px;border-left:2px solid var(--stroke)}   /* a switch's own options, shown while it's on */
 .set-val{margin-left:auto;font-size:14.5px;font-weight:600}
 .settings-v .page-row{width:100%}
 .settings-v .card-h{flex-wrap:wrap;gap:2px 10px}.settings-v .card-h h3{white-space:nowrap}
@@ -5047,7 +5844,7 @@ button.artwork-open{cursor:zoom-in;padding:0;border:0}
 .empty .chip{margin:10px 4px 0;vertical-align:middle}
 /* Find a Device, and rows with a second line */
 .find-box{margin:12px 0 14px}.sheet .seg+.players-pick{margin-top:12px}.pick.say small{white-space:normal;overflow:visible;-webkit-line-clamp:none;display:block;line-height:1.35}
-.find-dev{margin-top:10px}.find-dev .players-pick{max-height:none;overflow:visible}
+.place-ha{margin-bottom:12px}.find-dev{margin-top:10px}.find-dev .players-pick{max-height:none;overflow:visible}
 .find-list .pick .st{background:none;color:var(--ink3)}.find-list .find-on .st{color:var(--good)}.find-list .find-add .st{color:var(--accent)}
 .find-why{margin-top:0}.find-often{margin:2px 0 4px}
 .page-row.two .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding-left:6px}.page-row.two .t>*{padding:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -5056,7 +5853,7 @@ button.artwork-open{cursor:zoom-in;padding:0;border:0}
 .vslider[data-vs^='cover.'] .val{font-size:21px}
 .cover-btns{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.cover-btns .btn[disabled]{opacity:.4}
 /* Interface lock: ways into adding and arranging aren't shown */
-.pg[data-locked] [data-act=add-sc],.pg[data-locked] [data-act=home-add],.pg[data-locked] [data-act=home-room-open],.pg[data-locked] [data-act=show-hidden],.pg[data-locked] [data-act=show-ignored]{display:none}
+.pg[data-locked] [data-act=add-sc],.pg[data-locked] [data-act=home-add],.pg[data-locked] [data-act=home-room-open],.pg[data-locked] [data-act=space-add],.pg[data-locked] [data-act=show-hidden],.pg[data-locked] [data-act=show-ignored]{display:none}
 .lock-on{display:flex;gap:14px;align-items:flex-start;margin-bottom:16px}.lock-on .ic{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:rgba(var(--glow),.16);color:var(--accent)}.lock-on b{display:block;font-size:17px}.lock-on div>span{font-size:14px;line-height:1.45;color:var(--ink2)}
 /* The Dashboard Tutorial */
 .lesson h1{outline:0}.lesson .lesson-skip{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:4px 8px;margin:14px 0 0;text-align:center}.lesson-skip small{color:var(--ink3)}.lesson-menu .gn .st{margin-left:0}
@@ -5191,6 +5988,20 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pg:is([data-layout=portrait],[data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tile.fan:not(.dragging) .pct{display:none}
 /* Landscape: as many columns as keep a tile about as wide as it is in portrait */
 .pg:is([data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))!important}
+/* Room panels with Settings \u2192 Rooms \u2192 Room tiles on Short: the same short tiles as Home's room card, on every layout */
+.room-panel[data-tiles=short] .tiles{grid-auto-rows:max-content!important}
+.room-panel[data-tiles=short] .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"ic b b b" "ic s pct cb";align-items:center;align-content:center;column-gap:10px;row-gap:2px;min-height:68px;padding:10px 12px}
+.room-panel[data-tiles=short] .tile>.top,.room-panel[data-tiles=short] .tile>span:last-child{display:contents}
+.room-panel[data-tiles=short] .tile .ic{grid-area:ic;width:36px;height:36px}
+.room-panel[data-tiles=short] .tile .ic svg.i{width:20px;height:20px}
+.room-panel[data-tiles=short] .tile b{grid-area:b;margin:0;font-size:15px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.room-panel[data-tiles=short] .tile small{grid-area:s;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.room-panel[data-tiles=short] .tile .pct{grid-area:pct;margin:0;font-size:15px;font-weight:650}
+.room-panel[data-tiles=short] .tile .cbtn{grid-area:cb;margin:0;width:36px;height:36px}
+.room-panel[data-tiles=short] .tile .cbtn svg.i{width:17px;height:17px}
+.room-panel[data-tiles=short] .tile:is(.lvl,.dragging) small{display:none}
+.room-panel[data-tiles=short] .tile:is(.lvl,.dragging) .pct{grid-column:2/4;grid-row:2;justify-self:start}
+.room-panel[data-tiles=short] .tile.fan:not(.dragging) .pct{display:none}
 /* Players on Home and in room panels: transport, then volume and Browse along the bottom */
 .home-media{display:flex;flex-direction:column;gap:8px;flex:none}
 .home-media.none{margin-top:12px}
@@ -5540,6 +6351,35 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .hc-read{margin:10px 0 0;font-size:14px;color:var(--ink2);font-weight:550;text-align:center;min-height:20px}
 .hist-msg,.hist-empty{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;color:var(--ink2);font-size:14px;padding:20px;border-radius:20px;background:var(--tile)}
 .hist-msg b,.hist-empty b{color:var(--ink);font-size:15px}
+/* Timers (timers.js): on Home's clock card, and the Timer popup. */
+.tm-home{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.tm-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke)}
+.tm-row .ic{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:rgba(var(--glow),.16);color:var(--accent)}
+.tm-row.ringing{border-color:rgba(var(--glow),.6)}.tm-row.paused .tm-left{color:var(--ink2)}
+.tm-t{min-width:0;display:flex;flex-direction:column}
+.tm-t .tm-n{display:block;line-height:1.2;font-size:13px;color:var(--ink2);font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm-left{font-size:20px;font-weight:650}
+.tm-left{line-height:1.15}
+.tm-bar{display:block;height:4px;margin-top:5px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--p),var(--track) var(--p))}
+.tm-ctl{display:flex;gap:4px}.tm-plus{font-size:13px;font-weight:700}
+.tm-new{align-self:flex-start}
+.tm-name{width:100%;margin-bottom:12px}
+.tm-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}.tm-preset{justify-content:center;height:52px;font-size:16px}
+.tm-custom{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.tm-custom b{min-width:92px;text-align:center;font-size:20px}.tm-custom .btn{margin-left:auto}
+/* State history (statehistory.js): a lock, garage door, door, window or safety sensor over time. */
+.lockrow[data-act]{cursor:pointer}
+.sh-sum{margin:0 2px 12px;font-size:17px;font-weight:650;color:var(--ink)}
+.sh-bar{position:relative;height:30px;border-radius:10px;overflow:hidden;background:var(--track)}
+.sh-bar i{position:absolute;top:0;bottom:0;min-width:2px}
+.sh-ok{background:var(--good)}.sh-bad{background:var(--bad)}.sh-warn{background:var(--warn)}.sh-off{background:var(--ink3);opacity:.45}
+.sh-bar .sh-ok{opacity:.55}
+.sh-key{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 2px 14px;font-size:12.5px;color:var(--ink2);font-weight:550}
+.sh-key span{display:flex;align-items:center;gap:6px}.sh-key i{width:10px;height:10px;border-radius:3px}
+.sh-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto}
+.sh-row{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:10px;padding:9px 12px;border-radius:14px;background:var(--tile)}
+.sh-row b{font-size:14.5px;font-weight:650}.sh-row span{font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sh-dot{width:10px;height:10px;border-radius:50%}
+.sh-foot{display:flex;justify-content:center;margin-top:12px}
 .hist-msg span,.hist-empty span{max-width:440px}
 .hist-empty svg.i{width:30px;height:30px;color:var(--ink3)}
 .hist-msg .btn{margin-top:6px}
@@ -5559,7 +6399,7 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){.blob{animation:none}*,*::before,*::after{animation-iteration-count:1!important}}
 `;
 
-const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them
+const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them
 
 // \u2500\u2500 src/core/attention.js
 // When a collapsed Status card opens by itself: something needs attention that wasn't there when it was collapsed.
@@ -5584,6 +6424,158 @@ function newAttention(st, issues, now) {
   for (const k of keys) if (!st.since.has(k)) st.since.set(k, now);
   for (const k of Object.keys(st.seen)) if (keys.includes(k)) st.seen[k] = now; else if (now - st.seen[k] > FORGET) delete st.seen[k];
   return keys.filter(k => !(k in st.seen) && (k.startsWith('safety:') || now - st.since.get(k) >= SETTLE));
+}
+
+// \u2500\u2500 src/core/timers.js
+// Timers: Home Assistant's timer.* helpers, and on a Kiosk Satellite display, the kiosk's own timers (window.kioskSatellite:
+// getTimers(), startTimer(), controlTimer(); they ring on the kiosk and include voice timers). One shape for both, so Home and
+// Clock Mode show them the same way. Pure functions, so they can be tested without a browser.
+
+/** The presets the Timer popup offers, in minutes. */
+const TIMER_PRESETS = [1, 5, 10, 15, 30, 60];
+
+/** "0:05:00" (Home Assistant's form) \u2192 300 seconds; a number of seconds passes through. */
+function durationSeconds(v) {
+  if (typeof v === 'number') return Math.max(0, v);
+  const parts = String(v ?? '').split(':').map(Number);
+  if (!parts.length || parts.some(n => !Number.isFinite(n))) return 0;
+  return parts.reduce((n, x) => n * 60 + x, 0);
+}
+/** 300 \u2192 "00:05:00", for timer.start's duration. */
+function hms(sec) {
+  const s = Math.max(0, Math.round(sec)), pad = n => String(n).padStart(2, '0');
+  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+}
+
+/**
+ * Every timer to show: {id, src: 'ha' | 'ks', name, state: 'running' | 'paused' | 'ringing', endsAt (ms, running only),
+ * left (seconds, when not running), duration (seconds), canEdit}. Kiosk timers first (the ringing ones lead), then the
+ * helpers that are active or paused. `ks` is getTimers()'s result ({timers: [...]}) or null.
+ */
+function timerList(states = {}, ks = null, now = Date.now()) {
+  const out = [];
+  for (const t of ks?.timers || []) {
+    if (!t || t.id == null) continue;
+    const state = t.finished ? 'ringing' : t.endsAt ? 'running' : 'paused';
+    out.push({id: String(t.id), src: 'ks', name: t.name || 'Timer', state, endsAt: state === 'running' ? +t.endsAt : null,
+      left: state === 'running' ? null : Math.max(0, +t.remaining || 0), duration: +t.duration || 0, canEdit: !!t.canEdit, origin: t.origin || ''});
+  }
+  for (const [id, s] of Object.entries(states)) {
+    if (!id.startsWith('timer.') || (s.state !== 'active' && s.state !== 'paused')) continue;
+    const a = s.attributes || {}, ends = Date.parse(a.finishes_at);
+    const running = s.state === 'active' && Number.isFinite(ends);
+    out.push({id, src: 'ha', name: a.friendly_name || id.slice(6), state: running ? 'running' : 'paused', endsAt: running ? ends : null,
+      left: running ? null : durationSeconds(a.remaining), duration: durationSeconds(a.duration), canEdit: true, origin: ''});
+  }
+  return out;
+}
+
+/** Seconds left on a timer at `now`. */
+function timerLeft(t, now = Date.now()) {
+  return t.state === 'running' ? Math.max(0, Math.ceil((t.endsAt - now) / 1000)) : t.left || 0;
+}
+
+/** 252 \u2192 "4:12", 3723 \u2192 "1:02:03". */
+function leftText(sec) {
+  const s = Math.max(0, Math.round(sec)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, pad = n => String(n).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+/** How far through a timer is, 0\u20131 (1 while ringing). */
+function timerDone(t, now = Date.now()) {
+  if (t.state === 'ringing') return 1;
+  return t.duration ? Math.min(1, Math.max(0, 1 - timerLeft(t, now) / t.duration)) : 0;
+}
+
+/** The timer.* helpers a timer can be started on from PG Dash: the ones sitting idle. */
+function idleHelpers(states = {}) {
+  return Object.entries(states).filter(([id, s]) => id.startsWith('timer.') && s.state === 'idle')
+    .map(([id, s]) => ({id, name: s.attributes?.friendly_name || id.slice(6)})).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Where a new timer starts: {src: 'ks'} (the kiosk), {src: 'ha', id} (an idle timer.* helper), or null. `choice` is the display's
+ * Timer setting (profile `timer`): null (automatic: the kiosk, else the first idle helper), 'kiosk', or a timer.* helper. A chosen
+ * helper that's busy gives way to another idle helper, then the kiosk; a kiosk that can't start timers gives way to a helper.
+ */
+function timerTarget(choice, states = {}, ksCanStart = false) {
+  const idle = idleHelpers(states);
+  const ha = idle.find(h => h.id === choice) || (choice?.startsWith?.('timer.') ? idle[0] : null);
+  if (ha) return {src: 'ha', id: ha.id};
+  if (ksCanStart) return {src: 'ks'};
+  return idle[0] ? {src: 'ha', id: idle[0].id} : null;
+}
+
+/** Home Assistant calls for a helper: pause, resume, cancel, or one more minute ({domain, service, data}); null for anything else. */
+function helperCalls(id, action, t) {
+  const target = {entity_id: id}, c = (service, data = target) => [{domain: 'timer', service, data}];
+  if (action === 'pause') return c('pause');
+  if (action === 'resume') return c('start');
+  if (action === 'cancel') return c('cancel');
+  if (action === 'add') return t?.state === 'running' ? c('change', {...target, duration: '00:01:00'}) : c('start', {...target, duration: hms(timerLeft(t) + 60)});
+  return null;
+}
+
+/** Starting a helper for `sec` seconds. */
+function helperStart(id, sec) { return [{domain: 'timer', service: 'start', data: {entity_id: id, duration: hms(sec)}}]; }
+
+// \u2500\u2500 src/ui/timers.js
+// Timers on the dashboard (core/timers.js): the running ones on Home's clock card and in Clock Mode, and the Timer popup that
+// starts one. A countdown carries data-end, so a one-second tick in index.js changes its digits without drawing the page again.
+
+
+
+/** Whether this display can start a timer: on the kiosk, or on an idle timer.* helper. */
+function canStartTimer(ctx) { return ctx.p?.timersOn !== false && !!timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart); }
+
+const tmClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;   // sheets.js's closeX; importing it would make a cycle through home.js
+const countdown = (t, now, cls) => `<b class="${cls} num"${t.state === 'running' ? ` data-end="${t.endsAt}"` : ''}>${t.state === 'ringing' ? 'Done' : leftText(timerLeft(t, now))}</b>`;
+const tmBtn = (t, action, ic, label) => `<button class="iconbtn sm" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="${action}" aria-label="${esc(`${label} ${t.name}`)}" title="${label}">${ic}</button>`;
+
+/** One running, paused or ringing timer: its name, the time left, a bar, and Pause or Resume, +1 min and Cancel (Dismiss while ringing). */
+function timerRow(t, now) {
+  const ctl = t.state === 'ringing' ? `<button class="chip accent" data-act="timer-ctl" data-id="${esc(t.id)}" data-src="${t.src}" data-v="dismiss">Dismiss</button>`
+    : `${t.state === 'running' ? tmBtn(t, 'pause', icon('pause'), 'Pause') : tmBtn(t, 'resume', icon('play'), 'Resume')}${t.canEdit ? tmBtn(t, 'add', '<span class="tm-plus">+1</span>', 'One more minute for') : ''}${tmBtn(t, 'cancel', icon('x'), 'Cancel')}`;
+  return `<div class="tm-row ${t.state}" data-key="tm-${esc(t.src)}-${esc(t.id)}"><span class="ic">${icon('clock')}</span>
+    <div class="tm-t"><span class="tm-n">${esc(t.name)}${t.origin ? ` \u00b7 ${esc(t.origin)}` : ''}${t.state === 'paused' ? ' \u00b7 Paused' : ''}</span>${countdown(t, now, 'tm-left')}<i class="tm-bar" style="--p:${(timerDone(t, now) * 100).toFixed(1)}%"></i></div>
+    <div class="tm-ctl">${ctl}</div></div>`;
+}
+
+/** Home's clock card: the timers, if any, then a Timer button when one can be started here. `button: false` (phones): the timers only. */
+function homeTimers(ctx, {button = true} = {}) {
+  const list = ctx.timers || [], can = button && canStartTimer(ctx);
+  if (!list.length && !can) return '';
+  return `<div class="tm-home">${list.map(t => timerRow(t, ctx.now)).join('')}
+    ${can ? `<button class="chip tm-new" data-act="timer-open" data-key="tm-new">${icon('clock')}${list.length ? 'Another timer' : 'Timer'}</button>` : ''}</div>`;
+}
+
+/** Clock Mode: each timer as a pill under the time. */
+function clockTimers(ctx) {
+  const list = ctx.timers || [];
+  return list.length ? `<div class="ck-timers">${list.map(t => `<span class="ck-tm ${t.state}" data-key="ckt-${esc(t.id)}">${icon('clock')}<span>${esc(t.name)}</span>${countdown(t, ctx.now, 'ck-tm-left')}</span>`).join('')}</div>` : '';
+}
+
+/**
+ * The Timer popup. `s`: {min (the custom length, minutes), helper (the timer.* helper chosen, without a kiosk)}.
+ * Where it runs follows the display's Timer setting (timerTarget()): the kiosk's own timer, which rings there, or a Home Assistant
+ * timer helper.
+ */
+function timerSheet(ctx, s) {
+  const target = timerTarget(ctx.p?.timer, ctx.states, !!ctx.ksTimers?.canStart), ks = target?.src === 'ks', helpers = idleHelpers(ctx.states);
+  const helper = helpers.find(h => h.id === s.helper) || helpers.find(h => h.id === target?.id) || helpers[0];
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('clock')}</span><div><h2>Timer</h2><span>${ks ? 'Rings on this display' : helper ? esc(helper.name) : 'Home Assistant timer'}</span></div><span class="end">${tmClose}</span></div>`;
+  if (!ks && !helper) {
+    return `${head}<div class="hist-empty">${icon('clock')}<b>No timer to start</b><span>${(ctx.timers || []).some(t => t.src === 'ha') ? 'Every timer helper is running.' : 'Add a Timer helper in Home Assistant (Settings \u2192 Devices &amp; services \u2192 Helpers).'} PG Dash starts it from here. On a Kiosk Satellite display, timers are the kiosk's own.</span></div>`;
+  }
+  const min = Math.min(23 * 60 + 59, Math.max(1, s.min || 10));
+  const preset = m => `<button class="chip tm-preset" data-act="timer-start" data-v="${m * 60}">${m < 60 ? `${m} min` : `${m / 60} h`}</button>`;
+  const step = (d, label) => `<button class="chip" data-act="timer-min" data-v="${d}" aria-label="${label}">${d > 0 ? '+' : '\u2212'}${Math.abs(d)}</button>`;
+  return `${head}
+    ${!ks && helpers.length > 1 ? `<div class="set-row"><div><b>Timer helper</b></div><select class="field" data-timer-helper aria-label="Timer helper">${helpers.map(h => `<option value="${esc(h.id)}" ${h.id === helper.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></div>` : ''}
+    ${ks ? `<input class="field tm-name" data-timer-name maxlength="40" placeholder="Name (optional), such as Pasta" aria-label="Timer name" value="${esc(s.name || '')}">` : ''}
+    <div class="tm-presets">${TIMER_PRESETS.map(preset).join('')}</div>
+    <div class="tm-custom">${step(-5, '5 minutes less')}${step(-1, 'One minute less')}<b class="num">${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60 ? `${min % 60} min` : ''}`}</b>${step(1, 'One minute more')}${step(5, '5 minutes more')}
+      <button class="btn primary" data-act="timer-start" data-v="${min * 60}">Start</button></div>`;
 }
 
 // \u2500\u2500 src/core/players.js
@@ -5751,7 +6743,9 @@ function playerRow(e, ctx, {hold = '', cls = '', badge = '', multi = false, room
   const off = isOff(e), out = !e.available;
   // A player from another room says where it is ("Kitchen \u00b7 Sonos" on the Family Room's Home).
   const away = roomId && e.room && e.room !== roomId ? ctx.m.rooms[e.room]?.name : null;
-  const art = e.picture && !off && !out ? `<div class="art" style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : `<div class="art ph">${icon(devIcon(e))}</div>`;
+  // The art and the words open this player's full controls; the buttons around them never do (see playerSheet() in media.js).
+  const open = badge ? '' : ` data-act="player-open" data-id="${id}" role="button" tabindex="0" aria-label="${esc(e.name)}: all controls"`;
+  const art = e.picture && !off && !out ? `<div class="art"${open} style="background-image:url('${esc(hassUrl(e.picture))}')"></div>` : `<div class="art ph"${open}>${icon(devIcon(e))}</div>`;
   const prog = !off && !out ? mediaProgress(e, now) : null;
   const line = out ? "Isn't responding" : off ? 'Off' : e.title || e.app || (e.state === 'playing' ? 'Playing' : 'Nothing playing');
   const sub = out || off ? (away ? '' : ctx.m.rooms[e.room]?.name || '') : e.title ? e.artist || '' : e.state === 'paused' ? 'Paused' : '';
@@ -5759,12 +6753,14 @@ function playerRow(e, ctx, {hold = '', cls = '', badge = '', multi = false, room
   const ctl = out ? '' : off
     ? (can(MP.on) ? `<button class="chip" data-act="mpower" data-id="${id}" data-v="on">${icon('power')}Turn on</button>` : '')
     : `${multi ? '' : `<button class="iconbtn sm" data-act="media" data-cmd="prev" data-id="${id}" ${can(MP.prev) ? '' : 'disabled'} aria-label="Previous">${icon('prev')}</button>`}<button class="playbtn" data-act="media" data-cmd="toggle" data-id="${id}" ${can(MP.pause) || can(MP.play) ? '' : 'disabled'} aria-label="${e.state === 'playing' ? 'Pause' : 'Play'}">${icon(e.state === 'playing' ? 'pause' : 'play')}</button><button class="iconbtn sm" data-act="media" data-cmd="next" data-id="${id}" ${can(MP.next) ? '' : 'disabled'} aria-label="Next">${icon('next')}</button>`;
+  // Off only while it's on and Home Assistant can turn it off (a Sonos speaker can't, so it has none).
+  const power = !out && !off && can(MP.off) ? `<button class="iconbtn sm np-power" data-act="mpower" data-id="${id}" data-v="off" aria-label="Turn off ${esc(e.name)}" title="Turn off">${icon('power')}</button>` : '';
   const vol = badge ? '' : volumeRow(e, {m: ctx.m});
   // Browse sits with the transport, so a player without volume control stays one row tall.
   const tools = !badge && browse ? `<button class="iconbtn sm browse-btn" data-act="browse" data-id="${id}" aria-label="Browse media for ${esc(e.name)}" title="Browse media">${icon('library')}</button>` : '';
   return `<div class="np ${multi ? 'multi' : ''} ${off || out ? 'idle' : ''}${cls}" ${hold} data-key="np-${id}${badge ? '-mv' : ''}">${badge}${art}
-    <div style="min-width:0"><div class="src">${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc(away ? `${away} \u00b7 ${e.name}` : e.name)}</div><b>${esc(line)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${prog != null ? `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>` : ''}</div>
-    <div class="ctl">${badge ? '' : tools + ctl}</div>
+    <div class="np-info" style="min-width:0"${open}><div class="src">${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc(away ? `${away} \u00b7 ${e.name}` : e.name)}</div><b>${esc(line)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}${prog != null ? `<div class="prog"><i style="--p:${(prog * 100).toFixed(1)}%"></i></div>` : ''}</div>
+    <div class="ctl">${badge ? '' : power + tools + ctl}</div>
     ${vol ? `<div class="np-foot">${vol}</div>` : ''}</div>`;
 }
 
@@ -5907,6 +6903,10 @@ function browseSheet(ctx, s) {
 
 
 
+
+
+
+
 const WX = {
   'clear-night': ['moon', 'Clear'], cloudy: ['cloud', 'Cloudy'], exceptional: ['alert', 'Severe'], fog: ['cloud', 'Fog'], hail: ['snow', 'Hail'],
   lightning: ['rain', 'Storms'], 'lightning-rainy': ['rain', 'Storms'], partlycloudy: ['cloudsun', 'Partly cloudy'], pouring: ['rain', 'Pouring'],
@@ -5929,7 +6929,7 @@ function lightTile(e, b = NO_BITS) {
   if (!e.available) return `<button class="tile unavail${b.cls}" ${tileAttrs(e, b)}>${b.badge}<span class="top"><span class="ic">${entityIcon(e, false)}</span></span><span><b>${esc(e.name)}</b><small>Offline</small></span></button>`;
   const v = e.on ? (e.dimmable ? Math.max(.06, (e.brightness || 100) / 100) : 1) : 0;
   // `lvl`: the tile shows a brightness level (a narrow portrait tile shows it in place of the status word)
-  return `<button class="tile ${e.on ? 'on' : ''} ${e.dimmable ? (e.on ? 'lvl' : '') : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:${glowOf(e)}">
+  return `<button class="tile lt ${e.on ? 'on' : ''} ${e.dimmable ? (e.on ? 'lvl' : '') : 'onoff'}${b.cls}" ${tileAttrs(e, b)} style="--v:${v};--tglow:${glowOf(e)};--bulb:${glowOf(e)}">
     ${b.badge}<span class="fill"></span>
     <span class="top"><span class="ic">${entityIcon(e, false)}</span><span class="pct num">${e.on && e.dimmable ? `${e.brightness || 100}%` : ''}</span>${e.hue && !b.on ? colorButton(e) : ''}</span>
     <span><b>${esc(e.name)}</b><small>${e.on ? (e.members ? `Group \u00b7 ${e.members.length} lights` : e.effect && !/^(none|solid)$/i.test(e.effect) ? esc(e.effect) : 'On') : 'Off'}</small></span></button>`;
@@ -5973,6 +6973,26 @@ function coverStatus(e) {
   return e.position != null && e.position > 0 && e.position < 100 ? `${Math.round(e.position)}% open` : 'Open';
 }
 
+/**
+ * A lock, in a Custom Home room: a tap locks it, and unlocking asks first (ask-unlock, unless this display switched that off).
+ * An offline, jammed or unknown lock is never shown as locked, and a tap only opens its history.
+ */
+function lockTile(e, b = NO_BITS) {
+  const busy = e.state === 'locking' || e.state === 'unlocking', sure = e.available && !e.jammed && e.locked != null;
+  const status = !e.available ? 'Offline' : e.jammed ? 'Jammed' : busy ? (e.state === 'locking' ? 'Locking\u2026' : 'Unlocking\u2026') : e.locked === true ? 'Locked' : e.locked === false ? 'Unlocked' : 'Unknown';
+  const act = b.on ? '' : sure && !busy ? `data-act="${e.locked ? 'ask-unlock' : 'lock'}" data-id="${esc(e.id)}"` : `data-act="state-history" data-id="${esc(e.id)}"`;
+  return `<button class="tile lk onoff ${sure && e.locked ? 'ok' : 'bad'}${b.cls}" ${act} ${b.attrs} data-key="${esc(e.id)}${b.on ? '-mv' : ''}" aria-label="${esc(e.name)}: ${status}${sure && !busy ? `. Tap to ${e.locked ? 'unlock' : 'lock'}` : ''}">${b.badge}
+    <span class="top"><span class="ic">${icon(!sure ? 'shieldalert' : e.locked ? 'lock' : 'unlock')}</span></span><span><b>${esc(e.name)}</b><small>${status}</small></span></button>`;
+}
+
+/** A door or window contact, in a Custom Home room: status only. A tap opens its history; offline never reads as closed. */
+function openingTile(e, b = NO_BITS) {
+  const open = e.available && e.open, inside = e.where === 'inside';
+  const status = !e.available ? 'Offline' : open ? 'Open' : 'Closed';
+  return `<button class="tile op onoff ${!e.available ? 'unavail bad' : open ? `on${inside ? '' : ' bad'}` : 'ok'}${b.cls}" ${b.on ? '' : `data-act="state-history" data-id="${esc(e.id)}"`} ${b.attrs} data-key="${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
+    <span class="top"><span class="ic">${icon(e.where === 'window' ? 'window' : open ? 'dooropen' : 'door')}</span></span><span><b>${esc(e.name)}</b><small>${status}</small></span></button>`;
+}
+
 /** A shade, blind or other cover: a tap opens or closes it (or stops one that's moving), a sideways drag sets how far, where it can. A garage, gate or door only opens its panel, which asks. */
 function coverTile(e, b = NO_BITS) {
   const slides = e.available && !e.access && (e.features & COVER.position), open = e.available && e.state !== 'closed' && e.state !== 'unknown', v = !open ? 0 : e.position != null ? e.position / 100 : 1;
@@ -5986,8 +7006,10 @@ function coverTile(e, b = NO_BITS) {
  * and with `all` (the room's panel) every one the room has. A garage, gate or door is on Security, so it's here only when added.
  */
 function roomDeviceIds({m, p}, roomId, all = false) {
-  const R = m.rooms[roomId];
+  const R = roomOf({m, p}, roomId);
   if (!R) return [];
+  // A Custom Home room holds what was added to it, in the order it was added (until arranged).
+  if (R.space) return arranged(p, `room:${roomId}`, R.items);
   const lights = R.lights.map(id => m.entities[id]).filter(Boolean)
     .sort((a, b) => (!!b.members - !!a.members) || (b.available - a.available) || a.name.localeCompare(b.name));
   const fans = R.fans.map(id => m.entities[id]).filter(Boolean);
@@ -5997,10 +7019,11 @@ function roomDeviceIds({m, p}, roomId, all = false) {
 }
 
 function roomTiles(ctx, roomId, only = null) {
-  const sec = `room:${roomId}`;
+  const sec = `room:${roomId}`, anyRoom = isSpaceId(roomId);
   return (only || roomDeviceIds(ctx, roomId)).map(id => {
-    const e = ctx.m.entities[id], b = itemBits(ctx, sec, id);
-    return (({fan: fanTile, switch: switchTile, cover: coverTile})[e.kind] || lightTile)(e, b);
+    // A Custom Home room's devices come from any room, so they keep the room in their name ("Garage Door", not "Door").
+    const e0 = ctx.m.entities[id], e = anyRoom ? {...e0, name: e0.fullName || e0.name} : e0, b = itemBits(ctx, sec, id);
+    return (({fan: fanTile, switch: switchTile, cover: coverTile, lock: lockTile, opening: openingTile})[e.kind] || lightTile)(e, b);
   });
 }
 
@@ -6059,10 +7082,11 @@ const thermostatName = c => c.name.replace(/\s*thermostat$/i, '') || c.name;
  */
 function weatherTiles(ctx) {
   const {weather, m, p, arrange} = ctx, w = weather?.entity, c = shownClimate(insideFor(m, p));
-  const tile = (cls, act, id, label, {name, ic, value, lines}) => `<button class="gt ${cls}" data-act="${act}" data-id="${esc(id)}"${arrange ? '' : ` data-hold="tile.${cls}"`} data-key="gt-${cls}" aria-label="${esc(label)}">
-      <span class="gl">${name}</span><span class="gi">${ic}</span><span class="gv num">${value}\u00b0</span><span class="gd"><b class="num">${lines[0]}</b><span class="num">${lines[1] || '&nbsp;'}</span></span></button>`;
+  const tile = (cls, act, id, label, {name, ic, value, lines, sky = ''}) => `<button class="gt ${cls}" data-act="${act}" data-id="${esc(id)}"${arrange ? '' : ` data-hold="tile.${cls}"`} data-key="gt-${cls}" aria-label="${esc(label)}">
+      ${sky}<span class="gl">${name}</span><span class="gi">${ic}</span><span class="gv num">${value}\u00b0</span><span class="gd"><b class="num">${lines[0]}</b><span class="num">${lines[1] || '&nbsp;'}</span></span></button>`;
   const out = w ? tile('out', 'weather', w.id, `Weather: ${weatherLabel(w.state)}, ${r0(w.temperature)}\u00b0`, {name: 'Outside', ic: icon(weatherIcon(w.state)), value: r0(w.temperature),
-    lines: [esc(weatherLabel(w.state)), weather.hi != null ? `H ${r0(weather.hi)}\u00b0 \u00b7 L ${r0(weather.lo)}\u00b0` : '']}) : '';
+    lines: [esc(weatherLabel(w.state)), weather.hi != null ? `H ${r0(weather.hi)}\u00b0 \u00b7 L ${r0(weather.lo)}\u00b0` : ''],
+    sky: p.weatherFx ? skyScene(w.state, skyNight(ctx.states, ctx.now)) : ''}) : '';
   let inside = '';
   if (c && c.kind === 'temperature') {
     const room = c.left && !Object.values(p.roomSensors || {}).includes(c.id) ? null : m.rooms[c.room];
@@ -6163,8 +7187,9 @@ function hero(ctx, issues) {
     <div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
     <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(greetingFor(now.getHours(), primaryName(ctx)))}</div>
     <div class="date">${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
-    ${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
+    ${updateNotice(ctx)}${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
     ${alarmRow}
+    ${homeTimers(ctx)}
   </section>`;
 }
 
@@ -6226,9 +7251,11 @@ const showsStatus = p => p.statusCard !== false && ['security', 'rooms', 'media'
 /** Is this card on Home here? Any of them can be hidden, except where the layout is fixed. */
 const showsCard = (p, id) => (id === 'status' ? showsStatus(p) : !isHidden(p, HOME_CARDS, `card.${id}`));
 /** With no Home room, the room card has only this display's players left to show when Around the house is a card of its own. */
-const houseOnHome = ({m, p, layout}) => !m.rooms[p.room] && !!homeKind(layout?.name) && showsStatus(p);
+const houseOnHome = ({m, p, layout}) => !m.rooms[p.room] && !homeSpace({m, p}) && !!homeKind(layout?.name) && showsStatus(p);
+/** The room Home's room card shows: the Home room, or this display's Custom Home room once it has a name or a device. */
+const homeRoomId = ({m, p}) => (m.rooms[p.room] ? p.room : (s => (s ? spaceKey(s) : null))(homeSpace({m, p})));
 /** Does this card have anything to show? Weather & climate needs either one, or a phone's next alarm. Up next needs the Calendar page and a calendar, People needs people. */
-const hasCard = ({m, p, layout, carousel, nowPlaying}, id) => (id === 'nowplaying' ? !!nowPlaying : id === 'sports' ? !!carousel?.cards.length : id === 'agenda' ? hasService(p, 'calendar') && m.calendars.length > 0 : id === 'people' ? m.people.length > 0 : id === 'glance' ? m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone' : id === 'room' && houseOnHome({m, p, layout}) ? m.players.length > 0 : true);
+const hasCard = ({m, p, layout, carousel, nowPlaying}, id) => (id === 'nowplaying' ? !!nowPlaying : id === 'sports' ? !!carousel?.cards.length : id === 'agenda' ? hasService(p, 'calendar') && m.calendars.length > 0 : id === 'people' ? m.people.length > 0 : id === 'glance' ? m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone' : id === 'room' && layout?.name === 'phone' ? !!homeSpace({m, p}) : id === 'room' && houseOnHome({m, p, layout}) ? m.players.length > 0 : true);
 /** Home with every card hidden. */
 const emptyHome = () => `<div class="view" data-key="home-empty"><div class="empty">Every card is hidden from Home. ${settingsLink('home', 'Home Page')}</div></div>`;
 
@@ -6242,8 +7269,10 @@ function statusCard(ctx, max = Infinity) {
   const locks = E.filter(e => e.kind === 'lock').length, garages = E.filter(e => e.kind === 'cover' && e.deviceClass === 'garage').length;
   const summary = [locks ? 'Doors locked' : '', garages ? `garage${garages > 1 ? 's' : ''} closed` : ''].filter(Boolean).join(' \u00b7 ') || 'Nothing needs attention';
   const body = () => (issues.length ? `<div class="status">${issues.slice(0, max).map(alertRow).join('')}</div>${issues.length > max ? `<button class="chip ph-all" data-act="nav" data-v="security">${issues.length - max} more on Security${icon('chev')}</button>` : ''}`
-    : secure ? `<div class="ph-rows">${houseRow('security', 'shield', 'All secure', summary, 'ph-ok')}</div>` : '') + houseRows(ctx);
-  return `<section class="card a-status ph-attn${open ? '' : ' folded'}" data-key="status"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Around the house', {sub: m.people.length ? `${home} home` : '', count: issues.length})}${open ? body() : ''}</section>`;
+    : secure && p.allSecure === 'row' ? `<div class="ph-rows">${houseRow('security', 'shield', 'All secure', summary, 'ph-ok')}</div>` : '') + houseRows(ctx);
+  // Nothing needs attention: All secure is a chip in the title line (2.15.8) unless Settings \u2192 Security asks for its own row. It opens Security.
+  const ok = secure && !issues.length && p.allSecure !== 'row' ? `<button class="st-ok" data-act="nav" data-v="security" data-key="st-ok" aria-label="All secure: ${esc(summary)}. Open Security" title="${esc(summary)}">${icon('shield')}<span>All secure</span></button>` : '';
+  return `<section class="card a-status ph-attn${open ? '' : ' folded'}" data-key="status"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Around the house', {sub: m.people.length ? `${home} home` : '', count: issues.length, extra: ok})}${open ? body() : ''}</section>`;
 }
 
 /** Shortcuts. With none, one wide Add button; after that, more are added from the menu that holding the card (or a shortcut) opens, or from Add in the title row while they're being arranged (there, because the end of a long list is out of sight). */
@@ -6273,8 +7302,8 @@ function renderHome(ctx) {
   const kind = homeKind(ctx.layout?.name);
   if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
   const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
-  if (kind && !homeCards(kind, !!ctx.homeCarousel, !!ctx.nowPlaying).some(shows)) return emptyHome();
-  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (m.rooms[p.room] ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), sc: () => shortcutsCard(ctx), sports: () => ctx.homeCarousel, nowplaying: () => ctx.nowPlayingHtml};
+  if (kind && !homeCards(kind, !!ctx.carousel, !!ctx.nowPlaying).some(shows)) return emptyHome();
+  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), sc: () => shortcutsCard(ctx), sports: () => ctx.homeCarousel, nowplaying: () => ctx.nowPlayingHtml};
   const draw = ids => ids.filter(shows).map(id => cards[id]()).join('');
   if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind, !!ctx.carousel, !!ctx.nowPlaying).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind, !!ctx.carousel, !!ctx.nowPlaying))}</div></div>`;
   // Short landscape screens place the same cards by grid area, so the order here doesn't matter to them.
@@ -6286,7 +7315,7 @@ function renderHome(ctx) {
 }
 
 /** What a Home card is called in its menu and while arranging; the room card goes by its room. */
-function homeCardName({m, p, layout, carousel}, id) { return id === 'sports' ? carousel?.title || 'Sports' : id === 'room' ? m.rooms[p.room]?.name || (houseOnHome({m, p, layout}) ? 'Speakers & TVs' : 'Around the house') : HOME_CARD_INFO[id][0]; }
+function homeCardName({m, p, layout, carousel}, id) { return id === 'sports' ? carousel?.title || 'Sports' : id === 'room' ? m.rooms[p.room]?.name || (homeSpace({m, p}) ? roomOf({m, p}, homeRoomId({m, p})).name : '') || (houseOnHome({m, p, layout}) ? 'Speakers & TVs' : 'Around the house') : HOME_CARD_INFO[id][0]; }
 
 /**
  * Arranging Home: every card as a small block of the same size, in the display's columns (or one list), so they swap cleanly
@@ -6301,7 +7330,7 @@ function arrangeHome(ctx, kind) {
 
 /** The menu for a Home card that was held. */
 function homeCardSheet(ctx, id) {
-  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', room: ctx.m.rooms[p.room] || houseOnHome(ctx) ? null : 'houseOpen'}[id];
+  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
   const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(HOME_CARD_INFO[id][1])}</span><div><h2>${esc(homeCardName(ctx, id))}</h2><span>Card on Home</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list">
@@ -6309,7 +7338,9 @@ function homeCardSheet(ctx, id) {
       ${id === 'sports' ? row('data-act="set-open" data-v="sports"', 'trophy', 'Sports settings', '') : ''}
       ${id === 'sc' ? row('data-act="add-sc"', 'plus', n ? 'Add more shortcuts' : 'Add shortcuts', 'Scripts, scenes, lights & more') : ''}
       ${id === 'sc' && n ? row('data-act="move" data-sec="shortcuts"', 'grid', 'Rearrange shortcuts', 'Or remove them') : ''}
-      ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'None now')) : ''}
+      ${space ? row('data-act="space-add"', 'plus', 'Add devices', 'Lights, locks, doors & more, from any room') : ''}
+      ${space ? row('data-act="space-rename"', 'pencil', p.spaces?.[0]?.name.trim() ? 'Rename' : 'Name this card', esc(p.spaces?.[0]?.name.trim() || 'What should this be called?')) : ''}
+      ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'Custom now')) : ''}
       ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'Arrange Home\u2019s cards')}
       ${foldable && !fixed ? row(`data-act="set" data-k="${foldable}" data-v="${p[foldable] === false}"`, p[foldable] === false ? 'down' : 'up', p[foldable] === false ? 'Expand' : 'Collapse', 'On this display') : ''}
       ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : 'Hide', 'Show it again in Settings \u2192 Home Page')}
@@ -6332,20 +7363,21 @@ function houseSection(ctx) {
 
 /** The Home room's card: its devices (every one shows; past six the tiles go compact and scroll), scenes and players. */
 function roomSection(ctx) {
-  const {m, p} = ctx, R = m.rooms[p.room];
-  const shown = roomDeviceIds(ctx, p.room), arranging = ctx.arrange === `room:${p.room}`;
-  const tiles = roomTiles(ctx, p.room, shown), many = tiles.length > 6;
+  const {m, p} = ctx, rid = homeRoomId(ctx), R = roomOf(ctx, rid);
+  const shown = roomDeviceIds(ctx, rid), arranging = ctx.arrange === `room:${rid}`;
+  const tiles = roomTiles(ctx, rid, shown), many = tiles.length > 6;
   const lightsOn = shown.filter(id => m.entities[id]?.kind === 'light' && m.entities[id].on && !m.entities[id].members).length;
   const fansOn = shown.filter(id => m.entities[id]?.kind === 'fan' && m.entities[id].on).length;
   return `<section class="card roomcard a-room" data-key="room"${cardHold(ctx, 'room')}>
         <div class="room-h">
           <div><div class="eyebrow">This room</div><h2>${esc(R.name)}</h2>
             <div class="meta">${R.temperature != null ? `<span>${icon('thermo')}<span class="num">${Math.round(R.temperature)}\u00b0</span></span>` : ''}${R.humidity != null ? `<span>${icon('droplet')}<span class="num">${Math.round(R.humidity)}%</span></span>` : ''}${shown.some(id => m.entities[id].kind === 'light') ? `<span>${icon('bulb')}${lightsOn} on</span>` : ''}${shown.some(id => m.entities[id].kind === 'fan') ? `<span>${icon('fan')}${fansOn} on</span>` : ''}</div></div>
-          <div class="end">${lightsOn + fansOn ? `<button class="chip" data-act="room-off">${icon('power')}All off</button>` : ''}${shown.length > 6 ? `<button class="iconbtn sm" data-act="room-sheet" title="All devices" aria-label="All devices">${icon('grid')}</button>` : ''}</div>
+          <div class="end">${lightsOn + fansOn ? `<button class="chip" data-act="room-off" data-room="${esc(rid)}">${icon('power')}All off</button>` : ''}${R.space && tiles.length && !arranging ? `<button class="iconbtn sm" data-act="space-add" title="Add devices" aria-label="Add devices">${icon('plus')}</button>` : ''}${shown.length > 6 ? `<button class="iconbtn sm" data-act="room-sheet" data-room="${esc(rid)}" title="All devices" aria-label="All devices">${icon('grid')}</button>` : ''}</div>
         </div>
-        ${tiles.length ? `<div class="tiles ${many ? 'many' : ''} ${arranging ? 'arranging' : ''}" ${sectionAttr(`room:${p.room}`)} style="grid-template-columns:repeat(${tiles.length > 4 ? 3 : 2},1fr)">${tiles.join('')}</div>`
+        ${tiles.length ? `<div class="tiles ${many ? 'many' : ''} ${arranging ? 'arranging' : ''}" ${sectionAttr(`room:${rid}`)} style="grid-template-columns:repeat(${tiles.length > 4 ? 3 : 2},1fr)">${tiles.join('')}</div>`
+          : R.space ? (R.items.length ? `<div class="empty">Everything here is hidden on this display. ${settingsLink('hidden', 'Hidden Items')}</div>` : '') + `<button class="np-add first space-add" data-act="space-add" data-key="space-add">${icon('plus')}<span><b>Add devices</b><small>Lights, fans, switches, shades, locks, doors and windows, from any room</small></span></button>`
           : `<div class="empty">${R.lights.length + R.fans.length ? `Everything in this room is hidden on this display. ${settingsLink('hidden', 'Hidden Items')}` : 'No lights or fans in this room yet. Assign devices to this area in Home Assistant.'}</div>`}
-        ${sceneChips(ctx, p.room)}
+        ${R.space ? '<div class="rscenes"></div>' : sceneChips(ctx, rid)}
         ${homeMedia(ctx)}
       </section>`;
 }
@@ -6516,7 +7548,7 @@ function densityFor({deviceType, deviceSize}, {name, width, height}) {
 // \u2500\u2500 the setup questions \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 // State: {edit, upgrade, quick, step, os, deviceType, deviceSize, room, preset, draft}. `room` is undefined until answered and '' for None.
 // A new display ends with Quick Setup: a preset, then a review of `draft`, the profile it suggests (quick.js). `quick` is Quick Setup
-// alone, from Settings: 'preset' (choose one, then review) or 'adjust' (review the display as it is).
+// alone, from Settings: 'preset' (choose one, then review) or 'adjust' (review the display's devices as they are).
 // `edit` changes the device from Settings (the Home room has its own setting there); `upgrade` is a display that already
 // has settings of its own.
 
@@ -6760,6 +7792,7 @@ const cardRuns = (ids, alone) => ids.reduce((runs, id) => { const last = runs[ru
 
 
 
+
 const ROOM_ICONS = [
   [/bed|nursery|guest/i, 'bed'], [/bath|powder|wc|shower/i, 'bath'], [/kitchen|pantry|dining/i, 'utensils'],
   [/living|family|den|lounge|great/i, 'sofa'], [/office|study/i, 'monitor'], [/garage|carport/i, 'garage'],
@@ -6773,10 +7806,40 @@ function roomIcon(name) { return (ROOM_ICONS.find(([re]) => re.test(name)) || [n
  * groups are counted through their members).
  */
 function roomCounts(ctx, R) {
-  const {m} = ctx, shown = roomDeviceIds(ctx, R.id).map(id => m.entities[id]);
-  const lights = shown.filter(e => e.kind === 'light' && !e.members);
+  const {m, p} = ctx, shown = roomDeviceIds(ctx, R.id, true).map(id => m.entities[id]).filter(Boolean);   // every switch the room panel shows; hidden ones don't count
+  const lights = shown.filter(e => e.kind === 'light' && !e.members), switches = shown.filter(e => e.kind === 'switch');
+  // Door and window contacts and garage doors in the room that are open now (offline ones are Security's to report).
+  const opened = (m.openings || []).map(id => m.entities[id]).filter(e => e?.room === R.id && e.available && e.open && !isHidden(p, 'doors-out', e.id) && !isHidden(p, 'doors-in', e.id));
+  const doors = opened.filter(e => e.where === 'outside' || e.where === 'inside');
+  const garages = (R.covers || []).map(id => m.entities[id]).filter(e => e?.access && e.available && e.state !== 'closed');
   return {on: lights.filter(e => e.on).length, total: lights.filter(e => e.available).length, offline: lights.filter(e => !e.available).length,
-    fansOn: shown.filter(e => e.kind === 'fan' && e.on).length, playing: roomPlayersOn(ctx.p, m, R.id).some(e => e.state === 'playing')};
+    fansOn: shown.filter(e => e.kind === 'fan' && e.on).length, switchesOn: switches.filter(e => e.on).length,
+    things: lights.length + shown.filter(e => e.kind === 'fan').length + switches.length,
+    doorsOpen: doors.length, doorOut: doors.some(e => e.where === 'outside'), windowsOpen: opened.filter(e => e.where === 'window').length, garageOpen: garages.length,
+    playing: roomPlayersOn(ctx.p, m, R.id).some(e => e.state === 'playing')};
+}
+
+const several = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/**
+ * What a room card says, in order: what's open (in Security's colors), lights, fans and switches on, Playing, offline. With
+ * nothing on or open, "All off" for a room that has lights, fans or switches, and nothing for one that has none. At most
+ * three parts: past that, what's open and the lights stay, and the rest becomes "+2 more".
+ */
+function roomLine(c) {
+  const open = [
+    c.doorsOpen ? [c.doorOut ? 'bad' : 'warn', 'dooropen', c.doorsOpen === 1 ? 'Door open' : `${c.doorsOpen} doors open`] : null,
+    c.windowsOpen ? ['bad', 'window', c.windowsOpen === 1 ? 'Window open' : `${c.windowsOpen} windows open`] : null,
+    c.garageOpen ? ['bad', 'garage', c.garageOpen === 1 ? 'Garage open' : `${c.garageOpen} garage doors open`] : null,
+  ].filter(Boolean);
+  const lights = c.on ? `${several(c.on, 'light')} on` : '';
+  const rest = [c.fansOn ? `${several(c.fansOn, 'fan')} on` : '', c.switchesOn ? `${several(c.switchesOn, 'switch', 'switches')} on` : '', c.playing ? 'Playing' : '', c.offline ? `${c.offline} offline` : ''].filter(Boolean);
+  let parts = [...open.map(([tone, ic, text]) => ({tone, ic, text})), ...[lights, ...rest].filter(Boolean).map(text => ({text}))];
+  if (parts.length > 3) {
+    const keep = [...open.map(([tone, ic, text]) => ({tone, ic, text})), ...(lights ? [{text: lights}] : [])].slice(0, 2);
+    parts = [...keep, {text: `+${parts.length - keep.length} more`}];
+  }
+  if (!parts.length && c.things) parts = [{text: 'All off'}];
+  return parts;
 }
 
 const floorId = fid => `floor.${String(fid).replace(/[^\w-]/g, '_')}`;
@@ -6797,7 +7860,7 @@ function renderRooms(ctx) {
     const temps = rs.map(id => m.rooms[id].temperature).filter(t => t != null);
     const fOn = counts.reduce((n, c) => n + c.on, 0);
     return `<div class="floor" data-key="floor-${esc(fid)}"><div class="floor-h"><h2>${esc(fname)}</h2><span>${fOn} on${temps.length > 1 ? ` \u00b7 ${Math.round(Math.min(...temps))}\u2013${Math.round(Math.max(...temps))}\u00b0` : ''}</span></div>
-      <div class="rooms" ${sectionAttr(sec)}>${rs.map((id, i) => roomCard(m.rooms[id], counts[i], itemBits(ctx, sec, `area.${id}`))).join('')}</div></div>`;
+      <div class="rooms" data-tiles="${p.roomTiles}" ${sectionAttr(sec)}>${rs.map((id, i) => roomCard(m.rooms[id], counts[i], itemBits(ctx, sec, `area.${id}`), roomTile(p, m.rooms[id]), ctx.hassUrl)).join('')}</div></div>`;
   };
   const own = pageGrid(ctx, 'rooms', roomsBlocks(ctx), 'floors', ids => ids.map(id => floor(floors.find(([fid]) => floorId(fid) === id))).join(''));
   return `<div class="view scroll" data-key="rooms">
@@ -6807,12 +7870,21 @@ function renderRooms(ctx) {
   </div>`;
 }
 
-function roomCard(R, c, b) {
-  const what = c.total ? (c.on ? `${c.on} of ${c.total} light${c.total > 1 ? 's' : ''} on` : 'Lights off') : 'No lights';
-  const extra = [c.fansOn ? `${c.fansOn} fan${c.fansOn > 1 ? 's' : ''} on` : '', c.playing ? 'Playing' : '', c.offline ? `${c.offline} offline` : ''].filter(Boolean);
-  return `<button class="rc ${c.on ? 'lit' : ''}${b.cls}" ${b.on ? '' : `data-act="open-room" data-room="${esc(R.id)}"`} ${b.attrs} data-key="rc-${esc(R.id)}${b.on ? '-mv' : ''}">
-    ${b.badge}<span class="row"><span class="ric">${icon(roomIcon(R.name))}</span>${R.temperature != null ? `<span class="temp num">${Math.round(R.temperature)}\u00b0</span>` : ''}</span>
-    <b>${esc(R.name)}</b><small>${esc([what, ...extra].join(' \u00b7 '))}</small></button>`;
+/**
+ * Which tile a room gets on the Rooms page: 'large' (as before), 'short' (one row, about half as tall) or 'photo' (large, with
+ * the room's Home Assistant photo). With photos on, a room without one gets the short tile.
+ */
+function roomTile(p, R) {
+  if (p.roomTiles === 'photos') return R.picture ? 'photo' : 'short';
+  return p.roomTiles === 'short' ? 'short' : 'large';
+}
+
+function roomCard(R, c, b, tile = 'large', hassUrl = u => u) {
+  const bg = tile === 'photo' ? `<span class="rc-ph" style="background-image:url('${esc(hassUrl(R.picture))}')"></span>` : '';
+  const line = roomLine(c).map(x => (x.tone ? `<span class="rc-open ${x.tone}">${icon(x.ic)}${esc(x.text)}</span>` : `<span>${esc(x.text)}</span>`)).join('<i> \u00b7 </i>');
+  return `<button class="rc ${c.on ? 'lit' : ''}${tile === 'large' ? '' : ` ${tile}`}${b.cls}" ${b.on ? '' : `data-act="open-room" data-room="${esc(R.id)}"`} ${b.attrs} data-key="rc-${esc(R.id)}${b.on ? '-mv' : ''}">
+    ${bg}${b.badge}<span class="row"><span class="ric">${icon(roomIcon(R.name))}</span>${R.temperature != null ? `<span class="temp num">${Math.round(R.temperature)}\u00b0</span>` : ''}</span>
+    <b>${esc(R.name)}</b>${line ? `<small class="rc-line">${line}</small>` : ''}</button>`;
 }
 
 // \u2500\u2500 src/core/lock.js
@@ -6820,10 +7892,10 @@ function roomCard(R, c, b) {
 // slips, not people: it has no PIN, and Settings always has the switch that turns it off.
 
 // Every action that changes what this display shows or how it's arranged. Device controls, pages, panels and folding a card aren't here.
-const LOCKED_ACTS = new Set(['home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'sports-team', 'now-playing-option', 'page-arrange', 'page-reset',
-  'sc-arrange', 'add-sc', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
+const LOCKED_ACTS = new Set(['space-add', 'space-kind', 'space-toggle', 'space-rename', 'space-name-save', 'home-add', 'home-change', 'pick-player', 'home-auto', 'home-room-open', 'home-room', 'player-add-open', 'player-add', 'home-player-toggle', 'home-arrange', 'home-reset', 'sports-team', 'now-playing-option', 'page-arrange', 'page-reset',
+  'sc-arrange', 'add-sc', 'pick', 'rename', 'alias-save', 'alias-reset', 'move', 'hide-item', 'unhide-item', 'show-hidden', 'unhide', 'shortcut-toggle', 'cam-primary', 'cam-live', 'cam-change', 'cam-swap', 'source', 'ignore-issue', 'restore-issue', 'show-ignored',
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
-  'find-open', 'place-open', 'place', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from']);
+  'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from']);
 // Folding a card is part of using Home, and the lock itself has to turn off.
 const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen']);
 
@@ -6980,6 +8052,8 @@ function findDevices(ctx, query, {limit = 60} = {}) {
 }
 
 /** What a door or window sensor can be on, as people read it: [name, what it means here, icon]. */
+/** The Security section each kind of contact is listed in, as its heading says. */
+const CONTACT_SECTIONS = {outside: 'Outside doors & windows', window: 'Outside doors & windows', inside: 'Inside doors', none: 'nothing (left out of Security)'};
 const CONTACT_WORDS = {outside: ['Outside door', 'A way into the house. It shows in red while it\u2019s open, and raises an alert after 10 minutes.', 'door'], window: ['Window', 'Listed with the outside doors, with the same alert after 10 minutes open.', 'window'],
   inside: ['Inside door', 'Shows whether it\u2019s open. Never an alert.', 'dooropen'], none: ['Not part of the house', 'A cabinet, a mailbox or a fridge. Left out of Security and alerts.', 'eyeoff']};
 
@@ -7124,6 +8198,7 @@ function pointAt(points, t) {
 
 
 
+
 const closeX = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const WHITES = [2200, 2700, 3500, 4500, 6000];
 
@@ -7164,7 +8239,7 @@ function lightSheet(e, m, section, {tab, inShortcuts = null, locked = false, ids
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(${glowOf(e)},.25);color:rgb(${glowOf(e)})">${entityIcon(e, false)}</span>
       <div><h2>${esc(e.name)}</h2><span>${esc(room)}${room ? ' \u00b7 ' : ''}${esc(status)}${e.members ? ` \u00b7 group of ${e.members.length}` : ''}</span></div><span class="end">${closeX}</span></div>
     <div class="light-detail">
-      ${e.dimmable ? `<div class="vslider" data-vs="${esc(e.id)}" style="--v:${pct / 100};--tglow:${glowOf(e)}"><i></i>${icon('sun')}<span class="val num">${pct ? `${pct}%` : 'Off'}</span></div>` : '<div></div>'}
+      ${e.dimmable ? `<div class="vslider lt" data-vs="${esc(e.id)}" style="--v:${pct / 100};--tglow:${glowOf(e)};--bulb:${glowOf(e)}"><i></i>${icon('sun')}<span class="val num">${pct ? `${pct}%` : 'Off'}</span></div>` : '<div></div>'}
       <div class="lpane">
         ${tabBar}
         ${cur === 'white' ? whitePane(e) : cur === 'color' ? colorPane(e) : cur === 'effects' ? effectsPane(e) : ''}
@@ -7258,15 +8333,17 @@ function itemActions(ctx, id, section) {
   const e = m.entities[id];
   if (!e) return out;
   const idA = `data-id="${q(id)}"`;
+  // A Custom Home room's device can be taken off it from here too (space-toggle), not only from Add devices.
+  const rm = section?.startsWith('room:pg~') ? ['space-toggle', 'minus', 'Remove from this card', 'Add it again with Add devices', idA] : null;
   // Scenes, scripts, toggles, lights and fans can go on this display's Home shortcuts from wherever they're held.
   const inSc = (ctx.p.shortcuts || []).includes(id);
   const sc = section !== 'shortcuts' && (e.kind === 'action' || e.kind === 'light' || e.kind === 'fan' || e.kind === 'switch')
-    ? ['shortcut-toggle', inSc ? 'check' : 'plus', inSc ? 'Remove from shortcuts' : 'Add to shortcuts', inSc ? 'On Home now' : "On this display's Home", idA] : null;
-  if (!e.available) return sc ? [sc] : out;
+    ? ['shortcut-toggle', 'sparkle', 'On Home\u2019s shortcuts', 'On this display\u2019s Home', idA, inSc] : null;
+  if (!e.available) return [sc, rm].filter(Boolean);
   const asks = ctx.p.confirmSecurity === false ? '' : 'Asks first';
   if (e.kind === 'action') out.push(e.domain === 'input_boolean' ? ['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA] : ['run', 'sparkle', 'Run now', '', idA]);
   else if (e.kind === 'switch') out.push(['toggle', 'power', e.on ? 'Turn off' : 'Turn on', '', idA]);
-  else if (e.kind === 'opening') out.push(['contact-open', 'door', 'What is it on?', `${CONTACT_WORDS[e.where][0]} now`, idA]);
+  else if (e.kind === 'opening') out.push(['contact-open', 'door', 'Move to\u2026', `In ${CONTACT_SECTIONS[e.where]} now`, idA]);
   else if (e.kind === 'light') {
     if (e.hue) out.push(['color', 'brush', 'Color & effects', '', idA]);
     if (e.dimmable || e.color) out.push(['light-sheet', 'sun', e.hue ? 'Brightness' : 'Brightness & white', '', idA]);
@@ -7286,20 +8363,22 @@ function itemActions(ctx, id, section) {
     if (volumeChoices(m, e).length) out.push(['volume-from-open', 'vol', 'Volume from', e.volumeFrom ? m.entities[e.volumeFrom].name : 'Its own', idA]);
     if (section !== 'home-media') {
       const onHome = homePlayers(ctx).ids.includes(id);
-      out.push(['home-player-toggle', onHome ? 'check' : 'plus', onHome ? 'Remove from Home' : 'Show on Home', onHome ? 'On Home now' : "On this display's Home", idA]);
+      out.push(['home-player-toggle', 'home', 'Show on Home', 'On this display\u2019s Home', idA, onHome]);
     }
   } else if (e.kind === 'lock' && !e.jammed && e.locked != null) out.push(e.locked ? ['ask-unlock', 'unlock', 'Unlock', asks, idA] : ['lock', 'lock', 'Lock', '', idA]);
   else if (e.kind === 'cover') out.push(e.state === 'closed' ? ['ask-garage-open', 'garage', 'Open', asks, idA] : ['garage-close', 'garage', 'Close', '', idA]);
   else if (e.kind === 'camera') {
-    out.push(['more', 'camera', 'Live video', '', idA]);
+    out.push(['more', 'camera', 'Watch live video', 'Full screen', idA]);
     if (section === 'cameras') {
       const live = (ctx.p.liveCameras || []).includes(id);
-      out.push(['cam-live', 'camera', live ? 'Show snapshot' : 'Show live view', live ? 'Live view is on \u00b7 this display' : 'Snapshot is on \u00b7 this display', idA]);
+      out.push(['cam-live', 'camera', 'Live view', 'Moving picture on this display \u00b7 off shows a snapshot', idA, live]);
     }
     const first = arranged(ctx.p, 'cameras', m.cameras.filter(c => m.entities[c]?.available))[0];
     if (section === 'cameras' && first !== id) out.push(['cam-primary', 'grid', 'Make main view', 'Show it large at the top', idA]);
+    if (section === 'cameras' && m.cameras.some(c => c !== id && m.entities[c]?.available)) out.push(['cam-change', 'swap', 'Change camera', 'Show another one in this spot', idA]);
   }
   if (sc) out.push(sc);
+  if (rm) out.push(rm);
   return out;
 }
 
@@ -7325,7 +8404,8 @@ function menuSheet(ctx, s) {
         <button class="btn primary" data-act="alias-save" data-id="${esc(id)}">Save</button></div>
       <p class="hint">Only this display uses this name. Home Assistant isn't changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(id)}">Use \u201c${esc(s.haName)}\u201d again</button>` : ''}</p>`;
   }
-  const row = (act, i, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>`;
+  // An item's own row: an action, or with a sixth part (on or off) a setting with a switch.
+  const row = (act, i, label, sub, attrs = '', on) => (on == null ? `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>` : menuSwitch(act, i, label, sub, on, attrs));
   const sec = s.section, shortcut = sec === 'shortcuts', homeMedia = sec === 'home-media';
   const own = itemActions(ctx, id, sec).filter(a => !p.locked || !isLockedAct(a[0]));
   const details = e && !own.some(a => a[0] === 'more') ? row('more', 'settings', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'More settings', 'Home Assistant', `data-id="${esc(id)}"`) : '';
@@ -7334,6 +8414,7 @@ function menuSheet(ctx, s) {
   return `${head}<div class="actions-list">
     ${own.map(a => row(...a)).join('')}${own.length ? '<div class="menu-gap"></div>' : ''}
     ${row('rename', 'pencil', 'Rename', alias ? 'Alias set \u00b7 this display only' : 'On this display only', `data-id="${esc(id)}"`)}
+    ${!isArea && PLACEABLE.has(id.split('.')[0]) ? row('place-open', 'home', 'Move to another room', roomName ? `Now in ${roomName}` : 'Choose its room', `data-id="${esc(id)}"`) : ''}
     ${sec === 'thermostats' ? row('page-arrange', 'grip', 'Move', 'Adjust the Climate page', 'data-v="climate"') : sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Move', `Rearrange ${shortcut ? 'shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
     ${shortcut ? row('add-sc', 'plus', 'Add more shortcuts', 'Scripts, scenes, lights & more') : ''}
     ${sec ? row('hide-item', 'eyeoff', shortcut ? 'Remove from shortcuts' : homeMedia ? 'Remove from Home' : 'Hide', shortcut || homeMedia ? shortcut ? 'You can add it again' : 'Add it back with + Add' : sec === 'players' ? 'Everywhere on this display' : sec.startsWith('sensors:') ? 'And leave it out of the room\u2019s reading' : `From ${sectionLabel(m, sec)} on this display`, `data-sec="${esc(sec)}" data-id="${esc(id)}"`) : ''}
@@ -7348,19 +8429,22 @@ const ROOM_PLAYERS = 3;   // a room panel folds the rest away
  * keep this display's order and hiding (the same section as the room's tiles on Home).
  */
 function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false} = {}) {
-  const {m} = ctx, R = m.rooms[roomId];
+  const {m} = ctx, R = roomOf(ctx, roomId);
   if (!R) return '';
   const sec = `room:${roomId}`, ids = roomDeviceIds(ctx, roomId, true);
   const lights = ids.filter(id => m.entities[id].kind === 'light'), fans = ids.filter(id => m.entities[id].kind === 'fan');
   const switches = ids.filter(id => m.entities[id].kind === 'switch'), covers = ids.filter(id => m.entities[id].kind === 'cover');
+  const locks = ids.filter(id => m.entities[id].kind === 'lock'), doors = ids.filter(id => m.entities[id].kind === 'opening');
   const switchesOn = switches.filter(id => m.entities[id].on).length, coversOpen = covers.filter(id => ['open', 'opening'].includes(m.entities[id].state)).length;
   const lines = arranged(ctx.p, sec, (R.readings || []).filter(id => m.readings[id]));
   const real = lights.map(id => m.entities[id]).filter(e => !e.members);
   const lightsOn = real.filter(e => e.on).length, fansOn = fans.filter(id => m.entities[id].on).length;
-  const players = roomPlayersOn(ctx.p, m, roomId), few = players.length > ROOM_PLAYERS + 1 && !showPlayers ? players.slice(0, ROOM_PLAYERS) : players;
+  const players = R.space ? [] : roomPlayersOn(ctx.p, m, roomId), few = players.length > ROOM_PLAYERS + 1 && !showPlayers ? players.slice(0, ROOM_PLAYERS) : players;
   const scenes = arranged(ctx.p, `scenes:${roomId}`, (R.scenes || []).filter(id => m.entities[id])).length || ctx.arrange === `scenes:${roomId}` ? sceneChips(ctx, roomId) : '';
   const anyOn = lightsOn + fansOn > 0;
   const cols = n => (n > 2 ? 3 : 2);
+  // Settings \u2192 Rooms \u2192 Room tiles: Short makes the panel's tiles and players short too
+  const short = ctx.p.roomTiles === 'short';
   // Offline devices fold away behind "N offline" (all show while arranging), so working ones stay on top.
   const arranging = ctx.arrange === sec;
   const group = (title, sub, list) => {
@@ -7370,8 +8454,8 @@ function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false} = {})
     ${shown.length ? `<div class="tiles" ${sectionAttr(sec)} style="grid-template-columns:repeat(${cols(list.length)},1fr)">${roomTiles(ctx, roomId, shown).join('')}</div>` : ''}
     ${fold ? `<button class="chip ghost more-off" data-act="room-offline" aria-expanded="${showOffline}">${icon(showOffline ? 'minus' : 'plus')}${showOffline ? 'Hide' : 'Show'} ${off.length} offline</button>` : ''}</div>`;
   };
-  const own = R.lights.length + R.fans.length + (R.switches || []).length + (R.covers || []).filter(id => !m.entities[id].access).length;
-  const nothing = !ids.length && !lines.length ? `<div class="empty">${own ? 'Everything here is hidden on this display.' : 'No lights, fans, switches or shades in this room.'}</div>` : '';
+  const own = R.space ? R.items.length : R.lights.length + R.fans.length + (R.switches || []).length + (R.covers || []).filter(id => !m.entities[id].access).length;
+  const nothing = !ids.length && !lines.length ? `<div class="empty">${own ? 'Everything here is hidden on this display.' : R.space ? 'Nothing added yet. Hold the card on Home and choose Add devices.' : 'No lights, fans, switches or shades in this room.'}</div>` : '';
   const status = [lightsOn ? `${lightsOn} light${lightsOn === 1 ? '' : 's'} on` : '', fansOn ? `${fansOn} fan${fansOn === 1 ? '' : 's'} on` : '', switchesOn ? `${switchesOn} switch${switchesOn === 1 ? '' : 'es'} on` : '', coversOpen ? `${coversOpen} open` : ''].filter(Boolean).join(' \u00b7 ') || 'Everything is off';
   // The room's readings sit at the right of the title line: temperature at the title's size, humidity under it.
   // Each opens that reading's history graph.
@@ -7379,15 +8463,17 @@ function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false} = {})
   const tv = `${Math.round(R.temperature)}\u00b0`, hv = `${Math.round(R.humidity)}%`;
   const reads = R.temperature != null || R.humidity != null ? `<div class="rs-read">${R.temperature != null ? rd('temperature', tv, tv, 'rs-t num') : ''}${R.humidity != null ? rd('humidity', hv, `${hv} humidity`, 'rs-h') : ''}</div>` : '';
   return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span><div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span></div>${reads}<span class="end" style="display:flex;gap:8px">${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
-    <div class="room-panel">
+    <div class="room-panel" data-tiles="${short ? 'short' : 'large'}">
       ${lights.length ? group('Lights', real.length ? `${lightsOn} of ${real.length} on` : '', lights) : ''}
       ${fans.length ? group('Fans', fansOn ? `${fansOn} on` : 'Off', fans) : ''}
       ${switches.length ? group('Switches', switchesOn ? `${switchesOn} on` : 'Off', switches) : ''}
       ${covers.length ? group('Shades & covers', coversOpen ? `${coversOpen} open` : 'Closed', covers) : ''}
+      ${locks.length ? group('Locks', (n => (n ? `${n} unlocked` : 'Locked'))(locks.filter(id => m.entities[id].locked !== true).length), locks) : ''}
+      ${doors.length ? group('Doors & windows', (n => (n ? `${n} open` : 'Closed'))(doors.filter(id => m.entities[id].open || !m.entities[id].available).length), doors) : ''}
       ${nothing}
       ${lines.length ? `<div class="rs-group" data-key="rs-lines"><div class="sect-t">Sensors</div><div class="rs-lines" ${sectionAttr(sec)}>${lines.map(id => { const x = m.readings[id], b = itemBits(ctx, sec, id); return `<button class="page-row${x.lit ? ' lit' : ''}${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(id)}"`} ${b.attrs} data-key="rl-${esc(id)}${b.on ? '-mv' : ''}">${b.badge}<span class="ic">${entityIcon(x)}</span><b>${esc(x.name)}</b><small class="num">${esc(x.text)}</small>${rowId(id, ctx.p.showIds)}</button>`; }).join('')}</div></div>` : ''}
       ${scenes ? `<div class="rs-group" data-key="rs-scenes"><div class="sect-t">Scenes</div>${scenes}</div>` : ''}
-      ${players.length ? `<div class="rs-group rs-media" data-key="rs-media"><div class="sect-t">Media</div>${few.map(e => playerRow(e, ctx, {hold: `data-hold="${esc(e.id)}" data-sec="players"`, multi: players.length > 1})).join('')}
+      ${players.length ? `<div class="rs-group rs-media" data-key="rs-media"><div class="sect-t">Media</div>${few.map(e => playerRow(e, ctx, {hold: `data-hold="${esc(e.id)}" data-sec="players"`, multi: short || players.length > 1})).join('')}
         ${players.length > ROOM_PLAYERS + 1 ? `<button class="chip ghost more-off" data-act="room-players" aria-expanded="${showPlayers}">${icon(showPlayers ? 'minus' : 'plus')}${showPlayers ? 'Show fewer' : `Show ${players.length - few.length} more`}</button>` : ''}</div>` : ''}
     </div>`;
 }
@@ -7490,7 +8576,7 @@ function exportSheet(s, {displays, own, can}) {
     <div class="sheet-actions"><button class="btn" data-act="export-copy">Copy as text</button>${can.share ? '<button class="btn" data-act="export-share">Share</button>' : ''}${can.save ? `<button class="btn primary" data-act="export-save">${icon('download')}Save file</button>` : ''}</div>`;
 }
 
-const SETTING_WORDS = {dock: 'navigation position (upright)', dockWide: 'navigation position (landscape)', dockPhone: 'navigation position (phone)', defaultPage: 'default page', idleHome: 'return time', skin: 'theme', theme: 'mode', accent: 'accent', tint: 'background', alarm: 'alarm clock', alarmPanel: 'alarm panel', person: 'primary user', layout: 'layout', motion: 'background motion'};
+const SETTING_WORDS = {dock: 'navigation position (upright)', dockWide: 'navigation position (landscape)', dockPhone: 'navigation position (phone)', dockPhoneWide: 'navigation position (phone, landscape)', defaultPage: 'default page', idleHome: 'return time', skin: 'theme', theme: 'mode', accent: 'accent', tint: 'background', alarm: 'alarm clock', alarmPanel: 'alarm panel', person: 'primary user', layout: 'layout', motion: 'background motion'};
 
 /** Choosing a file, then what it would change. `plan` is planImport()'s answer for the file in `s.file`; `skins` and `layouts` name the themes and layouts. */
 function importSheet(s, {m, p, plan, skins, layouts}) {
@@ -7519,6 +8605,52 @@ function importSheet(s, {m, p, plan, skins, layouts}) {
     <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button><button class="btn primary" data-act="import-do" ${s.busy ? 'disabled' : ''}>${s.busy ? 'Importing\u2026' : 'Import'}</button></div>`;
 }
 
+// \u2500\u2500 src/ui/spaces.js
+// The Custom Home room's popups (item 5): Add devices, with a search and kind filters, and naming the card.
+
+
+
+
+const spaceX = `<button class="iconbtn sm" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
+const SPACE_PLACEHOLDER = 'Garden, Doors or At a glance';
+
+/** The list part of Add devices, redrawn on its own while typing. Find a Device's search finds the matches. */
+function spaceAddList(ctx, {q = '', kind = 'all'} = {}) {
+  const items = new Set(ctx.p.spaces?.[0]?.items || []);
+  const found = q.trim() && ctx.find ? findDevices(ctx.find, q, {limit: 200}) : null;
+  const groups = spaceChoices(ctx.m, {q, kind, found});
+  if (!groups.length) return `<div class="empty">${q.trim() ? `Nothing to add matches \u201c${esc(q)}\u201d.` : 'Nothing of this kind in Home Assistant.'}</div>`;
+  const row = e => {
+    const on = items.has(e.id);
+    return `<button class="pick ${on ? 'sel' : ''}" data-act="space-toggle" data-id="${esc(e.id)}" data-key="sp-${esc(e.id)}" aria-pressed="${on}"><span class="ic">${e.kind === 'opening' ? icon(e.where === 'window' ? 'window' : 'door') : entityIcon(e)}</span><span class="t"><b>${esc(e.fullName || e.name)}</b><small>${esc(kindWord(e))}${e.available ? '' : ' \u00b7 Offline'}</small></span><span class="st">${on ? icon('check') : icon('plus')}</span></button>`;
+  };
+  return groups.map(g => `<div class="sect-t">${esc(g.room)}</div>${g.items.map(row).join('')}`).join('');
+}
+
+const kindWord = e => (e.kind === 'cover' ? (e.access ? 'Garage door' : 'Shade') : e.kind === 'opening' ? (e.where === 'window' ? 'Window' : 'Door') : {light: 'Light', fan: 'Fan', switch: 'Switch', lock: 'Lock'}[e.kind] || '');
+
+/** Add devices: what's on the card is checked; a tap adds or takes away. */
+function spaceAddSheet(ctx, s) {
+  const space = ctx.p.spaces?.[0], n = space?.items.length || 0;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('plus')}</span><div><h2>Add devices</h2><span>${esc(space?.name.trim() || 'Custom')} \u00b7 ${n ? `${n} added` : 'from any room'}</span></div><span class="end">${spaceX}</span></div>
+    <label class="search">${icon('search')}<input data-space-search type="search" placeholder="Device, room or entity ID" aria-label="Search devices" autocomplete="off" value="${esc(s.q || '')}"></label>
+    <div class="chips space-kinds">${SPACE_FILTERS.map(([id, label]) => `<button class="chip" data-act="space-kind" data-v="${id}" aria-pressed="${(s.kind || 'all') === id}">${esc(label)}</button>`).join('')}</div>
+    <div class="players-pick space-list" data-space-list>${spaceAddList(ctx, s)}</div>
+    <div class="sheet-actions"><button class="btn primary" data-act="close-sheet">Done</button></div>`;
+}
+
+/** The name field: setup, Settings and the card's Rename use the same words. */
+function spaceNameInput(name, attrs) {
+  return `<input class="field" ${attrs} value="${esc(name || '')}" maxlength="60" placeholder="${esc(SPACE_PLACEHOLDER)}" autocomplete="off" aria-label="What should this be called?">`;
+}
+
+function spaceNameSheet(ctx) {
+  const name = ctx.p.spaces?.[0]?.name || '';
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('pencil')}</span><div><h2>What should this be called?</h2><span>The name under \u201cThis room\u201d on Home</span></div><span class="end">${spaceX}</span></div>
+    <div class="rename">${spaceNameInput(name, 'data-space-name')}<button class="btn primary" data-act="space-name-save">Save</button></div>
+    <p class="hint">Only this display uses this name.</p>`;
+}
+
 // \u2500\u2500 src/ui/climate.js
 // Climate: each thermostat as a dial with its setpoints and modes, and every room's temperature.
 
@@ -7539,12 +8671,28 @@ const isRange = e => e.mode === 'heat_cool' || e.mode === 'auto';
 /** "Upstairs Thermostat" \u2192 "Upstairs"; a name given on this display shows as typed. */
 const shortName = (e, alias) => alias || e.name.replace(/\s*thermostat$/i, '') || e.name;
 
-/** The SVG dial: the track, the setpoint arc, and a dot for the room's current temperature. */
-function dial(e) {
-  const marks = tempMarks(e.unit);
-  const R = 118, cx = 150, cy = 150, a0 = 135, sweep = 270;
-  const vals = [e.current, e.low, e.high, e.target].filter(v => v != null);
-  const min = Math.min(marks.lo, ...vals.map(v => Math.floor(v - 3))), max = Math.max(marks.hi, ...vals.map(v => Math.ceil(v + 3)));
+const DIAL_A0 = 135, DIAL_SWEEP = 270;
+
+/** The dial's scale, {min, max}, from its comfort marks and the values on it. A drag keeps the one it started with. */
+function dialFrame(e) {
+  const marks = tempMarks(e.unit), vals = [e.current, e.low, e.high, e.target].filter(v => v != null);
+  return {min: Math.min(marks.lo, ...vals.map(v => Math.floor(v - 3))), max: Math.max(marks.hi, ...vals.map(v => Math.ceil(v + 3)))};
+}
+
+/** The temperature at a point on the dial (x and y in its 300 \u00d7 300 drawing), on `frame`'s scale. The gap at the bottom goes to the nearer end. */
+function dialValue(x, y, frame) {
+  let rel = ((Math.atan2(y - 150, x - 150) * 180 / Math.PI - DIAL_A0) % 360 + 360) % 360;
+  if (rel > DIAL_SWEEP) rel = rel > DIAL_SWEEP + (360 - DIAL_SWEEP) / 2 ? 0 : DIAL_SWEEP;
+  return frame.min + rel / DIAL_SWEEP * (frame.max - frame.min);
+}
+
+/**
+ * The SVG dial: the track, the setpoint arc, and a dot for the room's current temperature. `frame` is a scale to keep (while dragging).
+ * Each knob has a larger invisible circle around it to drag or focus (arrow keys step it).
+ */
+function dial(e, frame = null) {
+  const R = 118, cx = 150, cy = 150, a0 = DIAL_A0, sweep = DIAL_SWEEP;
+  const {min, max} = frame || dialFrame(e);
   const ang = v => a0 + (Math.min(max, Math.max(min, v)) - min) / (max - min) * sweep;
   const pt = a => [cx + R * Math.cos(a * Math.PI / 180), cy + R * Math.sin(a * Math.PI / 180)];
   const arc = (s, t) => { const [x1, y1] = pt(s), [x2, y2] = pt(t); return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${R} ${R} 0 ${t - s > 180 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`; };
@@ -7558,8 +8706,13 @@ function dial(e) {
   if (on && isRange(e) && e.low != null && e.high != null) seg = `<path d="${arc(ang(e.low), ang(e.high))}" stroke="url(#${gid})" stroke-width="14" fill="none" stroke-linecap="round"/>`;
   else if (on && e.mode === 'heat' && e.target != null) seg = `<path d="${arc(a0, ang(e.target))}" stroke="var(--heat)" stroke-width="14" fill="none" stroke-linecap="round"/>`;
   else if (on && e.mode === 'cool' && e.target != null) seg = `<path d="${arc(ang(e.target), a0 + sweep)}" stroke="var(--cool)" stroke-width="14" fill="none" stroke-linecap="round"/>`;
-  const knob = (v, col) => { if (v == null) return ''; const [x, y] = pt(ang(v)); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="13" fill="var(--glass-solid)" stroke="${col}" stroke-width="4"/>`; };
-  const knobs = !on ? '' : isRange(e) ? knob(e.low, 'var(--heat)') + knob(e.high, 'var(--cool)') : e.mode === 'heat' ? knob(e.target, 'var(--heat)') : e.mode === 'cool' ? knob(e.target, 'var(--cool)') : '';
+  const knob = (v, col, which, label) => {
+    if (v == null) return '';
+    const [x, y] = pt(ang(v)), at = `cx="${x.toFixed(1)}" cy="${y.toFixed(1)}"`;
+    return `<circle ${at} r="13" fill="var(--glass-solid)" stroke="${col}" stroke-width="4"/><circle class="knob" ${at} r="36" fill="transparent" data-knob="${which}" data-id="${esc(e.id)}" tabindex="0" role="slider" aria-label="${label}" aria-valuenow="${v}" aria-valuemin="${e.min}" aria-valuemax="${e.max}"/>`;
+  };
+  const knobs = !on ? '' : isRange(e) ? knob(e.low, 'var(--heat)', 'low', 'Heat to') + knob(e.high, 'var(--cool)', 'high', 'Cool to')
+    : e.mode === 'heat' ? knob(e.target, 'var(--heat)', 'target', 'Heat to') : e.mode === 'cool' ? knob(e.target, 'var(--cool)', 'target', 'Cool to') : '';
   const cur = e.current != null ? pt(ang(e.current)) : null;
   const act = !e.available ? ['Offline', 'var(--ink3)'] : e.mode === 'off' ? ACTION_INFO.off
     : ACTION_INFO[e.action] || ACTION_INFO[{heat: 'heating', cool: 'cooling'}[e.activity]] || ['', 'var(--ink2)'];
@@ -7571,8 +8724,11 @@ function dial(e) {
     <div class="center"><div class="act" style="color:${act[1]}">${act[0]}</div><div class="big num">${e.current != null ? `${tnum(e.current)}\u00b0` : '\u2013'}</div><div class="lbl">${esc(lbl)}</div></div></div>`;
 }
 
-/** `b` is itemBits(): hold the card (not its buttons) for the menu. */
-function thermostatCard(own, b, alias) {
+/**
+ * `b` is itemBits(): hold the card (not its buttons) for the menu. `ui`: {wait (ids with a setpoint about to be sent), frame ({id, min, max}
+ * of a dial being dragged), open (Phone and Mini: the modes and fan row are showing)}.
+ */
+function thermostatCard(own, b, alias, ui = {}) {
   const e = shownClimate(own);
   const sp = (which, label, cls) => `<div class="sp ${cls}"><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="-1" aria-label="Lower">${icon('minus')}</button>
     <div><span>${label}</span><b class="num">${tnum(e[which])}\u00b0</b></div><button class="iconbtn sm" data-act="bump" data-id="${esc(e.id)}" data-w="${which}" data-d="1" aria-label="Raise">${icon('plus')}</button></div>`;
@@ -7582,13 +8738,17 @@ function thermostatCard(own, b, alias) {
   const modes = e.modes.filter(md => MODE_INFO[md]);
   // Tinted only while the equipment is really heating or cooling (hvac_action), never for the selected mode alone.
   const act = e.available && e.mode !== 'off' ? e.activity : null;
-  return `<section class="card tstat${act ? ` running-${act}` : ''}" ${b.attrs} data-key="ts-${esc(e.id)}">
+  const modeRow = e.available && modes.length ? `<div class="seg modes">${modes.map(md => `<button data-act="hvac" data-id="${esc(e.id)}" data-v="${md}" aria-pressed="${e.mode === md}">${icon(MODE_INFO[md][1])}${MODE_INFO[md][0]}</button>`).join('')}</div>` : '';
+  const fanRow = e.available && e.fanModes.length > 1 && e.fanModes.length <= 4 ? `<div class="fanrow"><span>${icon('fan')}Fan</span><div class="seg">${e.fanModes.map(f => `<button data-act="fanmode" data-id="${esc(e.id)}" data-v="${esc(f)}" aria-pressed="${e.fanMode === f}">${esc(f[0].toUpperCase() + f.slice(1))}</button>`).join('')}</div></div>` : '';
+  // Phone and Mini fold the modes and fan row behind More (styles.js); other layouts never show the button.
+  const more = modeRow || fanRow ? `<button class="chip ts-more" data-act="climate-more" aria-expanded="${!!ui.open}"><span style="display:grid;transform:rotate(${ui.open ? -90 : 90}deg)">${icon('chev')}</span>${ui.open ? 'Less' : 'More'}</button>` : '';
+  const frame = ui.frame?.id === e.id ? ui.frame : null;
+  return `<section class="card tstat${act ? ` running-${act}` : ''}${ui.wait?.has(e.id) ? ' wait' : ''}${ui.open ? ' open' : ''}" ${b.attrs} data-key="ts-${esc(e.id)}">
     <div class="card-h"><h3>${esc(shortName(e, alias))}</h3><span class="sub">${e.humidity != null ? `${Math.round(e.humidity)}% humidity` : 'Thermostat'}</span>
       <span class="end"><button class="iconbtn sm" data-act="more" data-id="${esc(e.id)}" aria-label="More settings">${icon('settings')}</button></span></div>
-    ${dial(e)}
+    ${dial(e, frame)}
     <div class="setpts">${pts}</div>
-    ${e.available && modes.length ? `<div class="seg modes">${modes.map(md => `<button data-act="hvac" data-id="${esc(e.id)}" data-v="${md}" aria-pressed="${e.mode === md}">${icon(MODE_INFO[md][1])}${MODE_INFO[md][0]}</button>`).join('')}</div>` : ''}
-    ${e.available && e.fanModes.length > 1 && e.fanModes.length <= 4 ? `<div class="fanrow"><span>${icon('fan')}Fan</span><div class="seg">${e.fanModes.map(f => `<button data-act="fanmode" data-id="${esc(e.id)}" data-v="${esc(f)}" aria-pressed="${e.fanMode === f}">${esc(f[0].toUpperCase() + f.slice(1))}</button>`).join('')}</div></div>` : ''}
+    ${more}<div class="ts-fold">${modeRow}${fanRow}</div>
   </section>`;
 }
 
@@ -7649,7 +8809,8 @@ function renderClimate(ctx) {
     <div class="roomtemps">${groups.map(g => `${g.name ? `<div class="rt-floor">${esc(g.name)}</div>` : ''}<div class="rt-group" ${sectionAttr(g.section)}>${g.rooms.map(r => roomRow(r, lo, hi, itemBits(ctx, g.section, `area.${r.id}`, {grip: true}), marks)).join('')}</div>`).join('')}</div></section>` : '';
   if (!ts.length && !rooms.length) return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1></div><div class="empty">${m.climates.length ? `No thermostats or rooms are on for this display. ${settingsLink('show', 'Pages &amp; Rooms')}` : 'No thermostats or temperature sensors found in Home Assistant.'}</div></div>`;
   const cols = `${ts.length ? `repeat(${Math.min(ts.length, 3)},minmax(0,1fr))` : ''}${roomsCard ? ' 320px' : ''}`;
-  const tstat = t => thermostatCard(t, itemBits(ctx, 'thermostats', t.id), ctx.p?.aliases?.[t.id]);
+  const ui = {...ctx.climateUi, open: !!ctx.p?.climateOpen};
+  const tstat = t => thermostatCard(t, itemBits(ctx, 'thermostats', t.id), ctx.p?.aliases?.[t.id], ui);
   const own = pageGrid(ctx, 'climate', climateBlocks(ctx), 'climate', ids => ids.map(id => (id === 'card.rooms' ? roomsCard : tstat(m.entities[id]))).join(''));
   return `<div class="view" data-key="climate"><div class="page-h"><h1>Climate</h1><span class="sub">${esc(sub)}</span></div>
     ${own || `<div class="climate" style="--cols:${cols}">${ts.map(tstat).join('')}${roomsCard}</div>`}</div>`;
@@ -7758,6 +8919,12 @@ function bigPlayer(e, {hassUrl, now, m, p, release = e.release, detectedTrack}) 
     <div class="vol">${volumeRow(e, {tapSet: true, big: true, m})}</div>`;
 }
 
+/** The full player for one speaker or TV, as a popup: opened from its card on Home or in a room. The same controls as Media's large player. */
+function playerSheet(e, ctx) {
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</span><div><h2>${esc(e.name)}</h2><span>${esc(ctx.m.rooms[e.room]?.name || 'Speakers & TVs')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="bigplayer sheet-player" data-key="sp-${esc(e.id)}">${bigPlayer(e, ctx)}</div>`;
+}
+
 /** Media's blocks: the large player, and the list of speakers and TVs. */
 function mediaBlocks({layout}) {
   const ids = ['card.player', 'card.players'];
@@ -7795,7 +8962,6 @@ function renderMedia(ctx) {
 
 
 
-
 const ALARM_TEXT = {disarmed: 'Disarmed', armed_home: 'Armed home', armed_away: 'Armed away', armed_night: 'Armed night', armed_vacation: 'Armed vacation',
   arming: 'Arming\u2026', pending: 'Entry delay', triggered: 'Triggered!', disarming: 'Disarming\u2026'};
 // How long something has been open: "just now", "12 min", "2 h 5 min", "3 d".
@@ -7807,19 +8973,24 @@ const ago = (t, now) => {
   return `${Math.floor(mins / 1440)} d`;
 };
 
+/** Home Assistant's card for a camera's live video: picture-entity with camera_view live. Name and state are off (the tile
+ * shows its own), and taps reach the tile underneath. Its plain picture card ignores camera_view and draws nothing. */
+const liveCameraCard = id => ({type: 'picture-entity', entity: id, camera_view: 'live', show_name: false, show_state: false, tap_action: {action: 'none'}, hold_action: {action: 'none'}});
+
 function camTile(e, ctx) {
-  const {hassUrl, now, camTick} = ctx, b = itemBits(ctx, 'cameras', e.id);
+  const {hassUrl, camTick} = ctx, b = itemBits(ctx, 'cameras', e.id);
   const live = (ctx.p.liveCameras || []).includes(e.id);
   const src = e.picture ? `${hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${camTick}` : '';
   return `<button class="cam${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(e.id)}"`} ${b.attrs} data-key="cam-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
     <span class="nofeed">${icon('camera')}</span>${src ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
     ${live ? `<span class="cam-stream" data-camera-stream="${esc(e.id)}" data-keep></span>` : ''}
-    <span class="ts">${live ? 'LIVE' : timeText(now, ctx.use24)}</span>
-    <span class="lbl">${esc(e.name)}<small>${live ? 'Live view' : 'Tap for live video'}</small></span></button>`;
+    ${live ? '<span class="ts live"><i></i>LIVE</span>' : ''}
+    <span class="lbl">${esc(e.name)}</span></button>`;
 }
 
 // Each row takes `b` = itemBits(): hold for the menu, or a grip to drag while its section is arranged.
-const rowOpen = (cls, e, b, key) => `<div class="lockrow ${cls}${b.cls}" ${b.attrs} data-key="${key}-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}`;
+// A tap anywhere on a row but its buttons opens the device's history (statehistory.js); not while arranging.
+const rowOpen = (cls, e, b, key) => `<div class="lockrow ${cls}${b.cls}" ${b.on ? '' : `data-act="state-history" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.fullName || e.name}: history`)}"`} ${b.attrs} data-key="${key}-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}`;
 const rowEnd = (b, buttons) => `${b.on ? b.grip : buttons}</div>`;
 
 function lockRow(e, b) {
@@ -7901,81 +9072,6 @@ function renderSecurity(ctx) {
   const own = pageGrid(ctx, 'security', securityBlocks(ctx), 'security', ids => cardRuns(ids, id => id === CAMS).map(run => (run[0] === CAMS ? cameras : listCards(run, `sec-${run[0].slice(5)}`))).join(''));
   return `<div class="view" data-key="security"><div class="page-h"><h1>Security</h1><span class="sub">${real.length ? `${real.length} item${real.length > 1 ? 's need' : ' needs'} attention` : 'Everything is secure'}</span></div>
     ${own || `<div class="security ${cams.length ? '' : 'nocams'}">${cameras}${listCards(Object.keys(parts), 'sec-list')}</div>`}</div>`;
-}
-
-// \u2500\u2500 src/ui/calendar.js
-// Calendar: the month with busy days marked, and the events of the chosen day (or what's coming up).
-
-
-
-
-
-
-const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-
-/** The 6-week grid (Sunday first) that shows `month` (any date in it). */
-function monthGrid(month) {
-  const first = new Date(month.getFullYear(), month.getMonth(), 1);
-  const start = new Date(first); start.setDate(1 - first.getDay());
-  return Array.from({length: 42}, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
-}
-
-/**
- * Days an event covers. Home Assistant's end is the first moment after the event, for timed and all-day events alike, so one
- * that ends at midnight isn't on the day that starts then. Without a usable end, the event is on the day it starts.
- */
-function eventDays(e) {
-  const out = [], last = new Date(Math.max(+e.start, +e.end - 1 || 0));
-  for (let d = startOfDay(e.start); d <= last && out.length < 62; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) out.push(dayKey(d));
-  return out.length ? out : [dayKey(e.start)];
-}
-
-function dayLabel(d, now) {
-  const diff = Math.round((startOfDay(d) - startOfDay(now)) / 864e5);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Tomorrow';
-  if (diff === -1) return 'Yesterday';
-  return d.toLocaleDateString('en-US', {weekday: 'long', month: 'short', day: 'numeric'});
-}
-
-function evRow(e, use24) {
-  const time = e.allDay ? 'All day' : `${timeText(e.start, use24)} \u2013 ${timeText(e.end, use24)}`;
-  return `<div class="ev" style="--c:${e.color}" data-key="ce-${esc(e.key)}"><span class="bar"></span><div><b>${esc(e.title)}</b><span>${esc(time)}${e.where ? ` \u00b7 ${esc(e.where)}` : ''}</span></div><div class="when">${esc(e.calendar)}</div></div>`;
-}
-
-/** Calendar's blocks: the month, and the events. */
-function calendarBlocks({layout}) {
-  const ids = ['card.month', 'card.events'], kind = layout?.name;
-  return {items: {'card.month': {name: 'Month', icon: 'calendar', px: kind === 'mini' ? 240 : 330}, 'card.events': {name: 'Events', icon: 'tasks'}}, std: isStacked(kind) ? [ids] : padColumns(ids.map(id => [id]), kind === 'wide' ? 3 : 2)};
-}
-
-function renderCalendar(ctx) {
-  const {m, now, use24, cal} = ctx;
-  const month = cal.month, grid = monthGrid(month);
-  const byDay = new Map();
-  for (const e of cal.events) for (const k of eventDays(e)) (byDay.get(k) || byDay.set(k, []).get(k)).push(e);
-  const today = dayKey(now), sel = cal.day;
-  let groups;
-  if (sel) {
-    const d = grid.find(x => dayKey(x) === sel) || now;
-    groups = [[d, byDay.get(sel) || []]];
-  } else {
-    const thisMonth = month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth();
-    const from = thisMonth ? startOfDay(now) : new Date(month.getFullYear(), month.getMonth(), 1);
-    groups = grid.filter(d => d >= from && (d.getMonth() === month.getMonth() || thisMonth)).map(d => [d, byDay.get(dayKey(d)) || []]).filter(([, evs]) => evs.length);
-  }
-  const used = [...new Set(cal.events.map(e => e.calendarId))];
-  const legend = m.calendars.filter(c => used.includes(c.id));
-  const monthCard = `<section class="card" data-key="cal-month"><div class="card-h"><h3>${month.toLocaleDateString('en-US', {month: 'long', year: 'numeric'})}</h3></div><div class="month">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => `<div class="dow">${x}</div>`).join('')}
-      ${grid.map(d => { const k = dayKey(d); return `<button data-act="cal-day" data-v="${k}" class="${d.getMonth() !== month.getMonth() ? 'out' : ''} ${k === today ? 'today' : ''} ${byDay.has(k) ? 'has' : ''} ${k === sel ? 'picked' : ''}">${d.getDate()}</button>`; }).join('')}</div>
-      ${legend.length ? `<div class="legend">${legend.map(c => `<div style="--c:${colorFor(c.id)}"><i></i>${esc(c.name)}</div>`).join('')}</div>` : ''}</section>`;
-  const eventsCard = `<section class="card scroll" data-key="cal-list">${cal.loading && !cal.events.length ? '<div class="empty">Loading\u2026</div>'
-      : groups.length ? groups.map(([d, evs]) => `<div class="day"><h4>${esc(dayLabel(d, now))}</h4>${evs.length ? evs.map(e => evRow(e, use24)).join('') : '<div class="empty" style="padding:8px 4px">Nothing planned.</div>'}</div>`).join('')
-      : `<div class="empty">${m.calendars.length ? 'Nothing on the calendar.' : 'No calendars in Home Assistant yet.'}</div>`}</section>`;
-  return `<div class="view" data-key="calendar"><div class="page-h"><h1>Calendar</h1>
-    <div class="end"><button class="iconbtn sm" data-act="cal-month" data-d="-1" aria-label="Previous month"><span style="display:grid;transform:scaleX(-1)">${icon('chev')}</span></button><button class="chip" data-act="cal-today">Today</button><button class="iconbtn sm" data-act="cal-month" data-d="1" aria-label="Next month">${icon('chev')}</button></div></div>
-  ${pageGrid(ctx, 'calendar', calendarBlocks(ctx), 'cal', ids => ids.map(id => (id === 'card.month' ? monthCard : eventsCard)).join('')) || `<div class="cal">${monthCard}${eventsCard}</div>`}</div>`;
 }
 
 // \u2500\u2500 src/ui/tasks.js
@@ -8157,8 +9253,7 @@ function haPageSheet(s) {
 
 
 
-
-const PAGE_BLOCKS = {rooms: roomsBlocks, climate: climateBlocks, media: mediaBlocks, security: securityBlocks, calendar: calendarBlocks, tasks: tasksBlocks, alerts: alertsBlocks};
+const PAGE_BLOCKS = {rooms: roomsBlocks, climate: climateBlocks, media: mediaBlocks, security: securityBlocks, tasks: tasksBlocks, alerts: alertsBlocks};
 /** Which of Settings' sections belongs to a page. */
 const pageInfo = page => PAGES.find(([id]) => id === page);
 
@@ -8195,8 +9290,33 @@ function pageLayoutRow(ctx, page, why = 'There\u2019s only one thing on this pag
   return `<div class="set-row inline" data-key="layout-${page}"><div><b>Page layout</b><span>${can ? `${moved ? 'Your own arrangement' : 'Standard'} \u00b7 or hold an open part of the page` : why}</span></div>${can ? `<span class="row-end">${moved ? `<button class="chip ghost" ${resetAct(page)}>Reset</button>` : ''}<button class="chip" ${adjustAct(page)}>${icon('grip')}Adjust</button></span>` : ''}</div>`;
 }
 
+// \u2500\u2500 src/ui/calmark.js
+// Whose calendar an event is from: a dot in the calendar's color and a short name. Clock Mode uses it; the Calendar page can too.
+
+/** A calendar's name, short enough for a tag: "Mia's Calendar" \u2192 "Mia", "Family calendar" \u2192 "Family". At most 12 characters. */
+function calendarShortName(name) {
+  const s = String(name || '').replace(/\bcalendar\b/gi, '').replace(/['\u2019]s\s*$/i, '').replace(/\s+/g, ' ').trim() || String(name || '').trim();
+  return s.length > 12 ? `${s.slice(0, 11).trimEnd()}\u2026` : s;
+}
+
+/** Does this display show events from more than one calendar? With just one, there is nothing to tell apart. */
+function severalCalendars(m, p) {
+  const off = p.calendarsOff || [];
+  return (m.calendars || []).filter(c => !off.includes(c.id)).length > 1;
+}
+
+/** The marker's two parts for an event ({calendar, color}): the dot goes before the title, the tag after it. */
+function calendarMark(e) {
+  return {
+    dot: `<i class="cal-dot" style="--c:${esc(e.color || 'currentColor')}" aria-hidden="true"></i>`,
+    tag: `<small class="cal-tag" title="${esc(e.calendar || '')}">${esc(calendarShortName(e.calendar))}</small>`,
+  };
+}
+
 // \u2500\u2500 src/ui/clock.js
 // Clock Mode's screen, its Settings card and its quick-action list. Returns HTML; index.js opens, moves and closes it.
+
+
 
 
 
@@ -8225,14 +9345,23 @@ function clockFace(ctx) {
   // The same calendars as Home's Up next: the ones on for this display, and none with the Calendar page off.
   const max = ctx.layout.tiny ? 1 : ctx.layout.name === 'mini' ? 2 : MAX_EVENTS;
   const evs = c.events && hasService(p, 'calendar') ? (ctx.events || []).filter(e => e.end > now).slice(0, max) : [];
+  const several = evs.length > 0 && severalCalendars(ctx.m || {}, p);
   return `<div class="ck-time num">${clockParts(now, use24).time}</div>
     ${sub ? `<div class="ck-sub">${sub}</div>` : ''}
-    ${evs.length ? `<div class="ck-events">${evs.map(e => `<div data-key="ck-${esc(e.key)}"><span class="num">${esc(whenText(e, now, use24))}</span><b>${esc(e.title)}</b></div>`).join('')}</div>` : ''}`;
+    ${clockTimers(ctx)}
+    ${evs.length ? `<div class="ck-events">${evs.map(e => clockEvent(e, now, use24, several)).join('')}</div>` : ''}`;
+}
+
+// One event: its time and title, and with several calendars on, whose calendar it's from (a dot and a short name).
+function clockEvent(e, now, use24, several) {
+  const mark = several ? calendarMark(e) : null;
+  return `<div data-key="ck-${esc(e.key)}"><span class="num">${esc(whenText(e, now, use24))}</span>${mark ? mark.dot : ''}<b>${esc(e.title)}</b>${mark ? mark.tag : ''}</div>`;
 }
 
 /** A quick action's name and icon, or null when it isn't available here (no Home room, or the entity is gone). */
 function actionItem({m, p}, id) {
   if (id === LIGHTS_OFF) return m.rooms[p.room]?.lights.length ? {id, name: 'Lights off', icon: icon('power')} : null;
+  if (id === TIMER_ACTION) return p.timersOn === false ? null : {id, name: 'Timer', icon: icon('clock')};
   const e = m.entities[id];
   return e ? {id, e, name: itemName(m, id), icon: entityIcon(e)} : null;
 }
@@ -8240,7 +9369,7 @@ function clockActionItems(ctx) { return clockActions(ctx.p.clock).map(id => acti
 
 /** The buttons along the bottom, shown after a tap: the quick actions, then the way out. */
 function clockControls(ctx) {
-  return `${clockActionItems(ctx).map(({id, e, name, icon: ic}) => `<button class="${e?.on ? 'on' : ''}" data-act="${id === LIGHTS_OFF ? 'clock-lights-off' : 'run'}" data-id="${esc(id)}" data-key="cka-${esc(id)}" ${e && !e.available ? 'disabled' : ''}>${ic}<span>${esc(name)}</span></button>`).join('')}
+  return `${clockActionItems(ctx).map(({id, e, name, icon: ic}) => `<button class="${e?.on ? 'on' : ''}" data-act="${id === LIGHTS_OFF ? 'clock-lights-off' : id === TIMER_ACTION ? 'clock-timer' : 'run'}" data-id="${esc(id)}" data-key="cka-${esc(id)}" ${e && !e.available ? 'disabled' : ''}>${ic}<span>${esc(name)}</span></button>`).join('')}
     <button class="ck-exit" data-act="clock-exit" data-key="ck-exit">${icon('x')}<span>Exit Clock Mode</span></button>`;
 }
 
@@ -8266,7 +9395,7 @@ function clockCard(ctx) {
   const when = c.from === c.to ? 'All day' : `${clockTimeText(c.from, use24)} to ${clockTimeText(c.to, use24)}${c.from > c.to ? ' the next day' : ''}`;
   const calOff = !hasService(p, 'calendar') || !m.calendars.length;
   return `<section class="card" data-key="clock-card">
-        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? 'More, then Clock Mode' : 'the frog icon'} on any page</span></div><button class="chip" data-act="clock">${icon('moon')}Open now</button></div>
+        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? (ctx.p.navScroll ? 'the moon at the top of Home' : 'More, then Clock Mode') : 'the frog icon'} on any page</span></div><button class="chip" data-act="clock">${icon('moon')}Open now</button></div>
         <div class="set-row"><div><b>Use as screensaver</b><span>${saver}</span></div>
           <div class="seg">${CLOCK_IDLE.map(v => `<button data-act="clock-set" data-k="idle" data-v="${v}" aria-pressed="${c.idle === v}">${idleWords(v)}</button>`).join('')}</div></div>
         ${clockSwitch('schedule', c.schedule, 'Schedule', c.schedule ? `${when} \u00b7 if you close it early, it returns after 5 min without a tap` : 'Off \u00b7 opens and closes Clock Mode at set times')}
@@ -8278,6 +9407,7 @@ function clockCard(ctx) {
         ${clockSwitch('weather', c.weather, 'Weather', 'The temperature and conditions outside')}
         ${clockSwitch('events', c.events, 'Upcoming events', calOff ? 'None to show \u00b7 the Calendar page is off, or there are no calendars' : 'From the calendars on for this display')}
         <div class="set-row inline"><div><b>Quick actions</b><span>${acts.length ? esc(acts.map(a => a.name).join(' \u00b7 ')) : 'None'} \u00b7 tap the clock to show them</span></div><button class="chip" data-act="clock-actions">${icon('plus')}Choose</button></div>
+        ${clockSwitch('tapClose', c.tapClose, 'Tap anywhere to close', !c.tapClose ? 'Off \u00b7 close it with Exit Clock Mode' : acts.length ? 'The first tap shows the buttons, the next one outside them closes \u00b7 the buttons never close it' : 'One tap closes it \u00b7 there are no quick actions to show')}
       </section>
       <section class="card">
         <div class="card-h"><h3>Screen</h3></div>
@@ -8289,7 +9419,12 @@ function clockCard(ctx) {
 /** What Home's shortcut picker shows when it's choosing quick actions: its own title and count, and the built-in Lights off first. */
 function clockPicker(m, p) {
   const chosen = clockActionItems({m, p}).map(a => a.id);
-  return {title: 'Clock Mode quick actions', note: `<b>${chosen.length}</b> of up to ${CLOCK_MAX_ACTIONS}`, lead: lightsOffPick(m, p, chosen)};
+  return {title: 'Clock Mode quick actions', note: `<b>${chosen.length}</b> of up to ${CLOCK_MAX_ACTIONS}`, lead: lightsOffPick(m, p, chosen) + timerPick(chosen)};
+}
+
+function timerPick(chosen) {
+  const on = chosen.includes(TIMER_ACTION);
+  return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${TIMER_ACTION}"><span class="ic">${icon('clock')}</span><span style="min-width:0"><b>Timer</b><small>Leaves Clock Mode and opens the Timer</small></span><span class="st">${on ? icon('check') : ''}</span></button>`;
 }
 
 function lightsOffPick(m, p, chosen) {
@@ -8341,6 +9476,14 @@ function quickReview(s, m) {
     const name = itemName(m, i.id), room = i.sec === 'players' && m.rooms[m.entities[i.id]?.room]?.name;
     return room && !name.toLowerCase().includes(room.toLowerCase()) ? `${room} \u00b7 ${name}` : name;
   };
+  // Settings' Devices row (Adjust) shows only these; setup's review shows them after pages and rooms.
+  const devices = () => `${heading('Devices', s.quick === 'adjust' ? 'On the pages and rooms this display shows' : 'On the pages and rooms above')}
+    ${groups.map(g => {
+      const on = g.items.map(i => i.on), shown = open.includes(g.key);
+      return `<div class="q-group" data-key="qg-${esc(g.key)}"><button class="page-row" data-act="quick-open" data-v="${esc(g.key)}" aria-expanded="${shown}"><b>${esc(g.title)}</b><small>${on.filter(Boolean).length} of ${on.length} on</small>${icon(shown ? 'up' : 'down')}</button>
+        ${shown ? `<div class="q-items"><div class="pickrooms">${g.items.map(i => toggle('item', i.id, i.on, label(i), {sec: i.sec})).join('')}</div>${g.items.length > 3 && g.key !== 'shortcuts' ? allButton('group', g.key, on) : ''}</div>` : ''}</div>`;
+    }).join('')}`;
+  if (s.quick === 'adjust') return `<div class="quick">${groups.length ? devices() : '<div class="empty">No devices on the pages and rooms this display shows.</div>'}</div>`;
   return `<div class="quick">
     ${heading('Pages', 'Home and Settings always show')}
     <div class="pickrooms">${pages.map(([k, n, ic]) => toggle('page', k, hasService(p, k), n, {ic})).join('')}</div>${off}
@@ -8348,21 +9491,16 @@ function quickReview(s, m) {
     <div class="q-sub">${roomNote}</div>
     ${floorRooms(m).map(([fid, name, rs]) => `<div data-key="qf-${esc(fid)}"><div class="floor-t">${esc(name)}</div><div class="pickrooms">${rs.map(id => (id === p.room && roomOn(p, m, id)
       ? `<span class="chip qt own" data-key="q-room-${esc(id)}-home">${icon('home')}<span>${esc(m.rooms[id].name)}</span><small>Home room</small></span>` : toggle('room', id, roomOn(p, m, id), m.rooms[id].name))).join('')}</div></div>`).join('')}` : ''}
-    ${groups.length ? heading('Devices', 'On the pages and rooms above') : ''}
-    ${groups.map(g => {
-      const on = g.items.map(i => i.on), shown = open.includes(g.key);
-      return `<div class="q-group" data-key="qg-${esc(g.key)}"><button class="page-row" data-act="quick-open" data-v="${esc(g.key)}" aria-expanded="${shown}"><b>${esc(g.title)}</b><small>${on.filter(Boolean).length} of ${on.length} on</small>${icon(shown ? 'up' : 'down')}</button>
-        ${shown ? `<div class="q-items"><div class="pickrooms">${g.items.map(i => toggle('item', i.id, i.on, label(i), {sec: i.sec})).join('')}</div>${g.items.length > 3 && g.key !== 'shortcuts' ? allButton('group', g.key, on) : ''}</div>` : ''}</div>`;
-    }).join('')}
+    ${groups.length ? devices() : ''}
   </div>`;
 }
 
 /** Settings: which preset this display started from, with the same review one tap away. */
 function quickCard(m, p) {
-  const rooms = Object.keys(m.rooms), shown = rooms.filter(id => roomOn(p, m, id)).length, pages = PAGES.filter(([k]) => k === 'home' || hasService(p, k)).length;
+  const devices = quickGroups(p, m).flatMap(g => g.items);
   return `<section class="card" data-key="quick-card">
-        <div class="card-h"><h3>Quick Setup</h3><span class="sub">Everything below, and devices, in one review</span></div>
-        <div class="set-row inline"><div><b>Pages, rooms and devices</b><span>${pages} of ${PAGES.length} pages \u00b7 ${shown} of ${rooms.length} rooms</span></div><button class="chip" data-act="quick-adjust">Adjust</button></div>
+        <div class="card-h"><h3>Quick Setup</h3><span class="sub">The devices on the pages and rooms above, and the preset this display started from</span></div>
+        <div class="set-row inline"><div><b>Devices</b><span>${devices.filter(i => i.on).length} of ${devices.length} on \u00b7 lights, thermostats, cameras and more</span></div><button class="chip" data-act="quick-adjust">Adjust</button></div>
         <div class="set-row inline"><div><b>Preset</b><span>${p.preset ? `Started from ${esc(PRESETS[p.preset].label)}` : 'None chosen'} \u00b7 you review the changes before they apply</span></div><button class="chip" data-act="quick-preset">${p.preset ? 'Change' : 'Choose'}</button></div>
       </section>`;
 }
@@ -8626,9 +9764,9 @@ function foundSheet(ctx, id) {
     domain === 'media_player' ? row('data-act="player-add-open"', 'plus', 'Choose speakers & TVs', 'The full list') : '',
     temp ? row(`data-act="reading-rooms" ${idA} data-k="${cls}"`, cls === 'humidity' ? 'droplet' : 'thermo', `Use it for a room\u2019s ${cls}`, 'Choose the room') : '',
     temp && cls === 'temperature' && p.inside !== id ? row(`data-act="source" data-k="inside" data-v="${esc(id)}"`, 'home', 'Use it for the Inside tile', 'On Home') : '',
-    m.contacts?.some(c => c.id === id) ? row(`data-act="contact-open" ${idA}`, 'door', 'What is it on?', 'A door, a window or something else') : '',
+    m.contacts?.some(c => c.id === id) ? row(`data-act="contact-open" ${idA}`, 'door', 'Move to\u2026', 'Outside doors & windows, Inside doors, or left out') : '',
     PLACEABLE.has(domain) ? row(`data-act="place-open" ${idA}`, 'grid', byHand || (w.state === 'on' && m.entities[id]?.room) ? 'Change its room' : 'Add to a room', byHand ? (m.rooms[p.placed[id]]?.name || 'No room') : 'On this display') : '',
-    SHORTCUTTABLE.has(domain) ? row(`data-act="shortcut-toggle" ${idA}`, p.shortcuts.includes(id) ? 'check' : 'plus', p.shortcuts.includes(id) ? 'Remove from shortcuts' : 'Add to shortcuts', p.shortcuts.includes(id) ? 'On Home now' : 'On this display\u2019s Home') : '',
+    SHORTCUTTABLE.has(domain) ? menuSwitch('shortcut-toggle', 'sparkle', 'On Home\u2019s shortcuts', 'On this display\u2019s Home', p.shortcuts.includes(id), idA) : '',
     m.vehicles?.[id] ? row(`data-act="vehicle-set" ${idA} data-v="house"`, 'home', 'It\u2019s part of the house', 'Not a car') : reg.device_id && (p.vehicleKinds?.[reg.device_id] === 'house' || ['climate', 'lock'].includes(domain)) ? row(`data-act="vehicle-set" ${idA} data-v="car"`, 'eyeoff', 'It\u2019s part of a car', 'Leave it out of the house') : '',
     byHand ? row(`data-act="place-undo" ${idA}`, 'minus', 'Undo adding it', 'Back to automatic') : '',
     known ? row(`data-act="rename" ${idA}`, 'pencil', 'Rename', p.aliases[id] ? 'Renamed \u00b7 this display only' : 'On this display only') : '',
@@ -8640,13 +9778,41 @@ function foundSheet(ctx, id) {
     <div class="sect-t">Details</div><div class="kv">${facts.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('')}</div>`;
 }
 
-/** Which room an added device goes in, or which room's reading a sensor gives (`kind`). */
-function pickRoomSheet({m, p}, {id, kind = null}) {
+/**
+ * Which room an added device goes in, or which room's reading a sensor gives (`kind`). A move is on this display only; an admin can
+ * also move it in Home Assistant (`s.ha`), which asks first (`s.ask`, the room) and, when its device has other entities, whether to move them too.
+ * `move`: what the move would touch in Home Assistant ({device, others, own}), from `moveInfo()`.
+ */
+function pickRoomSheet({m, p, admin = false, move = null}, {id, kind = null, ha = false, ask = null, busy = false}) {
   const name = p.aliases[id] || m.entities[id]?.name || m.sensors?.[id]?.name || m.readings?.[id]?.name || id, now = kind ? null : p.placed?.[id] ?? m.entities[id]?.room;
+  if (ask && !kind && m.rooms[ask]) return askMoveSheet(name, m.rooms[ask].name, move, busy);
   const row = r => pickRow(`data-act="${kind ? 'reading-set' : 'place'}" data-id="${esc(id)}" data-room="${esc(r)}" ${kind ? `data-k="${kind}"` : ''} data-key="pr-${esc(r)}"`, kind ? p.roomSensors?.[`${r}|${kind}`] === id : now === r, roomIcon(m.rooms[r].name), m.rooms[r].name, '');
   const floors = floorRooms(m);
-  return `${headOf('grid', kind ? `Whose ${kind} is it?` : 'Which room?', `${name} \u00b7 on this display only`)}
+  const where = kind ? '' : admin
+    ? `<div class="actions-list place-ha">${menuSwitch('place-ha', 'home', 'Also move it in Home Assistant', 'Changes its room in Home Assistant itself, so every dashboard, automation and voice assistant that uses rooms sees the change', ha, `data-id="${esc(id)}"`)}</div>`
+    : '<p class="set-note place-ha">Moving it in Home Assistant itself needs an administrator. Ask yours to do it.</p>';
+  return `${headOf('grid', kind ? `Whose ${kind} is it?` : 'Which room?', `${name} \u00b7 ${ha && !kind ? 'in Home Assistant too' : 'on this display only'}`)}${where}
     <div class="players-pick">${floors.length ? floors.map(([, title, rs]) => `<div class="sect-t">${esc(title)}</div>${rs.map(row).join('')}`).join('') : '<div class="empty">Home Assistant has no areas yet. Add some there first.</div>'}</div>`;
+}
+
+/** What moving an entity in Home Assistant touches: its device, the device's other entities that take their room from it, and its own room if it has one. */
+function moveInfo(id, entities = [], devices = [], states = {}) {
+  const reg = entities.find(e => e.entity_id === id), dev = reg?.device_id ? devices.find(d => d.id === reg.device_id) : null;
+  const others = dev ? entities.filter(e => e.device_id === dev.id && e.entity_id !== id && !e.area_id).map(e => states[e.entity_id]?.attributes?.friendly_name || e.name || e.entity_id) : [];
+  return {device: dev ? {id: dev.id, name: dev.name || dev.rawName || 'its device'} : null, others, own: reg?.area_id || null};
+}
+
+const nameList = (xs, max = 4) => (xs.length > max ? `${xs.slice(0, max).join(', ')} and ${xs.length - max} more` : xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0] || '');
+
+/** The step before a move in Home Assistant: Cancel, or Move (the whole device, or just this one, when the device has others). */
+function askMoveSheet(name, room, move, busy) {
+  const others = move?.others || [], dis = busy ? 'disabled' : '';
+  const btn = (v, label, cls = 'primary') => `<button class="btn ${cls}" data-act="place-ha-do" data-v="${v}" ${dis}>${esc(label)}</button>`;
+  const single = move?.device && !move.own ? 'device' : 'entity';
+  return `${headOf('home', 'Move it in Home Assistant?', `${name} \u2192 ${room}`)}
+    <p class="set-note">This changes its room in Home Assistant itself, not just on this display. Every dashboard, automation and voice assistant that uses rooms will see the change.</p>
+    ${others.length ? `<p class="set-note">It\u2019s part of <b>${esc(move.device.name)}</b>, which also has ${others.length === 1 ? 'one other entity' : `${others.length} other entities`}: ${esc(nameList(others))}. Moving the whole device moves ${others.length === 1 ? 'it' : 'them'} too.</p>` : ''}
+    <div class="sheet-actions" data-key="place-ha-ask"><button class="btn" data-act="place-ha-cancel" ${dis}>Cancel</button>${others.length ? `${btn('entity', 'Just this one', '')}${btn('device', 'The whole device')}` : btn(single, busy ? 'Moving\u2026' : 'Move')}</div>`;
 }
 
 /** A room's temperature or humidity: automatic, or one sensor. Those left out say why. */
@@ -8665,22 +9831,25 @@ function roomSensorSheet({m, p, units}, {room, kind = 'temperature'}) {
     ${chosen && !m.sensors[chosen] ? '<p class="set-note">The sensor chosen here isn\u2019t in Home Assistant now, so the room is automatic until it\u2019s back.</p>' : ''}`;
 }
 
-const guessWords = c => (c.guess ? CONTACT_WORDS[c.guess][0] : CONTACT_WORDS.none[0]);
+const guessWords = c => (c.labeled ? `${CONTACT_WORDS[c.labeled][0]}, from its label in Home Assistant` : `${c.guess ? CONTACT_WORDS[c.guess][0] : CONTACT_WORDS.none[0]}, judging by its name`);
 
 /** What a door or window sensor is on. The guess comes from its name; a choice here replaces it on this display. */
 function contactSheet({m, p}, id) {
   const c = m.contacts?.find(x => x.id === id);
   if (!c) return '';
   const set = p.contactKinds?.[id] || '';
-  return `${headOf('door', c.name, 'What this sensor is on, for this display')}
-    <div class="players-pick">${pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v=""`, !set, 'sparkle', 'Automatic', `${guessWords(c)}, judging by its name`)}
-      ${Object.entries(CONTACT_WORDS).map(([k, [name, note, ic]]) => pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v="${k}"`, set === k, ic, name, note, true)).join('')}</div>${p.showIds ? menuIdLine(id) : ''}`;
+  return `${headOf('door', c.name, 'Which Security section it\u2019s in, on this display')}
+    <div class="players-pick">${pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v=""`, !set, 'sparkle', 'Automatic', guessWords(c))}
+      ${Object.entries(CONTACT_WORDS).map(([k, [name, note, ic]]) => pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v="${k}"`, set === k, ic, name, `${k === 'none' ? '' : `In ${CONTACT_SECTIONS[k]} \u00b7 `}${note}`, true)).join('')}</div>
+    <p class="set-note">To set it for every display, give the sensor a label in Home Assistant named Outside door, Inside door, Window or Not a door. A choice here still wins on this display.</p>${p.showIds ? menuIdLine(id) : ''}`;
 }
 
 // \u2500\u2500 src/ui/settings.js
 // Settings for this display: an overview that lists every section with its current state, and one page per section (SETTINGS_PAGES).
 // Device holds what applies to the whole display; Pages & features has one section for each part of the dashboard with settings
 // of its own. Wide screens show the list and the open section side by side; the rest show one at a time, with Back.
+
+
 
 
 
@@ -8730,14 +9899,35 @@ function personRow(m, p) {
 
 const seg = (k, cur, choices) => `<div class="seg">${choices.map(([v, n]) => `<button data-act="set" data-k="${k}" data-v="${v}" aria-pressed="${String(cur) === String(v)}">${n}</button>`).join('')}</div>`;
 
+/** A switch for one Home feature; `v` is what a tap saves. The feature's own options show under it only while it's on. */
+const homeSwitch = (k, on, v, name, note) => `<div class="set-row inline"><div><b>${name}</b><span>${note}</span></div>
+          <button class="set-switch" data-act="set" data-k="${k}" data-v="${v}" role="switch" aria-checked="${on}" aria-label="${name}"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`;
 function alarmRow(m, p, states) {
   const all = Object.keys(states).filter(id => /^sensor\.[\w]*next_alarm$/.test(id) && states[id].attributes?.device_class === 'timestamp');
   if (!all.length) return '';
   const inRoom = new Set(m.rooms[p.room]?.alarms || []);
   const sorted = [...all].sort((a, b) => (inRoom.has(b) - inRoom.has(a)) || a.localeCompare(b));
   const label = id => `${states[id].attributes.friendly_name || id}${states[id].state === 'unavailable' ? ' (offline)' : ''}`;
-  return `<div class="set-row"><div><b>Alarm clock</b><span>${p.alarm === 'off' ? 'Off \u00b7 Home shows no next alarm' : 'Whose next alarm the Home page shows'}</span></div>
-    <select class="field" data-set="alarm"><option value="">Automatic</option><option value="off" ${p.alarm === 'off' ? 'selected' : ''}>Off \u00b7 no alarm on Home</option>${sorted.map(id => `<option value="${esc(id)}" ${id === p.alarm ? 'selected' : ''}>${esc(label(id))}</option>`).join('')}</select></div>`;
+  const on = p.alarm !== 'off';
+  return `${homeSwitch('alarm', on, on ? 'off' : '', 'Alarm clock', on ? 'Home shows the next alarm' : 'Off \u00b7 Home shows no next alarm')}
+    ${on ? `<div class="set-row sub-row"><div><b>Whose alarm</b><span>${p.alarm ? 'The next alarm from this phone or tablet' : 'Automatic \u00b7 picked for this display'}</span></div>
+    <select class="field" data-set="alarm" aria-label="Whose alarm"><option value="">Automatic</option>${sorted.map(id => `<option value="${esc(id)}" ${id === p.alarm ? 'selected' : ''}>${esc(label(id))}</option>`).join('')}</select></div>` : ''}`;
+}
+
+// Where this display's Timer button starts a timer: automatic, the kiosk (only while it can start timers), or a timer helper.
+function timerSourceRow(ctx) {
+  const {p, states} = ctx, ks = !!ctx.ksTimers?.canStart;
+  const helpers = Object.keys(states).filter(id => /^timer\.\w+$/.test(id)).sort((a, b) => (states[a].attributes?.friendly_name || a).localeCompare(states[b].attributes?.friendly_name || b));
+  if (!helpers.length && !ks && !p.timer && p.timersOn !== false) return '';
+  const opt = (v, n) => `<option value="${esc(v)}" ${v === p.timer ? 'selected' : ''}>${esc(n)}</option>`;
+  const gone = p.timer && p.timer !== 'kiosk' && !states[p.timer] ? opt(p.timer, `${p.timer} (missing)`) : '';
+  const note = !p.timer ? (ks ? 'Automatic \u00b7 this display\u2019s own timers' : 'Automatic \u00b7 the first free timer helper')
+    : p.timer === 'kiosk' ? (ks ? 'This display\u2019s own timers, which ring here' : 'This display\u2019s own timers \u00b7 not available now, so a timer helper is used')
+    : 'Starts this timer helper, or another free one while it\u2019s running';
+  const on = p.timersOn !== false;
+  return `${homeSwitch('timersOn', on, !on, 'Timer', on ? 'A Timer button on Home and in Clock Mode, and the countdowns of running timers' : 'Off \u00b7 no Timer button, and timers don\u2019t show on this display')}
+    ${on ? `<div class="set-row sub-row"><div><b>Starts on</b><span>${note}</span></div>
+    <select class="field" data-set="timer" aria-label="Where timers start"><option value="">Automatic</option>${ks || p.timer === 'kiosk' ? opt('kiosk', 'This display (Kiosk Satellite)') : ''}${helpers.map(id => opt(id, states[id].attributes?.friendly_name || id)).join('')}${gone}</select></div>` : ''}`;
 }
 
 const sizeWords = z => `${z.label} (${z.range.replace(/^[ABU]/, c => c.toLowerCase())})`;
@@ -8770,6 +9960,7 @@ function aboutCard({m, p, layout, version, browser, detected: d}) {
   const [os, type, size] = deviceWords(p), kv = rows => `<div class="kv">${rows.map(([k, v]) => `<span>${k}</span><b>${esc(v)}</b>`).join('')}</div>`;
   return `<section class="card about" data-key="about">
         <div class="card-h"><h3>Support information</h3><span class="sub">Screenshot this card when asking for help</span></div>
+        ${setToggle('updateNotice', p.updateNotice, 'Update notice on Home', 'For administrators: \u201cPG Dash is ready\u201d on Home when the Marketplace has a newer version, with Update now. Later hides it until the next one')}
         ${kv([['Version', `PG Dash (Next) ${version}`], ['Active layout', `${LAYOUT_NAMES[layout.name]}${layout.tiny ? ' (short screen)' : ''} \u00b7 ${p.layout === 'auto' ? 'chosen automatically' : 'set in Settings'}`]])}
         <div class="sect-t">Selected in setup</div>
         ${kv([['System', os || 'Not answered'], ['Device type', type || 'Not answered'], [p.os === 'computer' ? 'Resolution' : 'Model or size', size || (p.deviceType === 'phone' ? 'Not asked for phones' : 'Not answered')]])}
@@ -8824,14 +10015,23 @@ function formatsCard({p, units, autoUse24}) {
 const LOCK_NOTE = 'Lights, locks and everything else still work. Moving, renaming, hiding and adding things isn\u2019t offered, so nobody changes the dashboard by accident. It isn\u2019t security: anyone can turn it off here, and it doesn\u2019t limit who can control what.';
 const lockCard = p => setCard('Touch and lock', `${setToggle('locked', p.locked, 'Interface lock', LOCK_NOTE)}
         ${setToggle('showIds', p.showIds, 'Show entity IDs in menus', 'The Home Assistant ID at the bottom of the press-and-hold menu, such as light.kitchen_island, and beside each device in lists, to tell devices apart when troubleshooting. Tap the one in a menu to copy it')}
+        ${setToggle('navScroll', p.navScroll, 'Scrolling navigation', p.navScroll ? 'On a phone, slide the page buttons sideways when they don\u2019t all fit \u00b7 a thin bar under them shows there\u2019s more' : 'On a phone, the first four page buttons stay put and the rest are under More')}
         <div class="set-row inline"><div><b>Dashboard Tutorial</b><span>How to tap, slide, change colors and hold, with a pretend lamp and fan. Nothing in your home changes</span></div><button class="chip" data-act="lesson-open-again">${icon('hand')}Start</button></div>`, {key: 'lock-card'});
+
+/** Custom (no single room): its name, and Add devices. Home shows the card once either is set; until then it looks as before. */
+function spaceRows(p) {
+  const n = p.spaces?.[0]?.items.length || 0;
+  return `<div class="set-row"><div><b>What should this be called?</b><span>The name under \u201cThis room\u201d on Home</span></div>${spaceNameInput(p.spaces?.[0]?.name || '', 'data-set="spaceName"')}</div>
+        <div class="set-row inline"><div><b>Devices</b><span>${n ? `${n} on the card` : 'None yet \u00b7 lights, fans, switches, shades, locks, doors and windows from any room'}</span></div><button class="chip" data-act="space-add">${icon('plus')}Add devices</button></div>`;
+}
 
 function devicePage(ctx) {
   const {m, p, layout, detected} = ctx;
   const floors = [...m.floors.map(f => [f.name, f.rooms]), ...(m.unassignedRooms.length ? [['Other', m.unassignedRooms]] : [])].filter(([, rs]) => rs.length);
   return setCard('', `<div class="set-row"><div><b>Name</b><span>Tells your displays apart, such as when you export settings</span></div><input class="field" data-set="name" aria-label="Name" value="${esc(p.name)}" maxlength="60"></div>
-        <div class="set-row"><div><b>Home room</b><span>${layout.name === 'phone' || p.layout === 'phone' ? 'Optional on a phone \u00b7 Home shows no room\u2019s devices; it picks the alarm clock and inside temperature' : p.room ? 'The Home page shows this room\'s devices' : 'None \u00b7 Home shows the whole house'}</span></div>
-          <select class="field" data-set="room" aria-label="Home room"><option value="" ${p.room ? '' : 'selected'}>None</option>${floors.map(([n, rs]) => `<optgroup label="${esc(n)}">${rs.map(id => `<option value="${esc(id)}" ${id === p.room ? 'selected' : ''}>${esc(m.rooms[id].name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+        <div class="set-row"><div><b>Home room</b><span>${layout.name === 'phone' || p.layout === 'phone' ? (m.rooms[p.room] ? 'Optional on a phone \u00b7 Home shows no room\u2019s devices; it picks the alarm clock and inside temperature' : 'Optional on a phone \u00b7 Custom shows a card on Home with devices from any room, once it has a name or a device') : m.rooms[p.room] ? 'The Home page shows this room\'s devices' : 'Custom \u00b7 pick devices from any room'}</span></div>
+          <select class="field" data-set="room" aria-label="Home room"><option value="" ${m.rooms[p.room] ? '' : 'selected'}>Custom (no single room)</option>${floors.map(([n, rs]) => `<optgroup label="${esc(n)}">${rs.map(id => `<option value="${esc(id)}" ${id === p.room ? 'selected' : ''}>${esc(m.rooms[id].name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+        ${m.rooms[p.room] ? '' : spaceRows(p)}
         ${personRow(m, p)}`)
     + formatsCard(ctx)
     + lockCard(p)
@@ -8840,10 +10040,10 @@ function devicePage(ctx) {
 
 // Every page in this display's order, each dragged by its grip. Settings stays last, so it's always in the same place.
 function pagesCard(p, layout) {
-  const name = k => pageName(k), phone = layout?.name === 'phone', dock = p[dockKey(layout?.name)], flat = dock === 'top' || dock === 'bottom';
+  const name = k => pageName(k), phone = layout?.name === 'phone', dock = dockOf(p, layout?.name, layout?.width > layout?.height), flat = dock === 'top' || dock === 'bottom';
   const row = ([k, n, ic]) => `<div class="pg-row by-grip${k === 'home' || hasService(p, k) ? '' : ' off'}" data-move="page.${k}" data-key="pg-${k}"><button class="grip" data-page="${k}" aria-label="Move ${name(k)}: drag, or press the up and down arrow keys">${icon('grip')}</button>${k === 'home'
     ? `<div class="page-row"><span class="ic">${icon(ic)}</span><b>${n}</b><small>Always shown</small></div>` : pageRow(p, k, n)}</div>`;
-  const where = `the ${phone ? 'bar' : 'dock'} ${flat ? 'at the' : 'on the'} ${dock}${phone ? '. When there are more than five, the first four stay in the bar and the rest are under More' : `, from ${flat ? 'left to right' : 'top to bottom'}`}`;
+  const where = `the ${phone ? 'bar' : 'dock'} ${flat ? 'at the' : 'on the'} ${dock}${phone ? (p.navScroll ? '. When they don\u2019t all fit, slide the bar to see the rest' : '. When there are more than five, the first four stay in the bar and the rest are under More') : `, from ${flat ? 'left to right' : 'top to bottom'}`}`;
   return setCard('Pages', `<p class="set-note">Drag ${icon('grip')} to put the pages in the order you want. That\u2019s their order in ${where}. A switch turns a page on or off, and one that\u2019s off keeps its place.</p>
         <div class="page-list pg-order" data-section="pages">${orderedPages(p).map(row).join('')}</div>
         <div class="pg-row"><span class="grip"></span><div class="page-row"><span class="ic">${icon('settings')}</span><b>Settings</b><small>Always last</small></div></div>`,
@@ -8854,18 +10054,21 @@ function showPage({m, p, layout}) {
   const rooms = Object.keys(m.rooms), on = rooms.filter(id => roomOn(p, m, id)).length;
   const roomRow = id => (id === p.room && roomOn(p, m, id) ? `<div class="page-row" data-key="show-room-${esc(id)}-home"><b>${esc(m.rooms[id].name)}</b><small>Home room</small></div>`
     : showRow(`data-act="show-tap" data-k="room" data-id="${esc(id)}" data-key="show-room-${esc(id)}"`, roomOn(p, m, id), m.rooms[id].name));
-  return quickCard(m, p)
-    + pagesCard(p, layout)
+  return pagesCard(p, layout)
     + (rooms.length ? setCard('Rooms', `<p class="set-note">Shown on Rooms, Climate and Media. ${p.rooms === 'all' ? 'Rooms you add to Home Assistant later show up too.' : 'Rooms you add to Home Assistant later stay off.'}</p>
         ${floorRooms(m).map(([fid, name, rs]) => `<div data-key="sf-${esc(fid)}"><div class="sect-t">${esc(name)}</div><div class="page-list cols">${rs.map(roomRow).join('')}</div></div>`).join('')}`,
-      {sub: `${on} of ${rooms.length} on this display`, key: 'rooms-card', end: `<button class="chip" data-act="show-tap" data-k="rooms">${on === rooms.length ? 'Turn all off' : 'Turn all on'}</button>`}) : '');
+      {sub: `${on} of ${rooms.length} on this display`, key: 'rooms-card', end: `<button class="chip" data-act="show-tap" data-k="rooms">${on === rooms.length ? 'Turn all off' : 'Turn all on'}</button>`}) : '')
+    + quickCard(m, p);
 }
 
 function navigationPage({p, layout, haSidebarShown}) {
-  const dock = dockKey(layout.name), start = startPage(p);
+  const [up, side] = dockPair(p, layout.name), start = startPage(p), now = layout.width > layout.height ? side : up;
+  const sides = DOCKS.map(d => [d, d[0].toUpperCase() + d.slice(1)]);
+  const dockRow = (k, title, when) => `<div class="set-row"><div><b>${title}</b><span>Where the page buttons sit while this ${layout.name === 'phone' ? 'phone' : 'display'} is ${when}${k === now ? ' \u00b7 now' : ''}${k === 'dockPhoneWide' && !p.dockPhoneWide ? ' \u00b7 the same as upright until you pick one' : ''}</span></div>
+          ${seg(k, k === 'dockPhoneWide' ? dockOf(p, 'phone', true) : p[k], sides)}</div>`;
   return setCard('Layout', `<div class="set-row layout-row"><div><b>Layout</b><span>${p.layout === 'phone' ? 'Phone \u00b7 one column, five page buttons and back-button support \u00b7 on this device only' : 'Auto adapts to size and rotation \u00b7 Phone suits the Home Assistant app'}</span></div>${seg('layout', p.layout, LAYOUT_CHOICES)}</div>
-        <div class="set-row"><div><b>Navigation position</b><span>Where the page buttons sit${layout.name === 'phone' ? '' : ` while this display is ${dock === 'dock' ? 'upright' : 'in landscape'} \u00b7 turned the other way, it keeps its own`}</span></div>
-          ${seg(dock, p[dock], DOCKS.map(d => [d, d[0].toUpperCase() + d.slice(1)]))}</div>
+        ${dockRow(up, 'Navigation position, upright', 'upright')}
+        ${dockRow(side, 'Navigation position, landscape', 'turned sideways')}
         ${SCALING ? `<div class="set-row"><div><b>Size</b><span>Scale everything on this screen \u00b7 ${p.zoom}%</span></div><input type="range" min="70" max="140" step="5" value="${p.zoom}" data-set="zoom"></div>` : ''}`,
   {sub: `now ${layout.width}\u00d7${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` \u00b7 enlarged to ${Math.round(layout.zoom * 100)}%`}`})
     + setCard('Home Assistant', `<div class="set-row inline"><div><b>Home Assistant sidebar</b><span>${haSidebarShown ? 'Native navigation is available' : 'Use the native navigation to switch dashboards'}</span></div><button class="chip" data-act="ha-sidebar-toggle">${icon('layout')}${haSidebarShown ? 'Hide' : 'Show'}</button></div>`)
@@ -8879,10 +10082,12 @@ function lookPage({p, motion}) {
   const mine = MODE_SKINS.includes(p.skin);   // Flat and Studio: mode and accent; Studio also its background
   return setCard('Theme', `${skinPicker(p.skin)}
         ${mine ? `<div class="set-row"><div><b>Mode</b><span>Auto follows Home Assistant</span></div>${seg('theme', p.theme, [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']])}</div>
+        ${p.skin === 'flat' ? `<div class="set-row"><div><b>Color</b><span>${p.flatColor === 'kind' ? 'Each page and kind of device has a color of its own, on its icons and edges' : 'Neutral surfaces with one accent'}</span></div>${seg('flatColor', p.flatColor, [['neutral', 'Neutral'], ['kind', 'By kind']])}</div>` : ''}
         <div class="set-row"><div><b>Accent</b></div><div class="swatches">${Object.entries(ACCENTS[p.skin]).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="accent" data-v="${k}" aria-pressed="${p.accent === k}" aria-label="${k}"></button>`).join('')}</div></div>` : '<div class="set-row"><div><b>Mode, accent and background</b><span>Part of the Flat and Studio themes \u00b7 kept as you left them for when you switch back</span></div></div>'}
         ${p.skin === 'studio' ? `<div class="set-row"><div><b>Background</b><span>${TINT_NAMES[p.tint]}${p.tint === 'auto' ? ' \u00b7 shifts from night to dawn, day and dusk' : ''}</span></div><div class="swatches tints">${Object.entries(TINT_SWATCHES).map(([k, c]) => `<button style="--c:${c}" data-act="set" data-k="tint" data-v="${k}" aria-pressed="${p.tint === k}" aria-label="Background: ${TINT_NAMES[k]}"></button>`).join('')}</div></div>` : ''}`)
+    + setCard('Lights', setToggle('accentSliders', p.accentSliders, 'Accent-colored light sliders', p.accentSliders ? 'Light tiles and sliders fill in the accent color \u00b7 a color bulb\u2019s own color stays on its icon and paintbrush' : 'Off \u00b7 each light fills in its bulb\u2019s own color'))
     + setCard('Motion', `${setToggle('animations', p.animations, 'Animations', p.animations ? 'Turn off on older or slower displays \u00b7 everything holds still, nothing blurs' : esc(motion?.why || ''))}
-        ${p.animations && MOVING_SKINS.includes(p.skin) ? `<div class="set-row"><div><b>Background motion</b><span>${motion ? esc(motion.why) : ''}</span></div>${seg('motion', p.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']])}</div>` : ''}`);
+        ${p.animations && (MOVING_SKINS.includes(p.skin) || p.weatherFx) ? `<div class="set-row"><div><b>Background motion</b><span>${motion ? esc(motion.why) : ''}</span></div>${seg('motion', p.motion, [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']])}</div>` : ''}`);
 }
 
 function hiddenPage({m, p, household, states}) {
@@ -8901,20 +10106,27 @@ function homeCardsCard(ctx) {
   return setCard('Cards on Home', `<div class="page-list cols">${ids.map(id => showRow(`data-act="${on.includes(id) ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.${id}" data-key="hcs-${id}"`, on.includes(id), homeCardName(ctx, id), {ic: HOME_CARD_INFO[id][1]})).join('')}</div>`, {sub: `${on.length} of ${ids.length}`});
 }
 
+/** All secure in Around the house: a row naming what was checked ('row'), or a chip beside the title ('chip', the default since 2.15.8). */
+const secureRow = p => { const on = p.allSecure === 'row';
+  return `<div class="set-row inline"><div><b>Detailed secure status</b><span>${on ? 'When nothing needs attention, Around the house gives All secure a row of its own that says what was checked, such as Doors locked \u00b7 garage closed' : 'Off \u00b7 when nothing needs attention, a small All secure chip sits beside Around the house\u2019s title, so the lights and what\u2019s playing move up'}</span></div>
+          <button class="set-switch" data-act="set" data-k="allSecure" data-v="${on ? 'chip' : 'row'}" role="switch" aria-checked="${on}" aria-label="Detailed secure status"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`; };
 function homePage(ctx) {
   const {m, p, layout, states} = ctx, {ids, auto} = homePlayers(ctx), names = ids.map(id => m.entities[id].name).join(', ');
-  return setCard('', `${pageLayoutRow(ctx, 'home', `Fixed in the ${LAYOUT_NAMES[layout.name]} layout \u00b7 larger screens can rearrange it`)}${setToggle('statusCard', p.statusCard, 'Show Around the house', statusNote(p, layout))}${p.statusCard && hasService(p, 'security') && homeKind(layout.name) ? setToggle('statusAuto', p.statusAuto, 'Open Around the house for something new', p.statusAuto ? 'A collapsed card opens when anything new needs attention, then collapses again once it\u2019s dealt with' : 'Off \u00b7 a collapsed card only updates its number') : ''}
+  return setCard('', `${pageLayoutRow(ctx, 'home', `Fixed in the ${LAYOUT_NAMES[layout.name]} layout \u00b7 larger screens can rearrange it`)}${setToggle('statusCard', p.statusCard, 'Show Around the house', statusNote(p, layout))}${p.statusCard && hasService(p, 'security') ? secureRow(p) : ''}${p.statusCard && hasService(p, 'security') && homeKind(layout.name) ? setToggle('statusAuto', p.statusAuto, 'Open Around the house for something new', p.statusAuto ? 'A collapsed card opens when anything new needs attention, then collapses again once it\u2019s dealt with' : 'Off \u00b7 a collapsed card only updates its number') : ''}
         <div class="set-row inline"><div><b>Shortcuts</b><span>${p.shortcuts.length} on this display</span></div><span class="row-end">${p.shortcuts.length > 1 ? `<button class="chip" data-act="sc-arrange">${icon('grip')}Arrange</button>` : ''}<button class="chip" data-act="add-sc">${icon('plus')}Choose</button></span></div>
         ${layout.name === 'phone' || !m.mediaAll.length ? '' : `<div class="set-row inline"><div><b>Speakers and TVs${m.rooms[p.room] ? ` in ${esc(m.rooms[p.room].name)}` : ''}</b><span>${auto ? (m.rooms[p.room] ? 'Automatic \u00b7 what\u2019s on in the room' : 'None') : esc(names) || 'None'}${m.rooms[p.room] ? layout.name === 'mini' ? ' \u00b7 the Mini layout has no room for them on Home; other layouts show them' : ' \u00b7 each Home room keeps its own' : ''}</span></div><button class="chip" data-act="home-add">${icon('plus')}Choose</button></div>`}
-        ${alarmRow(m, p, states)}`)
+        ${alarmRow(m, p, states)}${timerSourceRow(ctx)}`)
     + homeCardsCard(ctx)
-    + hiddenCard(m, p, [`room:${p.room}`, `scenes:${p.room}`]);
+    + hiddenCard(m, p, [`room:${homeRoomId(ctx) || p.room}`, `scenes:${p.room}`]);
 }
 
+const ROOM_TILE_NOTES = {large: 'Every room gets a large square tile', short: 'Shorter tiles, so more rooms fit on screen',
+  photos: 'Rooms with a photo in Home Assistant\u2019s area settings show it \u00b7 the rest get short tiles'};
 function roomsPage(ctx) {
   const {m, p} = ctx;
   return pageCard(ctx, 'rooms')
-    + setCard('', `<div class="set-row inline"><div><b>Rooms on this display</b><span>${Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length} of ${Object.keys(m.rooms).length} \u00b7 for Rooms, Climate and Media</span></div><button class="chip" data-act="set-open" data-v="show">Choose</button></div>`)
+    + setCard('', `<div class="set-row"><div><b>Room tiles</b><span>${ROOM_TILE_NOTES[p.roomTiles]}</span></div>${seg('roomTiles', p.roomTiles, [['large', 'Large'], ['short', 'Short'], ['photos', 'Photos']])}</div>
+      <div class="set-row inline"><div><b>Rooms on this display</b><span>${Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length} of ${Object.keys(m.rooms).length} \u00b7 for Rooms, Climate and Media</span></div><button class="chip" data-act="set-open" data-v="show">Choose</button></div>`)
     + hiddenCard(m, p, ['rooms']);
 }
 
@@ -8940,11 +10152,23 @@ function climatePage(ctx) {
   const {m, p, weather} = ctx, items = featureItems(m, p, 'thermostats');
   return pageCard(ctx, 'climate')
     + (items.length ? setCard('Thermostats', `<div class="page-list cols">${items.map(i => itemRow(i, itemName(m, i.id))).join('')}</div>`, {sub: `${onOf(items)} on this display`}) : '')
+    + stepsCard(m, p)
     + readingsCard(ctx)
     + hiddenCard(m, p, ['climate', 'sensors'])
     + (sourceChoices(ctx, 'in').groups.length ? setCard('Inside temperature', sourceRow(ctx, 'in', 'inside', 'Thermostat or sensor', 'For the Inside tile on Home'), {key: 'inside-card'}) : '')
     + setCard('Weather', `${weather ? sourceRow(ctx, 'out', 'weather', 'Source', 'For Home, the forecast and Clock Mode') : '<p class="set-note">Home Assistant has no weather service yet. Once it has one, Home shows it here.</p>'}
-        ${clockSwitch('weather', p.clock.weather, 'Weather in Clock Mode', 'The temperature and conditions outside')}`, {key: 'weather-card'});
+        ${clockSwitch('weather', p.clock.weather, 'Weather in Clock Mode', 'The temperature and conditions outside')}
+        ${setToggle('weatherFx', p.weatherFx, 'Enhanced animations', p.weatherFx ? 'A moving sky behind Outside on Home and the forecast \u00b7 holds still on slow displays and with Animations off' : 'Off \u00b7 the weather shows as an icon')}`, {key: 'weather-card'});
+}
+
+// Temperature steps: how thermostats show their temperature and setting, and how far a tap or drag moves it. Half degrees can't go
+// finer than a thermostat accepts, so one that only takes whole degrees is named.
+function stepsCard(m, p) {
+  if (!m.climates.length) return '';
+  const whole = p.tempStep === 'half' ? m.climates.map(id => m.entities[id]).filter(halfFallsBack).map(e => itemName(m, e.id)) : [];
+  const sub = whole.length ? `${whole.join(', ')} ${whole.length === 1 ? 'only takes' : 'only take'} whole degrees, so ${whole.length === 1 ? 'it stays' : 'they stay'} at 1\u00b0`
+    : 'How thermostats show their temperature and setting, and how far one tap or drag step moves it';
+  return setCard('Temperature steps', `<div class="set-row"><div><b>Thermostats</b><span>${esc(sub)}</span></div>${seg('tempStep', p.tempStep, [['auto', 'Automatic'], ['whole', 'Whole degrees (68\u00b0)'], ['half', 'Half degrees (67.5\u00b0)']])}</div>`, {key: 'steps-card'});
 }
 
 // The one list of speakers and TVs: what's on here is what the Media page, Home and the rooms can show.
@@ -8960,7 +10184,7 @@ function mediaPage(ctx) {
 // What each door and window sensor counts as. PG Dash goes by the name; a tap corrects it on this display.
 function contactsCard({m}) {
   const list = contactList(m);
-  return list.length ? setCard('Doors & windows', `<p class="set-note">Outside doors and windows raise an alert after 10 minutes open. Inside doors never do. PG Dash goes by each sensor\u2019s name, so tap one to correct it.</p><div class="page-list cols">${list.map(c => `<button class="page-row two" data-act="contact-open" data-id="${esc(c.id)}" data-key="ct-${esc(c.id)}"><span class="ic">${icon(CONTACT_WORDS[c.kind || 'none'][2])}</span><span class="t"><b>${esc(c.name)}</b><small>${CONTACT_WORDS[c.kind || 'none'][0]}${c.set ? ' \u00b7 set here' : ''}</small></span></button>`).join('')}</div>`, {key: 'contacts-card'}) : '';
+  return list.length ? setCard('Doors & windows', `<p class="set-note">Outside doors and windows raise an alert after 10 minutes open. Inside doors never do. PG Dash goes by each sensor\u2019s name, or its label in Home Assistant (Outside door, Inside door, Window or Not a door), so tap one to move it to another section on this display.</p><div class="page-list cols">${list.map(c => `<button class="page-row two" data-act="contact-open" data-id="${esc(c.id)}" data-key="ct-${esc(c.id)}"><span class="ic">${icon(CONTACT_WORDS[c.kind || 'none'][2])}</span><span class="t"><b>${esc(c.name)}</b><small>${CONTACT_WORDS[c.kind || 'none'][0]}${c.set ? ' \u00b7 set here' : ''}</small></span></button>`).join('')}</div>`, {key: 'contacts-card'}) : '';
 }
 
 // Whether this display asks before sensitive actions, and Security's arm/disarm panel: off unless chosen, and
@@ -8973,8 +10197,18 @@ function securityPage(ctx) {
     + setCard('', `${setToggle('confirmSecurity', p.confirmSecurity, 'Confirm sensitive security actions', p.confirmSecurity ? 'Asks \u201cAre you sure?\u201d before unlocking a door, opening the garage, or arming or disarming the alarm' : 'Off \u00b7 one tap unlocks, opens, arms or disarms. Home Assistant permissions and alarm PINs still apply')}
         ${panels.length ? `<div class="set-row"><div><b>Alarm panel</b><span>${cur ? 'Arm and disarm from the Security page' : 'Hidden \u00b7 doors, locks and cameras show either way'}</span></div>
           <select class="field" data-set="alarmPanel" aria-label="Alarm panel"><option value="">Off</option>${panels.map(e => `<option value="${esc(e.id)}" ${e === cur ? 'selected' : ''}>${esc(e.fullName)}${e.available ? '' : ' (offline)'}</option>`).join('')}</select></div>` : ''}`)
+    + camerasCard(ctx)
     + contactsCard(ctx)
     + hiddenCard(m, p, ['cameras', 'locks', 'doors-out', 'doors-in', 'safety']);
+}
+
+// Live view or a snapshot, for each camera on the Security page (the same switch as in its press-and-hold menu).
+function camerasCard({m, p}) {
+  const ids = arranged(p, 'cameras', m.cameras.filter(id => m.entities[id])), live = p.liveCameras || [];
+  if (!ids.length) return '';
+  return setCard('Cameras', `<p class="set-note">On: a moving picture on the Security page. Off: a snapshot that refreshes every 10 seconds, lighter on slower displays and the network. Either way, a tap opens the live video.</p>
+        <div class="page-list cols">${ids.map(id => showRow(`data-act="cam-live" data-id="${esc(id)}" data-key="scl-${esc(id)}"`, live.includes(id), itemName(m, id), {ic: 'camera', label: `Live view: ${itemName(m, id)}`})).join('')}</div>`,
+  {sub: `${ids.filter(id => live.includes(id)).length} of ${ids.length} in live view`, key: 'cameras-card'});
 }
 
 // Which calendars this display shows, each with a switch. Off: gone from the Calendar page and Home's Up next.
@@ -9076,7 +10310,7 @@ function sportsSettings(ctx) {
 const SETTINGS_PAGES = {
   device: ['This Device', 'tablet', devicePage, ({p}) => p.name],
   find: ['Find a Device', 'search', findPage, () => 'See where something is, or add it'],
-  show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `Quick Setup \u00b7 ${some(enabledPages(p).length, 'page')} \u00b7 ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
+  show: ['Pages & Rooms', 'grid', showPage, ({m, p}) => `${some(enabledPages(p).length, 'page')} \u00b7 ${some(Object.keys(m.rooms).filter(id => roomOn(p, m, id)).length, 'room')}`],
   navigation: ['Layout & Default Page', 'layout', navigationPage, ({p}) => `${LAYOUT_NAMES[p.layout]} \u00b7 opens on ${pageName(startPage(p))}`],
   look: ['Appearance', 'brush', lookPage, ({p}) => [SKIN_INFO[p.skin][0], MODE_SKINS.includes(p.skin) ? {auto: 'Auto', dark: 'Dark', light: 'Light'}[p.theme] : '', p.animations ? '' : 'Animations off'].filter(Boolean).join(' \u00b7 ')],
   clock: ['Clock Mode', 'moon', clockCard, clockWords],
@@ -9156,18 +10390,18 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 // the sync time, the (switched off) size, and everything in DEVICE_SETTINGS.
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, sportsTeams: orNull(aList), sportsPageTeams: orNull(aList), sportsColumns: aNumber, nowPlaying: isObj, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
-  aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, defaultPage: aText, idleHome: aNumber,
-  unitTemp: aText, timeFormat: aText, unitMeasure: aText,
-  skin: aText, theme: aText, accent: aText, tint: aText, clock: isObj,
+  aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
+  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
+  unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
+  skin: aText, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
-const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, actions: orNull(aList)};
+const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: aFlag, actions: orNull(aList)};
 // What the old device was. Its system, type and size are only shown; layout and motion are used if someone asks for them.
 const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: orNull(aText), layout: aText, motion: aText, animations: aFlag};
 /** The device settings an import can bring along when asked. */
 const FIT_SETTINGS = ['layout', 'motion', 'animations'];
 const ACCENT_NAMES = ['blue', 'sky', 'mint', 'iris', 'coral', 'amber'];
-const CHOICES = ['dock', 'dockWide', 'dockPhone', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'unitMeasure'];
+const CHOICES = ['dock', 'dockWide', 'dockPhone', 'dockPhoneWide', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'unitMeasure', 'tempStep'];
 
 const only = (from, kinds) => Object.fromEntries(Object.keys(kinds).filter(k => from[k] !== undefined).map(k => [k, from[k]]));
 
@@ -9244,7 +10478,7 @@ function planImport(file, current, has, {fit = false, keepName = false} = {}) {
   if (s.vehicleKinds) s.vehicleKinds = Object.fromEntries(Object.entries(s.vehicleKinds).filter(([d]) => has.device(d)));
   if (s.volumeFrom) s.volumeFrom = Object.fromEntries(Object.entries(s.volumeFrom).filter(([id, from]) => there(id) && there(from)));
   for (const k of ['hidden', 'order']) if (s[k]) s[k] = sections(s[k]);
-  for (const k of ['alarm', 'weather', 'inside', 'alarmPanel', 'person']) if (s[k] && s[k] !== 'off' && !there(s[k])) s[k] = null;
+  for (const k of ['alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person']) if (s[k] && s[k] !== 'off' && s[k] !== 'kiosk' && !there(s[k])) s[k] = null;
   if (s.ignored) s.ignored = s.ignored.filter(k => !/^(battery|offline)\|/.test(k) || has.device(k.slice(k.indexOf('|') + 1)));
   if (s.clock) s.clock = {...current.clock, ...s.clock, ...(s.clock.actions ? {actions: keep(s.clock.actions, null)} : {})};
 
@@ -9287,89 +10521,153 @@ async function freshenScript({url, origin, fetch, caches, wait = 8000}) {
   return true;
 }
 
-// \u2500\u2500 src/core/selfupdate.js
-// Keeping a display on the PG Dash that Home Assistant has installed (item 14).
-// Two things put an old version on screen:
-//  1. Two dashboard resources load PG Dash (say an old /local/pg-dash-next.js beside the Marketplace's /hacsfiles copy). Both
-//     load, the first to finish defines the card and the other is ignored, so which version shows changes from load to load.
-//     Refreshing can't fix that: the old file is still on disk. Alerts names the extra resource so it can be removed.
-//  2. A copy kept on the device (the browser's cache, or the service worker's) outlives an update. When PG Dash's update entity
-//     says a newer version is installed, the display refreshes its copies and reloads once, at a quiet moment.
+// \u2500\u2500 src/core/firstrun.js
+// First run after install: offer an admin a ready-made PG Dash dashboard at the top of their sidebar.
+// Pure parts only; the prompt and the calls are in src/ui/firstrun.js.
+const BOARD_PATH = 'pg-dash';
+const BOARD_MARK_KEY = 'pg_dash_setup';   // frontend user data: {state: 'created' | 'dismissed' | 'existing', at}
+const SIDEBAR_KEY = 'sidebar';            // Home Assistant's own per-user sidebar order: {panelOrder, hiddenPanels}
 
-const cleanVersion = v => String(v ?? '').trim().replace(/^v/i, '');
-
-/** < 0 when a is older than b. Missing parts count as 0; anything after a "-" is ignored. */
-function compareVersions(a, b) {
-  const parts = v => cleanVersion(v).split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
-  const x = parts(a), y = parts(b);
-  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
-  return 0;
+// Any dashboard that already holds the card (or the pre-1.0 `custom:pg-dash`) means PG Dash is set up.
+function boardHasCard(config, edition = 'next') {
+  const card = edition === 'solace' ? '"custom:pg-dash-solace"' : '"custom:pg-dash';
+  try { return JSON.stringify(config ?? {}).includes(card); } catch { return false; }
 }
 
-const PG_DASH = /pg[\s_-]*dash[\s_-]*\(?\s*next/i;
-
-/** The version of PG Dash Home Assistant has installed, from its update entity (the Marketplace's), or null. */
-const SOLACE = /pg[\s_-]*dash[\s_-]*\(?\s*solace/i;
-
-function installedVersion(states, edition = 'next') {
-  const identifier = edition === 'solace' ? SOLACE : PG_DASH;
-  for (const [id, s] of Object.entries(states || {})) {
-    if (!id.startsWith('update.')) continue;
-    const a = s?.attributes || {};
-    if (identifier.test(`${id} ${a.title || ''} ${a.friendly_name || ''}`) && a.installed_version) return cleanVersion(a.installed_version);
-  }
-  return null;
+// A URL path no dashboard uses yet: pg-dash, then pg-dash-2, pg-dash-3\u2026
+function boardPath(dashboards, edition = 'next') {
+  const base = edition === 'solace' ? 'pg-dash-solace' : BOARD_PATH;
+  const used = new Set((dashboards || []).map(d => d?.url_path));
+  if (!used.has(base)) return base;
+  for (let i = 2; ; i++) if (!used.has(`${base}-${i}`)) return `${base}-${i}`;
 }
 
-/** The dashboard resources that load PG Dash, from lovelace/resources. */
-function pgDashResources(list, edition = 'next') {
-  const filename = edition === 'solace' ? /\/pg-dash-solace[^/]*\.js(\?|$)/i : /\/pg-dash-next[^/]*\.js(\?|$)/i;
-  return (list || []).filter(r => filename.test(String(r?.url || '')));
+function boardCreateMsg(path, edition = 'next') {
+  return {type: 'lovelace/dashboards/create', url_path: path, title: edition === 'solace' ? 'PG Dash (Solace)' : 'PG Dash', icon: 'mdi:tablet-dashboard', show_in_sidebar: true, require_admin: false, mode: 'storage'};
 }
 
-/** Manual installations can advertise their release in the dashboard resource's version parameter. */
-function resourceVersion(resources) {
-  if (resources.length !== 1) return null;
+// The same view the README's manual steps give.
+function boardConfig(edition = 'next') {
+  return {views: [{title: 'Home', path: 'home', type: 'panel', cards: [{type: edition === 'solace' ? 'custom:pg-dash-solace' : 'custom:pg-dash-next'}]}]};
+}
+
+// Puts `path` first and unhides it; every other panel keeps its place after it.
+function sidebarFirst(value, path) {
+  const v = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const list = x => (Array.isArray(x) ? x : []).filter(p => typeof p === 'string' && p !== path);
+  return {...v, panelOrder: [path, ...list(v.panelOrder)], hiddenPanels: list(v.hiddenPanels)};
+}
+
+// Ask once, only an admin, only where PG Dash isn't already in use.
+function boardOffer({admin, mark, cardSeen, displays, inUse}) {
+  return !!admin && !mark && !cardSeen && !(displays > 0) && !inUse;
+}
+
+// \u2500\u2500 src/ui/firstrun.js
+// The one-time "Set up ${name}?" prompt. It runs when the module loads on any dashboard, even one without the card,
+// so a fresh install offers itself right after the browser reloads.
+
+
+const BOARD_CSS = `:host{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:rgba(0,0,0,.45);font-family:var(--ha-font-family-body,Roboto,system-ui,sans-serif)}
+.bx{width:min(420px,calc(100% - 32px));box-sizing:border-box;padding:24px;border-radius:20px;background:var(--card-background-color,#1c1c1e);color:var(--primary-text-color,#fff);box-shadow:0 12px 40px rgba(0,0,0,.4)}
+h2{margin:0 0 8px;font-size:20px;font-weight:600}p{margin:0 0 16px;line-height:1.45;color:var(--secondary-text-color,#aaa);font-size:14px}
+label{display:flex;gap:10px;align-items:center;margin:0 0 20px;font-size:14px;cursor:pointer}input{width:18px;height:18px;accent-color:var(--primary-color,#03a9f4)}
+.row{display:flex;gap:10px;justify-content:flex-end}button{font:inherit;font-size:14px;font-weight:600;padding:10px 18px;border-radius:999px;border:0;cursor:pointer}
+.no{background:transparent;color:var(--primary-text-color,#fff)}.yes{background:var(--primary-color,#03a9f4);color:var(--text-primary-color,#fff)}button:disabled{opacity:.5;cursor:default}
+.err{color:var(--error-color,#db4437);margin:-8px 0 16px}`;
+
+function offerBoard(win = window, edition = 'next') {
+  const offered = edition === 'solace' ? '__pgDashSolaceBoardOffer' : '__pgDashBoardOffer';
+  if (!win.document || win[offered]) return;
+  win[offered] = true;
+  let tries = 0;
+  const wait = () => {
+    const hass = win.document.querySelector('home-assistant')?.hass;
+    if (hass?.connection && hass.user) return void setTimeout(() => boardCheck(win, hass, edition), 3000);   // gives cards on the page time to connect
+    if (++tries < 40) setTimeout(wait, 500);
+  };
+  wait();
+}
+
+async function boardCheck(win, hass, edition) {
+  if (!hass.user.is_admin) return;
+  const markKey = edition === 'solace' ? 'pg_dash_solace_setup' : BOARD_MARK_KEY;
+  const cardSeen = !!win[edition === 'solace' ? '__pgDashSolaceCardSeen' : '__pgDashCardSeen'];
+  const send = m => hass.connection.sendMessagePromise(m);
+  const data = async key => (await send({type: 'frontend/get_user_data', key}).catch(() => null))?.value;
   try {
-    const version = new URL(resources[0].url, 'https://local.invalid').searchParams.get('v');
-    return /^v?\d+\.\d+\.\d+(?:-[\w.]+)?$/.test(version || '') ? cleanVersion(version) : null;
-  } catch { return null; }
+    const mark = await data(markKey);
+    if (mark) return;
+    const displays = edition === 'solace' ? 0 : Object.keys((await data(PROFILE_KEY))?.displays || {}).length;
+    const dashboards = await send({type: 'lovelace/dashboards/list'});
+    const inUse = displays > 0 || cardSeen || await boardsUseCard(send, dashboards, edition);
+    if (!boardOffer({admin: true, mark, cardSeen, displays, inUse})) return boardMark(send, markKey, 'existing');
+    boardPrompt(win, send, dashboards, edition, markKey);
+  } catch (e) { console.info('PG Dash: skipped the setup offer', e?.message || e); }
 }
 
-const HEAL_KEY = 'pg-dash-solace:heal';
-const HEAL_GAP = 30 * 60000;   // one automatic reload per installed version in this long: a copy that won't freshen can't loop
-
-/**
- * What to do about the version this display runs.
- * @param {object} d  running (this build), installed (update entity), resources (PG Dash's), last ({to, at} from HEAL_KEY), now
- * @returns {{reload: boolean, issues: object[]}}  issues are repair-shaped, for Alerts
- */
-function healPlan({running, installed, resources = [], last = null, now = Date.now()}) {
-  const issues = [];
-  if (resources.length > 1) {
-    issues.push({domain: 'pg_dash', issue_id: 'two_copies', severity: 'error', page: '/config/lovelace/resources',
-      title: 'PG Dash is set up twice', detail: `Remove all but one in Settings \u2192 Dashboards \u2192 Resources: ${resources.map(r => r.url).join(' \u00b7 ')}`});
+async function boardsUseCard(send, dashboards, edition) {
+  const paths = [null, ...(dashboards || []).filter(d => d.mode !== 'yaml').map(d => d.url_path)];
+  for (const url_path of paths) {
+    const config = await send({type: 'lovelace/config', url_path, force: false}).catch(() => null);
+    if (boardHasCard(config, edition)) return true;
   }
-  const old = !!installed && compareVersions(running, installed) < 0;
-  const tried = !!last && last.to === installed && now - (last.at || 0) < HEAL_GAP;
-  if (old && tried) {
-    issues.push({domain: 'pg_dash', issue_id: 'old_copy', severity: 'error', page: '/config/lovelace/resources',
-      title: `This display runs PG Dash ${cleanVersion(running)}`, detail: `Home Assistant has ${installed}. Refreshing didn't help, so an older copy is still being loaded.`});
-  }
-  return {reload: old && !tried, issues};
+  return false;
 }
 
-/** The absolute addresses to refresh before reloading: every PG Dash resource, and the copy that's running. */
-function healUrls(resources, running, origin) {
-  const urls = new Set();
-  for (const r of resources || []) { try { urls.add(new URL(r.url, `${origin}/`).href); } catch { /* not an address */ } }
-  if (running) urls.add(running);
-  return [...urls];
+const boardMark = (send, key, state) => send({type: 'frontend/set_user_data', key, value: {state, at: new Date().toISOString()}});
+
+function boardPrompt(win, send, dashboards, edition, markKey) {
+  const host = win.document.createElement('pg-dash-setup');
+  const root = host.attachShadow({mode: 'open'});
+  const name = edition === 'solace' ? 'PG Dash (Solace)' : 'PG Dash';
+  root.innerHTML = `<style>${BOARD_CSS}</style><div class="bx" role="dialog" aria-modal="true" aria-label="Set up PG Dash">
+    <h2>Set up ${name}?</h2>
+    <p>${name} is installed. It can create its own dashboard now, ready to open on each tablet, display or phone.</p>
+    <label><input type="checkbox" checked> Put it at the top of my sidebar</label>
+    <p class="err" hidden></p>
+    <div class="row"><button class="no">No thanks</button><button class="yes">Set up</button></div></div>`;
+  const [no, yes] = root.querySelectorAll('button'), err = root.querySelector('.err'), top = root.querySelector('input');
+  no.onclick = () => { host.remove(); boardMark(send, markKey, 'dismissed').catch(() => {}); };
+  yes.onclick = async () => {
+    no.disabled = yes.disabled = true;
+    yes.textContent = 'Setting up\u2026';
+    try {
+      const path = await boardCreate(win, send, dashboards, top.checked, edition);
+      await boardMark(send, markKey, 'created').catch(() => {});
+      win.location.assign(`/${path}`);
+    } catch (e) {
+      err.textContent = `That didn't work: ${e?.message || e}. You can still set it up by hand, as the README shows.`;
+      err.hidden = false;
+      no.disabled = yes.disabled = false;
+      yes.textContent = 'Try again';
+    }
+  };
+  win.document.body.append(host);
+  yes.focus();
+}
+
+async function boardCreate(win, send, dashboards, first, edition) {
+  const path = boardPath(dashboards, edition);
+  const msg = boardCreateMsg(path, edition);
+  await send(msg).catch(e => { if (e?.code !== 'invalid_format') throw e; const {mode, ...rest} = msg; return send(rest); });
+  await send({type: 'lovelace/config/save', url_path: path, config: boardConfig(edition)});
+  if (first) {
+    const now = (await send({type: 'frontend/get_user_data', key: SIDEBAR_KEY}).catch(() => null))?.value;
+    const next = sidebarFirst(now, path);
+    await send({type: 'frontend/set_user_data', key: SIDEBAR_KEY, value: next}).catch(() => {});
+    try {   // Home Assistant before the sidebar moved to user data kept the order in this browser
+      win.localStorage.setItem('sidebarPanelOrder', JSON.stringify(next.panelOrder));
+      win.localStorage.setItem('sidebarHiddenPanels', JSON.stringify(next.hiddenPanels));
+    } catch {}
+  }
+  return path;
 }
 
 // \u2500\u2500 src/ui/setup.js
 // Device setup: one question per screen (system, device type, tablet size or screen resolution, Home room), then Quick Setup on a new display. Shown on
 // its first run, once (without Quick Setup) on displays set up before device profiles existed, and from Settings. Nothing is saved until the end.
+
 
 
 
@@ -9402,9 +10700,9 @@ const QUESTIONS = {
   os: () => ['What does this device run?', 'For a converted device, choose what it runs now.'],
   deviceType: () => ['What kind of device is it?', ''],
   deviceSize: s => (s.os === 'ios' ? ['Which iPad is it?', 'Choose the closest screen size.'] : s.os === 'computer' ? ['What\u2019s the screen\u2019s resolution?', 'The screen\u2019s own resolution, not the window\u2019s size. Choose the closest one.'] : ['How big is the screen?', 'Measured corner to corner. Choose the closest one.']),
-  room: () => ['Which room is this device in?', 'Home shows this room\u2019s lights, fans and media. Choose None for a device that moves around or covers the whole house.'],
+  room: () => ['Which room is this device in?', 'Home shows this room\u2019s lights, fans and media. Choose Custom for a device that moves around or covers the whole house, then pick its devices from any room.'],
   preset: s => ['How will this display be used?', s.quick ? 'Choose a starting point. You can adjust what it suggests before anything changes.' : 'Choose a starting point. Next, you can turn pages, rooms and devices on or off.'],
-  review: s => [s.quick === 'adjust' ? 'What this display shows' : `Review ${PRESETS[s.preset].label}`, 'Tap anything to turn it on or off here. Other displays and Home Assistant permissions don\u2019t change.'],
+  review: s => [s.quick === 'adjust' ? 'Devices on this display' : `Review ${PRESETS[s.preset].label}`, 'Tap anything to turn it on or off here. Other displays and Home Assistant permissions don\u2019t change.'],
 };
 
 const TAG = 'Detected';
@@ -9419,9 +10717,12 @@ function body(s, m, seen, p) {
   if (s.step === 'deviceSize') return `<div class="dchoices sizes">${sizesFor(s.os).map(z => choice(z.id, s.deviceSize === z.id, s.os === 'computer' ? pcGlyph(z) : sizeGlyph(z), z.label, z.range, z.note, size === z.id ? TAG : '')).join('')}</div>`;
   const floors = [...m.floors.map(f => [f.name, f.rooms]), ...(m.unassignedRooms.length ? [[m.floors.some(f => f.rooms.length) ? 'Other' : 'Rooms', m.unassignedRooms]] : [])].filter(([, rs]) => rs.length);
   const chip = (id, name) => `<button class="chip" data-act="setup-pick" data-v="${esc(id)}" aria-pressed="${s.room === id}">${esc(name)}</button>`;
-  return `<div class="pickrooms none">${chip('', 'None')}</div>
+  const custom = `<button class="chip custom" data-act="setup-pick" data-v="" aria-pressed="${s.room === ''}"><b>Custom (no single room)</b><small>Pick devices from any room</small></button>`;
+  // Custom asks for a name now; devices are added from the card on Home. Nothing is saved until Finish.
+  const named = s.room === '' ? `<label class="space-name"><span>What should this be called?</span>${spaceNameInput(s.spaceName ?? p?.spaces?.[0]?.name ?? '', 'data-setup-space')}</label>` : '';
+  return `<div class="pickrooms none">${custom}</div>${named}
     ${floors.length ? floors.map(([name, rs]) => `<div class="floor-t">${esc(name)}</div><div class="pickrooms">${rs.map(id => chip(id, m.rooms[id].name)).join('')}</div>`).join('')
-      : '<div class="empty">Home Assistant has no areas yet. Choose None for now, then pick a room in Settings once you\u2019ve added areas.</div>'}`;
+      : '<div class="empty">Home Assistant has no areas yet. Choose Custom for now, then pick a room in Settings once you\u2019ve added areas.</div>'}`;
 }
 
 function renderSetup(s, {m, p = null, detected = {}}) {
@@ -9520,8 +10821,222 @@ function renderLesson(s) {
   </section></div>`;
 }
 
+// \u2500\u2500 src/core/calmonth.js
+// The Calendar page's month view and list view, as data: which weeks a month shows, where each event sits in a week (its lane),
+// what fits in a day's box, and the days of the list. Nothing here draws.
+
+const sod = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const dayDiff = (a, b) => Math.round((sod(a) - sod(b)) / 864e5);
+
+/** The last day an event is on: Home Assistant's end is the first moment after it, so one ending at midnight isn't on the next day. */
+const lastDayOf = e => sod(new Date(Math.max(+e.start, +e.end - 1 || 0)));
+
+/** Does it show as a bar (all day, or across days) rather than a timed line? */
+const isBarEvent = e => !!e.allDay || dayDiff(lastDayOf(e), e.start) > 0;
+
+/** The Sundays that start each week the month shows: five, or six when the month needs them. */
+function monthWeeks(month) {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1), start = addDays(first, -first.getDay());
+  const out = [];
+  for (let w = 0; w < 6; w++) { const ws = addDays(start, 7 * w); if (w && ws.getMonth() !== month.getMonth()) break; out.push(ws); }
+  return out;
+}
+
+/**
+ * One week's events as segments {e, s, l, k, bar}: the first and last day (0 to 6) it covers in this week, and its lane (row).
+ * Bars come first and longest first, like Google Calendar, so a multi-day event keeps one row across the week.
+ */
+function weekSegments(events, weekStart) {
+  const weekEnd = addDays(weekStart, 6);
+  const segs = events.filter(e => sod(e.start) <= weekEnd && lastDayOf(e) >= weekStart).map(e => ({
+    e, s: Math.max(0, dayDiff(e.start, weekStart)), l: Math.min(6, dayDiff(lastDayOf(e), weekStart)), bar: isBarEvent(e),
+    fromBefore: sod(e.start) < weekStart, goesOn: lastDayOf(e) > weekEnd,
+  })).sort((a, b) => (b.bar - a.bar) || (a.s - b.s) || ((b.l - b.s) - (a.l - a.s)) || (a.e.start - b.e.start));
+  const lanes = [];
+  for (const g of segs) {
+    let k = 0;
+    while ((lanes[k] || []).some(x => !(x.l < g.s || x.s > g.l))) k++;
+    (lanes[k] ||= []).push(g);
+    g.k = k;
+  }
+  return segs;
+}
+
+/**
+ * What a week shows with `cap` rows of events per day: the segments that fit, and each day's "+N more" (0 when everything fits).
+ * A day with more than `cap` events gives its last row to "+N more", so a bar crossing such a day waits for a row above it.
+ */
+function weekFit(segs, cap) {
+  const count = Array.from({length: 7}, (_, i) => segs.filter(g => g.s <= i && g.l >= i).length);
+  const over = i => count[i] > cap;
+  const fits = g => g.k < cap - 1 || (g.k === cap - 1 && !Array.from({length: g.l - g.s + 1}, (_, j) => over(g.s + j)).some(Boolean));
+  const shown = segs.filter(fits);
+  const more = count.map((n, i) => (over(i) ? n - shown.filter(g => g.s <= i && g.l >= i).length : 0));
+  return {shown, more};
+}
+
+/** How many rows of events a day's box has room for, from the card's height in CSS pixels and the number of weeks. */
+function monthCap(height, weeks, layout) {
+  const chrome = layout === 'portrait' ? 210 : 120;   // the page heading, the weekday row, and portrait's bottom bar
+  const week = ((height || 800) - chrome) / Math.max(1, weeks);
+  return Math.max(1, Math.min(8, Math.floor((week - 32) / 24)));
+}
+
+/** One day's events: bars first, then by start. */
+const dayEvents = (events, day) => events.filter(e => sod(e.start) <= sod(day) && lastDayOf(e) >= sod(day))
+  .sort((a, b) => (isBarEvent(b) - isBarEvent(a)) || (a.start - b.start));
+
+/**
+ * The list view's days, [[date, events]]: from today (this month) or the 1st (another month) to the end of the loaded events,
+ * only days with something on, except today, which always shows.
+ */
+function listDays(events, month, now) {
+  const thisMonth = month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth();
+  const from = thisMonth ? sod(now) : new Date(month.getFullYear(), month.getMonth(), 1);
+  const days = new Map();
+  if (thisMonth) days.set(+from, [from, []]);
+  for (const e of events) {
+    if (lastDayOf(e) < from) continue;
+    for (let d = sod(e.start) < from ? from : sod(e.start), n = 0; d <= lastDayOf(e) && n < 62; d = addDays(d, 1), n++) {
+      (days.get(+d) || days.set(+d, [d, []]).get(+d))[1].push(e);
+    }
+  }
+  return [...days.values()].sort((a, b) => a[0] - b[0]).map(([d, evs]) => [d, evs.sort((a, b) => (isBarEvent(b) - isBarEvent(a)) || (a.start - b.start))]);
+}
+
+/** How far along an event is right now, 0 to 1, or null when it isn't on now or is all day. */
+function eventProgress(e, now) {
+  if (e.allDay || !(e.start <= now && e.end > now)) return null;
+  return Math.min(1, Math.max(0, (now - e.start) / (e.end - e.start)));
+}
+
+/** "6:30p", "10a": the month view's short time. */
+function shortTime(d, use24 = false) {
+  if (use24) return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const h = d.getHours() % 12 || 12, m = d.getMinutes();
+  return `${h}${m ? `:${String(m).padStart(2, '0')}` : ''}${d.getHours() < 12 ? 'a' : 'p'}`;
+}
+
+// \u2500\u2500 src/ui/calendar.js
+// Calendar: a month like Google Calendar's on tablets and computers (events inside each day's box), and a list by day on phones
+// and Mini. A tap on a day or "+N more" lists its events; a tap on an event shows its details.
+
+
+
+
+
+const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const calClose = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;   // sheets.js's closeX, without the import
+
+/** The 6-week grid (Sunday first) that shows `month` (any date in it): the range the page loads events for. */
+function monthGrid(month) {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const start = new Date(first); start.setDate(1 - first.getDay());
+  return Array.from({length: 42}, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+}
+
+/**
+ * Days an event covers. Home Assistant's end is the first moment after the event, for timed and all-day events alike, so one
+ * that ends at midnight isn't on the day that starts then. Without a usable end, the event is on the day it starts.
+ */
+function eventDays(e) {
+  const out = [], last = new Date(Math.max(+e.start, +e.end - 1 || 0));
+  for (let d = startOfDay(e.start); d <= last && out.length < 62; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) out.push(dayKey(d));
+  return out.length ? out : [dayKey(e.start)];
+}
+
+/** A day key ("2026-4-13", month from 0) back to its date. */
+const keyDay = k => { const [y, mo, d] = String(k).split('-').map(Number); return new Date(y, mo, d); };
+
+/** The list view on phones and Mini; the month on every other layout. */
+const calListView = layout => layout?.name === 'phone' || layout?.name === 'mini';
+
+const longDay = d => d.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+
+/** An event's time in words: "All day", "6:30 PM \u2013 8:30 PM", or its days when it runs across several. */
+function eventWhen(e, use24) {
+  const multi = +lastDayOf(e) !== +startOfDay(e.start), short = d => d.toLocaleDateString('en-US', {month: 'short', day: 'numeric'});
+  if (e.allDay) return multi ? `${short(e.start)} \u2013 ${short(lastDayOf(e))}` : 'All day';
+  if (multi) return `${short(e.start)}, ${timeText(e.start, use24)} \u2013 ${short(e.end)}, ${timeText(e.end, use24)}`;
+  return `${timeText(e.start, use24)} \u2013 ${timeText(e.end, use24)}`;
+}
+
+/** One week row of the month: the day boxes behind, the events on top, and "+N more" where a day is full. */
+function weekRow(ws, events, cap, {month, now, use24}) {
+  const segs = weekSegments(events, ws), {shown, more} = weekFit(segs, cap), today = dayKey(now);
+  const days = Array.from({length: 7}, (_, i) => new Date(ws.getFullYear(), ws.getMonth(), ws.getDate() + i));
+  const cells = days.map((d, i) => {
+    const n = segs.filter(g => g.s <= i && g.l >= i).length;
+    return `<button class="cm-day${d.getMonth() !== month.getMonth() ? ' out' : ''}${dayKey(d) === today ? ' today' : ''}" data-act="cal-day" data-v="${dayKey(d)}" aria-label="${esc(longDay(d))}${n ? `, ${n} event${n === 1 ? '' : 's'}` : ''}"><span class="cm-n">${d.getDate()}</span></button>`;
+  }).join('');
+  const evs = shown.map(g => {
+    const e = g.e, pos = `grid-column:${g.s + 1}/${g.l + 2};grid-row:${g.k + 2}`, past = e.end <= now ? ' past' : '';
+    if (g.bar) return `<button class="cm-e bar${g.fromBefore ? ' from' : ''}${g.goesOn ? ' on' : ''}${past}" style="--c:${e.color};${pos}" data-act="cal-event" data-v="${esc(e.key)}" title="${esc(e.title)}">${esc(e.title)}</button>`;
+    return `<button class="cm-e timed${past}" style="--c:${e.color};${pos}" data-act="cal-event" data-v="${esc(e.key)}" title="${esc(e.title)}"><i></i><small>${esc(shortTime(e.start, use24))}</small><span>${esc(e.title)}</span></button>`;
+  }).join('');
+  const plus = more.map((n, i) => (n ? `<button class="cm-more" style="grid-column:${i + 1};grid-row:${cap + 1}" data-act="cal-day" data-v="${dayKey(days[i])}">+${n} more</button>` : '')).join('');
+  return `<div class="cm-wk" style="grid-template-rows:30px repeat(${cap},22px)" data-key="cw-${dayKey(ws)}"><div class="cm-bg">${cells}</div>${evs}${plus}</div>`;
+}
+
+/** An event as a card, for the list view and the day popup. */
+function eventCard(e, {now, use24}) {
+  const pct = eventProgress(e, now), bar = isBarEvent(e);
+  const sub = [eventWhen(e, use24), e.where, e.calendar].filter(Boolean).map(esc).join(' \u00b7 ');
+  return `<button class="cl-e${bar ? ' bar' : ''}${e.end <= now ? ' past' : ''}" style="--c:${e.color}" data-act="cal-event" data-v="${esc(e.key)}" data-key="ce-${esc(e.key)}"><b>${esc(e.title)}</b><span>${sub}</span>${pct != null ? `<span class="cl-prog"><i style="width:${Math.round(pct * 100)}%"></i></span>` : ''}</button>`;
+}
+
+function calListCard(ctx, events) {
+  const {cal, now} = ctx, today = dayKey(now);
+  const rows = listDays(events, cal.month, now).map(([d, evs]) => {
+    const isToday = dayKey(d) === today;
+    return `<div class="cl-day${isToday ? ' today' : ''}" data-key="cd-${dayKey(d)}"><div class="cl-date"><small>${isToday ? 'Today' : esc(d.toLocaleDateString('en-US', {weekday: 'short'}))}</small><b>${d.getDate()}</b></div><div class="cl-evs">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : '<div class="cl-none">Nothing planned today</div>'}</div></div>`;
+  }).join('');
+  return `<section class="card scroll cl" data-key="cal-list">${rows || '<div class="empty">Nothing else this month.</div>'}</section>`;
+}
+
+function calMonthCard(ctx, events) {
+  const {cal, layout} = ctx, weeks = monthWeeks(cal.month), cap = monthCap(layout?.height, weeks.length, layout?.name);
+  const tall = layout?.height ? Math.max(260, layout.height - (layout.name === 'portrait' ? 210 : 120) + 30) : 0;   // fills the screen where the page doesn't
+  return `<section class="card cm" data-key="cal-month"${tall ? ` style="min-height:${tall}px"` : ''}><div class="cm-dow">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<div>${x}</div>`).join('')}</div>
+    <div class="cm-weeks">${weeks.map(ws => weekRow(ws, events, cap, {...ctx, month: cal.month})).join('')}</div></section>`;
+}
+
+function renderCalendar(ctx) {
+  const {m, cal} = ctx, month = cal.month, list = calListView(ctx.layout);
+  const used = [...new Set(cal.events.map(e => e.calendarId))], legend = m.calendars.filter(c => used.includes(c.id));
+  const chips = legend.length > 1 ? `<div class="cal-leg">${legend.map(c => `<span style="--c:${colorFor(c.id)}"><i></i>${esc(c.name)}</span>`).join('')}</div>` : '';
+  const body = !m.calendars.length ? '<section class="card"><div class="empty">No calendars in Home Assistant yet.</div></section>'
+    : cal.loading && !cal.events.length && list ? '<section class="card"><div class="empty">Loading\u2026</div></section>'
+    : list ? calListCard(ctx, cal.events) : calMonthCard(ctx, cal.events);
+  return `<div class="view" data-key="calendar"><div class="cal-page${list ? ' cal-list' : ' cal-month'}"><div class="page-h cal-h"><h1>${esc(month.toLocaleDateString('en-US', {month: 'long', year: 'numeric'}))}</h1>${list ? '' : chips}
+    <div class="end"><button class="iconbtn sm" data-act="cal-month" data-d="-1" aria-label="Previous month"><span style="display:grid;transform:scaleX(-1)">${icon('chev')}</span></button><button class="chip" data-act="cal-today">Today</button><button class="iconbtn sm" data-act="cal-month" data-d="1" aria-label="Next month">${icon('chev')}</button></div></div>
+  ${body}</div></div>`;
+}
+
+/** A day's events, from a tap on its box or its "+N more". */
+function calDaySheet(ctx, s) {
+  const d = keyDay(s.day), evs = dayEvents(ctx.cal.events, d);
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('calendar')}</span><div><h2>${esc(longDay(d))}</h2><span>${evs.length ? `${evs.length} event${evs.length === 1 ? '' : 's'}` : 'Nothing planned'}</span></div><span class="end">${calClose}</span></div>
+    <div class="cl-evs cal-day-list">${evs.length ? evs.map(e => eventCard(e, ctx)).join('') : '<div class="cl-none">Nothing on the calendar this day.</div>'}</div>`;
+}
+
+/** An event's details: when, where, whose calendar, and its description. '' when it's gone (another month, or deleted). */
+function calEventSheet(ctx, s) {
+  const e = ctx.cal.events.find(x => x.key === s.key) || (ctx.events || []).find(x => x.key === s.key);
+  if (!e) return '';
+  const line = (ic, text) => `<div class="ce-line">${icon(ic)}<span>${text}</span></div>`;
+  const day = +lastDayOf(e) === +startOfDay(e.start) ? longDay(e.start) : '';
+  return `<div class="sheet-h ce-h" style="--c:${e.color}"><span class="ce-sw"></span><div><h2>${esc(e.title)}</h2><span>${esc([day, eventWhen(e, ctx.use24)].filter(Boolean).join(' \u00b7 '))}</span></div><span class="end">${calClose}</span></div>
+    <div class="ce-body">${e.where ? line('pin', esc(e.where)) : ''}${line('calendar', `<i class="cal-dot" style="--c:${e.color}"></i>${esc(e.calendar)}`)}
+    ${e.description ? `<p class="ce-desc">${esc(e.description)}</p>` : ''}</div>`;
+}
+
 // \u2500\u2500 src/ui/playerlist.js
 // Settings \u2192 Media's popups: every media player Home Assistant has (to add or remove), and which entity a speaker or TV is.
+
+
 
 
 
@@ -9583,7 +11098,17 @@ function playerInfoSheet({m, p}, id) {
 function homeRoomSheet({m, p}) {
   const row = (id, name, sub) => `<button class="pick ${id === (p.room || '') ? 'sel' : ''}" data-act="home-room" data-v="${esc(id)}" data-key="hr-${esc(id)}" aria-pressed="${id === (p.room || '')}"><span class="ic">${icon(id ? roomIcon(name) : 'grid')}</span><span class="t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="st">${id === (p.room || '') ? icon('check') : ''}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('home')}</span><div><h2>Home room</h2><span>Lights, fans, scenes, speakers and TVs follow it</span></div><span class="end">${closeIt}</span></div>
-    <div class="players-pick">${floorRooms(m).map(([, name, rs]) => `<div class="sect-t">${esc(name)}</div>${rs.map(r => row(r, m.rooms[r].name)).join('')}`).join('')}<div class="sect-t">No room</div>${row('', 'None', 'Home shows the whole house')}</div>`;
+    <div class="players-pick">${floorRooms(m).map(([, name, rs]) => `<div class="sect-t">${esc(name)}</div>${rs.map(r => row(r, m.rooms[r].name)).join('')}`).join('')}<div class="sect-t">No single room</div>${row('', 'Custom (no single room)', 'Pick devices from any room')}</div>`;
+}
+
+/** Change device on a camera: every camera, the one in this spot marked, each saying what choosing it does. */
+function cameraPickSheet({m, p}, from) {
+  const shown = new Set(arranged(p, 'cameras', m.cameras)), cur = m.entities[from];
+  const sub = id => (id === from ? 'In this spot now' : !m.entities[id].available ? 'Offline' : shown.has(id) ? `In another spot \u00b7 swaps places with ${itemName(m, from)}` : 'Not shown \u00b7 takes this spot');
+  const row = id => `<button class="pick ${id === from ? 'sel' : ''}" data-act="cam-swap" data-id="${esc(from)}" data-v="${esc(id)}" data-key="cs-${esc(id)}" aria-pressed="${id === from}" ${id !== from && !m.entities[id].available ? 'disabled' : ''}><span class="ic">${icon('camera')}</span><span class="t"><b>${esc(itemName(m, id))}</b><small>${esc(sub(id))}</small></span><span class="st">${id === from ? icon('check') : ''}</span></button>`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('swap')}</span><div><h2>Change camera</h2><span>In ${esc(itemName(m, from))}\u2019s spot on Security</span></div><span class="end">${closeIt}</span></div>
+    <div class="players-pick">${m.cameras.filter(id => m.entities[id]).map(row).join('')}</div>
+    <p class="hint">Choosing a camera that isn\u2019t shown hides ${esc(cur ? itemName(m, from) : 'the one here')} on this display; show it again in Settings \u2192 Hidden Items. Home Assistant isn\u2019t changed.</p>`;
 }
 
 // \u2500\u2500 src/core/browser.js
@@ -9618,6 +11143,7 @@ function browserInfo(ua = '', uaData = null) {
 // the next 24 hours on a temperature curve, and the coming days on a shared low\u2013high scale.
 // Everything comes from the connected weather entity's
 // attributes and Home Assistant's forecast subscription (daily and hourly), plus sun.sun when present.
+
 
 
 
@@ -9659,7 +11185,7 @@ function wxDayName(d, i) {
 }
 
 /** `forecast` is already in this display's units (index.js); the entity's own attributes are converted here. */
-function weatherSheet({states, now, use24, forecast = {}, units = null}, id) {
+function weatherSheet({states, now, use24, forecast = {}, units = null, p = null}, id) {
   const s = states[id];
   if (!s) return `<div class="sheet-h"><div><h2>Weather</h2><span>Not available</span></div><span class="end">${wxClose}</span></div>`;
   const a = weatherIn(s.attributes || {}, units), sf = +a.supported_features || 0;   // 1 daily, 2 hourly forecasts
@@ -9671,7 +11197,7 @@ function weatherSheet({states, now, use24, forecast = {}, units = null}, id) {
   const wind = wnum(a.wind_speed), bearing = wnum(a.wind_bearing), dir = compassPoint(bearing);
   const feels = wnum(a.apparent_temperature);
 
-  const hero = `<div class="wxbig">
+  const hero = `<div class="wxbig">${p?.weatherFx ? skyScene(s.state, night) : ''}
       <span class="wic">${icon(weatherIcon(cond))}</span>
       <div><div class="wt num">${wdeg(a.temperature)}</div>
       <div class="wc">${esc(weatherLabel(cond))}</div>
@@ -9775,6 +11301,8 @@ function personSheet({m, now, use24, hassUrl}, id, mapState) {
 
 
 
+
+
 const PAGE_NOTES = {rooms: 'Every room\u2019s lights and fans', climate: 'Thermostats and room temperatures', media: 'Speakers and TVs',
   security: 'Doors, locks and cameras', calendar: 'The month ahead', tasks: 'To-do lists', settings: 'Layout and look on this phone'};
 const MAX_ATTENTION = 3;
@@ -9785,18 +11313,21 @@ const MAX_ATTENTION = 3;
  * A phone moves around the house, so Home shows no room's devices; Rooms and Media in the bar are a tap away.
  * There's no alerts bell: Alerts is under More, whose button has a red dot when something needs attention.
  * The Home room is optional on a phone (it only picks the alarm clock and the inside temperature), so there's no room picker.
+ * A Custom Home room (a name and devices from any room) does show, as the room card, once it has a name or a device.
  */
 function renderPhoneHome(ctx) {
   if (ctx.arrange === 'home-cards') return arrangeHome(ctx, 'phone');
   const {p, now} = ctx;
   const cards = {glance: () => glanceCard(ctx, nextAlarmRow(ctx)),
-    status: () => statusCard(ctx, MAX_ATTENTION), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), people: () => peopleCard(ctx), sports: () => ctx.homeCarousel, nowplaying: () => ctx.nowPlayingHtml};
+    status: () => statusCard(ctx, MAX_ATTENTION), room: () => (homeRoomId(ctx) ? roomSection(ctx) : ''), sc: () => shortcutsCard(ctx), agenda: () => agenda(ctx, 4), people: () => peopleCard(ctx), sports: () => ctx.homeCarousel, nowplaying: () => ctx.nowPlayingHtml};
   return `<div class="home phone-home view" data-key="home">
     <header class="ph-head" data-key="ph-head">
       <div class="ph-hi"><h1>${esc(greetingFor(now.getHours(), primaryName(ctx)))}</h1>
         <span>${esc(now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'}))}</span></div>
-      <div class="ph-tools">${micButton(ctx.mic)}</div>
+      <div class="ph-tools">${ctx.p.navScroll ? `<button class="iconbtn" data-act="ha-sidebar-toggle" data-key="ph-ha-sidebar" aria-label="${ctx.haSidebarShown ? 'Hide' : 'Show'} Home Assistant sidebar" title="${ctx.haSidebarShown ? 'Hide' : 'Show'} Home Assistant sidebar">${icon('layout')}</button>` : ''}${ctx.p.navScroll ? `<button class="iconbtn" data-act="clock" data-key="ph-clock" aria-label="Open Clock Mode" title="Clock Mode">${icon('moon')}</button>` : ''}${canStartTimer(ctx) ? `<button class="iconbtn" data-act="timer-open" data-key="ph-timer" aria-label="Start a timer" title="Timer">${icon('clock')}</button>` : ''}${micButton(ctx.mic)}</div>
     </header>
+    ${homeTimers(ctx, {button: false})}
+    ${updateNotice(ctx)}
     ${homeArrangement(p, 'phone', !!ctx.carousel, !!ctx.nowPlaying).filter(id => hasCard(ctx, id) && showsCard(p, id)).map(id => cards[id]()).filter(Boolean).join('\n    ') || emptyHome()}
   </div>`;
 }
@@ -9946,6 +11477,190 @@ function backStep({view = 'home', sheet = null, arrange = null, base = 'home', c
   if (view === 'settings' && section) return 'settings';
   if (view !== base) return 'base';
   return null;
+}
+
+/**
+ * Scrolling navigation's indicator: where its thumb starts and how long it is, as fractions of the track, from the row's scroll position (pos),
+ * its visible length (size) and its whole length (all). The thumb is never shorter than a sixth, so it stays easy to see. `flagged` holds
+ * [offset, length] for buttons that need attention: one wholly out of view marks that end ('start', 'end', 'both' or null).
+ */
+function navIndicator({pos = 0, size = 0, all = 0, flagged = []} = {}) {
+  if (!(all > size) || size <= 0) return {start: 0, width: 1, flag: null};
+  const width = Math.max(1 / 6, size / all), start = Math.min(1 - width, Math.max(0, pos / (all - size)) * (1 - width));
+  const before = flagged.some(([a, n]) => a + n <= pos + 1), after = flagged.some(([a]) => a >= pos + size - 1);
+  return {start, width, flag: before && after ? 'both' : before ? 'start' : after ? 'end' : null};
+}
+
+// \u2500\u2500 src/core/statehistory.js
+// History for things that are open or closed rather than numbers: locks, garage doors, doors and windows, and smoke,
+// CO and leak sensors (Security's lists). The requests Home Assistant answers, its states as spans of time, a summary,
+// and who or what made each change. Pure functions, so they can be tested without a browser. Numbers are history.js's.
+
+/** Which of Security's kinds a device is: 'lock', 'garage', 'opening' or 'safety'; null for anything else. */
+function stateKind(e) {
+  if (!e) return null;
+  if (e.kind === 'lock') return 'lock';
+  if (e.kind === 'cover' && e.access) return 'garage';
+  if (e.kind === 'opening' || e.kind === 'safety') return e.kind;
+  return null;
+}
+
+/** One device's states over the last `hours`. A lock's attributes come too, for its `changed_by`. */
+function stateHistoryMessage(id, hours, now = Date.now(), attributes = false) {
+  return {type: 'history/history_during_period', entity_ids: [id], start_time: new Date(now - hours * 36e5).toISOString(),
+    end_time: new Date(now).toISOString(), minimal_response: !attributes, no_attributes: !attributes, significant_changes_only: false};
+}
+
+/** The logbook for one device over the last `hours`: it says which person, automation or script made each change. */
+function logbookMessage(id, hours, now = Date.now()) {
+  return {type: 'logbook/get_events', entity_ids: [id], start_time: new Date(now - hours * 36e5).toISOString(), end_time: new Date(now).toISOString()};
+}
+
+const STATE_OFF = new Set(['unavailable', 'unknown', '']);
+/**
+ * Home Assistant's compressed history ({[id]: [{s, a, lc, lu}, \u2026]}, times in seconds) \u2192 [{t, s, by}], oldest first, one
+ * row per change of state (an attribute-only update is not a change). The first row can predate the span: it's pinned to
+ * `start`. `by` is a lock's own `changed_by` ("Keypad"), when it reports one.
+ */
+function parseStateRows(res, id, start = 0) {
+  const rows = res?.[id];
+  if (!Array.isArray(rows)) return [];
+  const all = rows.map(r => ({t: Math.max(start, (r.lc ?? r.lu ?? 0) * 1000), s: String(r.s ?? r.state ?? ''), by: r.a?.changed_by || r.attributes?.changed_by || ''}))
+    .sort((a, b) => a.t - b.t), out = [];
+  for (const r of all) {
+    const last = out[out.length - 1];
+    if (last && last.s === r.s) { if (!last.by && r.by && r.t - last.t < 5e3) last.by = r.by; continue; }
+    out.push({t: r.t, s: r.s, by: r.by ? String(r.by) : ''});
+  }
+  return out;
+}
+
+/**
+ * How a state reads: 'ok' (locked, closed, clear), 'bad' (unlocked, open, detected, jammed), 'warn' (an inside door
+ * open, or a lock or door moving) or 'off' (offline: never shown as locked or closed).
+ */
+function stateTone(kind, s, inside = false) {
+  if (STATE_OFF.has(s)) return 'off';
+  if (kind === 'lock') return s === 'locked' ? 'ok' : s === 'locking' || s === 'unlocking' ? 'warn' : 'bad';
+  if (kind === 'garage') return s === 'closed' ? 'ok' : s === 'opening' || s === 'closing' ? 'warn' : 'bad';
+  if (kind === 'opening') return s === 'on' ? (inside ? 'warn' : 'bad') : 'ok';
+  return s === 'on' ? 'bad' : 'ok';
+}
+
+/** A change in words: "Locked", "Unlocked", "Opened", "Closed", "Detected", "Cleared", "Offline". */
+function stateWord(kind, s) {
+  if (STATE_OFF.has(s)) return 'Offline';
+  if (kind === 'lock') return {locked: 'Locked', unlocked: 'Unlocked', jammed: 'Jammed', locking: 'Locking', unlocking: 'Unlocking', open: 'Opened', opening: 'Opening'}[s] || s;
+  if (kind === 'garage') return {closed: 'Closed', open: 'Opened', opening: 'Opening', closing: 'Closing'}[s] || s;
+  if (kind === 'safety') return s === 'on' ? 'Detected' : 'Cleared';
+  return s === 'on' ? 'Opened' : 'Closed';
+}
+
+/** Whether a state is the one the summary counts: unlocked or open, open, or detected (moving and offline aren't). */
+const stateActive = (kind, s) => (kind === 'lock' ? s === 'unlocked' || s === 'open' : kind === 'garage' ? s === 'open' : s === 'on');
+
+/** The rows as spans of time from `start` to `end`: [{from, to, s}]. Before the first row, nothing is known. */
+function stateSpans(rows, start, end) {
+  return rows.map((r, i) => ({from: Math.max(start, r.t), to: Math.min(end, rows[i + 1]?.t ?? end), s: r.s})).filter(x => x.to > x.from);
+}
+
+/** "3 min", "2 h 5 min", "3 days": how long something lasted. */
+function lasted(ms) {
+  const min = Math.round(ms / 6e4);
+  if (min < 1) return 'under a minute';
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  if (h < 24) return m ? `${h} h ${m} min` : `${h} h`;
+  const d = Math.round(h / 24);
+  return `${d} day${d === 1 ? '' : 's'}`;
+}
+
+/**
+ * The line at the top: "Opened 6 times \u00b7 longest 14 min", "Unlocked once \u00b7 3 min", "Locked the whole time",
+ * "Clear the whole time". The first row (the state the span started in) only counts toward how long.
+ */
+function stateSummary(kind, rows, start, end) {
+  const spans = stateSpans(rows, start, end), on = spans.filter(x => stateActive(kind, x.s));
+  const times = rows.filter((r, i) => i > 0 && r.t > start && stateActive(kind, r.s)).length;
+  const verb = {lock: 'Unlocked', garage: 'Opened', opening: 'Opened', safety: 'Detected'}[kind];
+  if (!spans.length) return 'Nothing recorded';
+  if (!on.length) {
+    const quiet = spans.every(x => !STATE_OFF.has(x.s));
+    return quiet ? {lock: 'Locked the whole time', garage: 'Closed the whole time', opening: 'Closed the whole time', safety: 'Clear the whole time'}[kind] : `Not ${verb.toLowerCase()}`;
+  }
+  const longest = Math.max(...on.map(x => x.to - x.from)), n = Math.max(1, times);
+  return `${verb} ${n === 1 ? 'once' : `${n} times`} \u00b7 ${n === 1 ? '' : 'longest '}${lasted(longest)}`;
+}
+
+/**
+ * Who or what made each change, from the logbook: a person's name (Home Assistant user \u2192 person entity), else the
+ * automation, script or device that did it. A lock's own `changed_by` stays when the logbook names no one.
+ * `events`: logbook rows [{when (s), state, context_user_id, context_name, context_entity_id_name}]; `people`: {user id: name}.
+ */
+function whoDid(rows, events, people = {}) {
+  if (!Array.isArray(events) || !events.length) return rows;
+  return rows.map(r => {
+    const ev = events.find(x => x.state === r.s && Math.abs(x.when * 1000 - r.t) < 3e3);
+    const name = ev && (people[ev.context_user_id] || ev.context_name || ev.context_entity_id_name || '');
+    return name ? {...r, by: name} : r;
+  });
+}
+
+// \u2500\u2500 src/ui/statehistory.js
+// The history popup for Security's rows: a lock, garage door, door or window, or a smoke, CO or leak sensor. Opened by
+// tapping the row anywhere except its buttons. A summary, a timeline bar for the time span, and the changes, newest first,
+// with who or what made each one when Home Assistant knows. Plain HTML: no chart library.
+
+
+
+
+
+
+
+const SH_ICONS = {lock: 'lock', garage: 'garage', opening: 'door', safety: 'shield'};
+const SH_KEY = {lock: [['ok', 'Locked'], ['bad', 'Unlocked'], ['off', 'Offline']], garage: [['ok', 'Closed'], ['bad', 'Open'], ['off', 'Offline']],
+  opening: [['ok', 'Closed'], ['bad', 'Open'], ['off', 'Offline']], safety: [['ok', 'Clear'], ['bad', 'Detected'], ['off', 'Offline']]};
+
+/** "7:42 PM" today, "Tue 7:42 PM" earlier. */
+function whenShort(t, now, use24) {
+  const d = new Date(t);
+  return `${d.toDateString() === now.toDateString() ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`;
+}
+
+/**
+ * The popup. `s` is the sheet ({id, range}); `data` is what's loaded: {status: 'loading' | 'ok' | 'error', rows, start, end}.
+ */
+function stateHistorySheet(ctx, s, data) {
+  const {m, now, use24} = ctx, e = m.entities[s.id], kind = stateKind(e);
+  if (!kind) return '';
+  const inside = e.where === 'inside', name = e.fullName || e.name;
+  const head = `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(e.where === 'window' ? 'window' : SH_ICONS[kind])}</span>
+    <div><h2>${esc(name)}</h2><span>${esc([m.rooms[e.room]?.name, 'History'].filter(Boolean).join(' \u00b7 '))}</span></div><span class="end">${closeX}</span></div>`;
+  const ranges = `<div class="seg hist-range" role="group" aria-label="Time span">${HISTORY_RANGES.map(([id, label]) => `<button data-act="sh-range" data-v="${id}" aria-pressed="${id === (s.range || '24h')}">${label}</button>`).join('')}</div>`;
+  const hours = rangeHours(s.range);
+  let body;
+  if (!data || data.status === 'loading') body = '<div class="hist-msg"><span class="spin"></span>Loading history\u2026</div>';
+  else if (data.status === 'error') body = `<div class="hist-msg"><b>History isn't available</b><span>Home Assistant didn't return this device's history. The recorder may be off or set to skip it.</span><button class="btn" data-act="sh-retry">Try again</button></div>`;
+  else if (!data.rows.length) body = `<div class="hist-msg"><b>Nothing recorded in the last ${esc(HISTORY_RANGES.find(r => r[2] === hours)[1])}</b><span>Home Assistant has no history for ${esc(name)} in this time.</span></div>`;
+  else {
+    const {rows, start, end} = data, span = end - start;
+    const bar = stateSpans(rows, start, end).map(x => `<i class="sh-${stateTone(kind, x.s, inside)}" style="left:${((x.from - start) / span * 100).toFixed(2)}%;width:${((x.to - x.from) / span * 100).toFixed(2)}%" title="${esc(`${stateWord(kind, x.s)} \u00b7 ${lasted(x.to - x.from)}`)}"></i>`).join('');
+    const xlab = timeLabels(start, end, hours, use24).map(([f, t]) => `<span style="left:${(f * 100).toFixed(2)}%">${esc(t)}</span>`).join('');
+    const key = SH_KEY[kind].map(([tone, word]) => `<span><i class="sh-${tone === 'bad' && inside && kind === 'opening' ? 'warn' : tone}"></i>${word}</span>`).join('');
+    // Newest first; the first row is the state the span started in, so it isn't a change.
+    const changes = rows.map((r, i) => ({...r, i, to: rows[i + 1]?.t ?? null})).filter(r => r.i > 0 || r.t > start).reverse().slice(0, 60);
+    const item = r => {
+      const tone = stateTone(kind, r.s, inside), held = r.to ? lasted(r.to - r.t) : '';
+      const how = [whenShort(r.t, now, use24), held ? `${stateWord(kind, r.s).toLowerCase()} for ${held}` : `still ${stateWord(kind, r.s).toLowerCase()}`, r.by ? `by ${r.by}` : ''].filter(Boolean).join(' \u00b7 ');
+      return `<li class="sh-row"><i class="sh-dot sh-${tone}"></i><b>${esc(stateWord(kind, r.s))}</b><span>${esc(how)}</span></li>`;
+    };
+    body = `<p class="sh-sum">${esc(stateSummary(kind, rows, start, end))}</p>
+      <div class="sh-time"><div class="sh-bar" role="img" aria-label="${esc(`${name} over the last ${HISTORY_RANGES.find(r => r[2] === hours)[1]}`)}">${bar}</div><div class="hc-x" aria-hidden="true">${xlab}</div></div>
+      <div class="sh-key">${key}</div>
+      ${changes.length ? `<ul class="sh-list">${changes.map(item).join('')}</ul>` : `<p class="hint">No changes in this time.</p>`}`;
+  }
+  return `${head}<div class="hist-bar">${ranges}</div><div class="hist-body">${body}</div>
+    <div class="sh-foot"><button class="chip ghost" data-act="more" data-id="${esc(e.id)}">${icon('info')}History &amp; details in Home Assistant</button></div>${ctx.p.showIds ? menuIdLine(e.id) : ''}`;
 }
 
 // \u2500\u2500 src/ui/synthwave-scene.js
@@ -10111,9 +11826,18 @@ function createScene(host, moves) {
 
 
 
+
+
+
+
+
+
+
+
+
 const SCRIPT_URL = scriptUrlOf(new Error().stack);   // where this build came from, for Refresh Dashboard
 // Settings that change how the house is read, so the model is built again when one is saved.
-const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp'];
+const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'aliases', 'placed', 'roomSensors', 'contactKinds', 'inside', 'unitTemp', 'tempStep'];
 const HOLD_MS = 480;
 const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what's under it starts to sink in
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
@@ -10201,16 +11925,27 @@ class PgDash extends HTMLElement {
   getCardSize() { return 12; }
 
   set hass(hass) {
-    const first = !this._hass;
+    const first = !this._hass, before = this._hass?.states;
     this._hass = hass;
     this._mountCustomCards();
     if (this._mapCard) this._mapCard.hass = hass;   // the open person panel's map follows them
     if (first) this._init();
-    else if (this._model) this._schedule();
+    else if (this._model) this._schedule(this._pendingLevel === CHANGE_NOW ? CHANGE_NOW
+      : changeUrgency(before, hass.states, {unlisted: this._unlisted || new Set(), shown: id => this._shows(id)}));
   }
   get hass() { return this._hass; }
+  /** Does the model keep this entity anywhere (a device, a reading, a door, a car's part), or has this display chosen it? */
+  _shows(id) {
+    if (id === (this._config.now_playing_entity || 'sensor.now_playing')) return true;
+    if (this._profile.sportsTeams?.includes(id) || this._profile.sportsPageTeams?.includes(id)
+      || this._customPages.get('custom-sports')?.cards.some(card => card.entity === id)) return true;
+    const m = this._model, p = this._profile;
+    return !!(m.entities[id] || m.sensors?.[id] || m.readings?.[id] || m.contacts?.[id] || m.vehicles?.[id]
+      || Object.hasOwn(p.placed || {}, id) || p.inside === id || p.alarm === id || JSON.stringify(p.roomSensors || {}).includes(`"${id}"`));
+  }
 
   connectedCallback() {
+    window.__pgDashSolaceCardSeen = true;   // the first-run setup offer stays away where the card is already in use
     if (!this.shadowRoot) {
       this.attachShadow({mode: 'open'}).innerHTML = `<style>${CSS}</style>
         <div class="pg" data-theme="dark" data-accent="amber" data-phase="day">
@@ -10227,8 +11962,10 @@ class PgDash extends HTMLElement {
     // Kiosk Satellite says when its screensaver ends: start again from the default page, as the idle return would have.
     this._onSaverStop = () => { this._nativeSaver = false; this._wokeAt = Date.now(); this._idleCheck(true); this._syncNative(true); this._syncScene(); };
     this._onSaverStart = () => { this._nativeSaver = true; };
+    this._onKsTimers = ev => { this._ksTimers = ev.detail || null; this._render(); };   // Kiosk Satellite's timers changed
     addEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
     addEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
+    addEventListener('kiosksatellite:timers', this._onKsTimers);
     // Taps anywhere count as use, including in Home Assistant's own dialogs over the dashboard.
     this._onTouch = () => { this._lastTouch = this._touchedAt = Date.now(); };
     for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, this._onTouch, {capture: true, passive: true});
@@ -10240,23 +11977,25 @@ class PgDash extends HTMLElement {
       }
     };
     addEventListener('keydown', this._onKey);
-    this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); };
+    this._onVisible = () => { if (!document.hidden) this._wokeAt = Date.now(); else this._flushSetpoints(); };
     document.addEventListener('visibilitychange', this._onVisible);
-    this._onLeave = () => { this._light.leave(); this._holdNative(false); };
+    this._onLeave = () => { this._flushSetpoints(); this._light.leave(); this._holdNative(false); };
     addEventListener('pagehide', this._onLeave);
     // Phones: the on-screen keyboard and the browser's toolbars change the visible height without always resizing the window.
     window.visualViewport?.addEventListener('resize', this._onResize);
     this._onPop = ev => this._onPopState(ev);
     addEventListener('popstate', this._onPop);
-    if (this._model) { this._startTimers(); this._render(); }
+    if (this._model) { this._startTimers(); this._watch(); this._render(); }
   }
 
   disconnectedCallback() {
+    this._flushSetpoints();
     this._ro?.disconnect();
     this._scene?.remove(); this._scene = null;
     removeEventListener('resize', this._onResize);
     removeEventListener('kiosksatellite:screensaverstop', this._onSaverStop);
     removeEventListener('kiosksatellite:screensaverstart', this._onSaverStart);
+    removeEventListener('kiosksatellite:timers', this._onKsTimers);
     for (const t of ['pointerdown', 'keydown', 'wheel']) removeEventListener(t, this._onTouch, {capture: true});
     removeEventListener('keydown', this._onKey);
     document.removeEventListener('visibilitychange', this._onVisible);
@@ -10267,6 +12006,35 @@ class PgDash extends HTMLElement {
     removeEventListener('popstate', this._onPop);
     this._have = undefined;   // entries left behind are adopted (and taken away) when the card connects again
     this._stopTimers();
+    this._unwatch();
+  }
+
+  /** The live subscriptions: forecasts, to-do lists and registry changes. Started again when the card comes back. */
+  _watch() {
+    this._subscribeWeather();
+    this._syncTodoSubs();
+    this._watchRegistries();
+  }
+  /** Stops everything that would keep a removed card working (and kept in memory): a removed card draws nothing. */
+  _unwatch() {
+    clearTimeout(this._pending); this._pending = null; this._pendingLevel = null;
+    clearTimeout(this._regTimer); this._regTimer = null;
+    for (const u of this._unsubWx || []) if (typeof u === 'function') u();
+    this._unsubWx = null; this._wxId = null;
+    for (const unsub of this._todoSubs.values()) unsub.then(u => u?.());
+    this._todoSubs.clear();
+    for (const p of this._regSubs || []) p.then(u => u?.());
+    this._regSubs = null;
+    this._hass?.connection?.removeEventListener?.('ready', this._onReady);
+  }
+  /** Reads the registries again when Home Assistant says they changed, once the burst is over; and after a reconnect, which may have missed some. */
+  _watchRegistries() {
+    if (this._regSubs || !this._hass?.connection?.subscribeEvents) return;
+    const later = () => { clearTimeout(this._regTimer); this._regTimer = setTimeout(() => { this._regTimer = null; this._reloadRegistries(); }, REGISTRY_SETTLE_MS); };
+    this._regPoll = false;
+    this._regSubs = REGISTRY_EVENTS.map(type => this._hass.connection.subscribeEvents(later, type).catch(() => { this._regPoll = true; return null; }));
+    this._onReady = later;
+    this._hass.connection.addEventListener?.('ready', this._onReady);
   }
 
   // \u2500\u2500 data \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
@@ -10276,6 +12044,8 @@ class PgDash extends HTMLElement {
       this._store = createProfileStore({connection: this._hass.connection});
       const [registries] = await Promise.all([loadRegistries(this._hass.connection), this._store.load()]);
       this._registries = registries;
+      this._regAt = Date.now();
+      this._unlisted = unlistedIds(registries.entities);
       this._profile = this._store.current();
       // Under Kiosk Satellite, learn this tablet's name so the Home page can find its own alarm sensor.
       // Its name also finds this display's voice mute switch (the Home microphone button).
@@ -10284,13 +12054,14 @@ class PgDash extends HTMLElement {
       else this._kioskChecked = true;
       // The page can load underneath Kiosk Satellite's screensaver; its start event has already passed then.
       window.kioskSatellite?.getKioskState?.().then(s => { this._nativeSaver = !!s?.screensaver?.active; }, () => {});
+      this._loadKsTimers();
       this._light.set(null);   // a reload while Clock Mode had the screen dimmed: its own brightness back
       this._view = startPage(this._profile);   // this display's default page
       this._refresh();
       this._startTimers();
       if (this._view === 'calendar') this._loadMonth();
       this._loadEvents();
-      this._subscribeWeather();
+      this._watchRegistries();
       this._loadRepairs();
       this._versionCheck(true);
       setTimeout(() => this._checkMotion(), 10000);
@@ -10302,28 +12073,43 @@ class PgDash extends HTMLElement {
   _startTimers() {
     this._stopTimers();
     this._timers = [
-      setInterval(() => this._render(), 15000),                     // clock, media progress
+      setInterval(() => (this._stale ? this._refresh() : this._render()), 15000),   // clock, media progress, and readings nobody sees
+      setInterval(() => this._tickTimers(), 1000),                  // timer countdowns
       setInterval(() => { if (this._view === 'security') { this._camTick = Math.floor(Date.now() / 10000); this._render(); } }, 10000),
       setInterval(() => { this._idleCheck(); this._clockCheck(); this._tickHomeCarousel(); this._versionCheck(); }, IDLE_CHECK_MS),
       setInterval(() => { this._loadEvents(); if (this._view === 'calendar') this._loadMonth(); }, 15 * 60000),
-      setInterval(() => this._reloadRegistries(), 30 * 60000),      // new rooms/devices
+      setInterval(() => { if (this._regPoll || !this._regSubs || Date.now() - this._regAt >= REGISTRY_FALLBACK_MS) this._reloadRegistries(); }, 30 * 60000),   // no registry events: new rooms and devices the old way
       setInterval(() => this._loadRepairs(), 10 * 60000),          // Home Assistant's repairs (admins)
     ];
+  }
+  /** Kiosk Satellite's own timers (voice timers too), on a kiosk only. Its 'kiosksatellite:timers' event keeps them current. */
+  _loadKsTimers() {
+    try { window.kioskSatellite?.getTimers?.()?.then?.(r => { this._ksTimers = r || null; this._render(); }, () => {}); } catch { /* an older Kiosk Satellite: no timers */ }
+  }
+  /** Each running timer's digits, once a second, without drawing the page again. */
+  _tickTimers() {
+    const now = Date.now();
+    for (const el of this.shadowRoot?.querySelectorAll('[data-end]') || []) { const t = leftText(Math.max(0, Math.ceil((+el.dataset.end - now) / 1000))); if (el.textContent !== t) el.textContent = t; }
   }
   _stopTimers() { (this._timers || []).forEach(clearInterval); this._timers = []; }
 
   async _reloadRegistries() {
-    try { this._registries = await loadRegistries(this._hass.connection); this._refresh(); } catch { /* keep the last good copy */ }
+    try { this._registries = await loadRegistries(this._hass.connection); this._regAt = Date.now(); this._unlisted = unlistedIds(this._registries.entities); this._refresh(); } catch { /* keep the last good copy */ }
   }
 
-  _schedule() {
-    if (this._pending) return;
-    const wait = Math.max(0, REFRESH_MS - (Date.now() - (this._lastRefresh || 0)));
-    this._pending = setTimeout(() => { this._pending = null; this._refresh(); }, wait);
+  /** A rebuild for a change of this urgency (core/churn.js): at most once a second, sensor readings within 5 s, unseen ones at the next redraw. */
+  _schedule(level = CHANGE_NOW) {
+    const wait = changeWait(level, Date.now() - (this._lastRefresh || 0), REFRESH_MS);
+    if (wait === null) { this._stale = true; return; }
+    if (this._pending && this._pendingLevel <= level) return;   // one at least as soon is on its way
+    clearTimeout(this._pending);
+    this._pendingLevel = level;
+    this._pending = setTimeout(() => { this._pending = null; this._pendingLevel = null; this._refresh(); }, wait);
   }
 
   _refresh() {
     this._lastRefresh = Date.now();
+    this._stale = false;
     const {exclude} = this._config;
     const names = {...this._config.names, ...this._profile.aliases};   // this display's aliases win
     const m = buildModel({states: this._hass.states, ...this._registries}, {exclude, names, addPlayers: this._profile.mediaAdded, placed: this._profile.placed, roomSensors: this._profile.roomSensors,
@@ -10337,8 +12123,7 @@ class PgDash extends HTMLElement {
     }
     for (const [id, o] of this._sendLater) if (m.entities[id]) Object.assign(m.entities[id], o.patch);   // setpoints still being tapped
     this._model = m;
-    if (m.weather.length) this._subscribeWeather();
-    this._syncTodoSubs();
+    if (this.isConnected) { if (m.weather.length) this._subscribeWeather(); this._syncTodoSubs(); }   // a removed card subscribes to nothing
     this._render();
   }
 
@@ -10383,13 +12168,14 @@ class PgDash extends HTMLElement {
     const id = mine || this._config.weather || all.find(w => w.forecast)?.id || all[0]?.id;
     if (!id || id === this._wxId) return;
     this._wxId = id;
-    const wx = this._wx = {daily: null, hourly: null}, stop = subs => (subs || []).forEach(u => typeof u === 'function' && u());
+    const kept = this._wx?.id === id ? this._wx : null;   // the same forecast again (the card came back): keep showing it meanwhile
+    const wx = this._wx = {id, daily: kept?.daily || null, hourly: kept?.hourly || null}, stop = subs => (subs || []).forEach(u => typeof u === 'function' && u());
     stop(this._unsubWx);
     this._unsubWx = null;
     const sub = type => this._hass.connection.subscribeMessage(ev => { wx[type] = ev.forecast; this._render(); },
       {type: 'weather/subscribe_forecast', forecast_type: type, entity_id: id}).catch(() => null);
     const subs = await Promise.all([sub('daily'), sub('hourly')]);
-    if (this._wx === wx) this._unsubWx = subs; else stop(subs);   // another was chosen meanwhile
+    if (this._wx === wx && this._wxId === id && this.isConnected) this._unsubWx = subs; else stop(subs);   // another was chosen meanwhile, or the card was removed
   }
 
   async _loadEvents() {
@@ -10405,7 +12191,7 @@ class PgDash extends HTMLElement {
     const q = `start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`;
     const name = id => this._hass.states[id]?.attributes?.friendly_name || id;
     const lists = await Promise.all(cals.map(id => this._hass.callApi('GET', `calendars/${id}?${q}`).then(evs => evs.map(e => ({
-      ...eventTimes(e), key: `${id}|${e.uid || e.summary}|${JSON.stringify(e.start)}`, title: e.summary || 'Busy', where: e.location || '',
+      ...eventTimes(e), key: `${id}|${e.uid || e.summary}|${JSON.stringify(e.start)}`, title: e.summary || 'Busy', where: e.location || '', description: e.description || '',
       calendar: name(id), calendarId: id, color: colorFor(id),
     }))).catch(() => [])));
     return lists.flat().filter(e => e.start).sort((a, b) => a.start - b.start);
@@ -10457,6 +12243,7 @@ class PgDash extends HTMLElement {
   /** Opens Clock Mode. `tapped`: someone asked for it, so its buttons (and the way out) show at once. */
   _openClock({tapped = false} = {}) {
     if (this._clock || !this._model) return;
+    this._flushSetpoints();
     if (!tapped && history.state?.dialog && history.state.open !== false) history.back();   // a Home Assistant dialog left open would sit on top: Back closes it
     this._clock = {tapped, openedAt: Date.now(), scheduled: !!windowStart(this._profile.clock)};
     this.shadowRoot.getElementById('clock-root').innerHTML = '<div class="clockm" role="dialog" aria-label="Clock Mode"><div class="ck-stage"><div class="ck-block"></div></div><div class="ck-ctl"></div></div>';
@@ -10606,6 +12393,63 @@ class PgDash extends HTMLElement {
     if (this._sheet?.type === 'history') this._render();
   }
 
+  /**
+   * Loads the open state history popup (a lock, garage door, door, window or safety sensor): its states for the span, and
+   * the logbook for who made each change. Kept for a minute like sensor history; without the logbook it still shows.
+   */
+  async _loadStateHistory(force = false) {
+    const s = this._sheet;
+    if (s?.type !== 'state-history' || !s.id) return;
+    const key = `st|${s.id}|${s.range}`, have = this._hist.get(key), now = Date.now();
+    if (!force && have && now - have.at < 60e3) return;
+    const hours = rangeHours(s.range), start = now - hours * 36e5, ask = msg => this._hass.connection.sendMessagePromise(msg);
+    this._hist.set(key, {status: 'loading', at: now});
+    let entry;
+    try {
+      const lock = this._model.entities[s.id]?.kind === 'lock';
+      const [res, log] = await Promise.all([ask(stateHistoryMessage(s.id, hours, now, lock)), ask(logbookMessage(s.id, hours, now)).catch(() => null)]);
+      // Home Assistant users \u2192 their person's name, for "by Sam".
+      const people = Object.fromEntries(Object.values(this._hass.states).filter(x => x.entity_id.startsWith('person.') && x.attributes?.user_id).map(x => [x.attributes.user_id, x.attributes.friendly_name || x.entity_id]));
+      entry = {status: 'ok', at: Date.now(), start, end: now, rows: whoDid(parseStateRows(res, s.id, start), log, people)};
+    } catch (err) {
+      entry = {status: 'error', at: Date.now()};
+    }
+    this._hist.set(key, entry);
+    if (this._hist.size > 12) this._hist.delete(this._hist.keys().next().value);
+    if (this._sheet?.type === 'state-history') this._render();
+  }
+
+  async _startTimer(sec) {
+    const s = this._sheet, target = timerTarget(this._profile.timer, this._hass.states, !!(this._ksTimers?.canStart && window.kioskSatellite?.startTimer));
+    if (!(sec > 0) || s?.type !== 'timer') return;
+    const ks = target?.src === 'ks', name = this.shadowRoot.querySelector('[data-timer-name]')?.value.trim() || '';
+    const helper = s.helper || target?.id;
+    this._haptic();
+    this._sheet = null; this._render();
+    const words = `${leftText(sec)}${name ? ` \u00b7 ${name}` : ''}`;
+    if (ks) {
+      const ok = await window.kioskSatellite.startTimer({hours: Math.floor(sec / 3600), minutes: Math.floor(sec / 60) % 60, seconds: sec % 60, name});
+      return ok ? this._toast(`Timer started \u00b7 ${words}`, 'clock') : this._toast("The timer didn't start \u00b7 Home Assistant didn't answer", 'alert');
+    }
+    if (!helper) return this._toast('No timer helper to start', 'alert');
+    this._call(helperStart(helper, sec));
+    return this._toast(`Timer started \u00b7 ${words}`, 'clock');
+  }
+
+  /** Pause, resume, one more minute, cancel or dismiss a timer, on the kiosk or its Home Assistant helper. */
+  _timerCtl(id, src, action) {
+    const t = timerList(this._hass.states, this._ksTimers).find(x => x.id === id && x.src === src);
+    if (!t) return;
+    this._haptic();
+    if (src === 'ks') {
+      const ks = window.kioskSatellite;
+      if (action === 'add') { const left = Math.max(0, Math.ceil(((t.endsAt || 0) - Date.now()) / 1000)) || t.left || 0, sec = left + 60; return ks?.controlTimer?.(id, 'set', {hours: Math.floor(sec / 3600), minutes: Math.floor(sec / 60) % 60, seconds: sec % 60}); }
+      return ks?.controlTimer?.(id, action);
+    }
+    const calls = helperCalls(id, action, t);
+    if (calls) this._call(calls);
+  }
+
   _haName(id) {
     if (id.startsWith('area.')) return (this._registries.areas || []).find(a => a.area_id === id.slice(5))?.name || id.slice(5);
     return this._hass.states[id]?.attributes?.friendly_name || id;
@@ -10694,6 +12538,7 @@ class PgDash extends HTMLElement {
    * where you left it), and tapping the page you're on scrolls it to the top.
    */
   _go(view) {
+    if (view !== this._view) this._flushSetpoints();
     const viewEl = this.shadowRoot.getElementById('view');
     const same = view === this._view && !this._sheet;
     this._scrolls ||= {};
@@ -10801,12 +12646,13 @@ class PgDash extends HTMLElement {
   }
 
   // Alerts is a page this display can turn off (Settings \u2192 Pages & Rooms), but it sits apart: directly above Settings.
+  _customPageTabs() {
+    return [...this._customPages].map(([id, page]) => [id, page.title, id === 'custom-sports' ? 'trophy' : 'apps']);
+  }
+
   _tabs() {
-    const tabs = enabledPages(this._profile);
-    const custom = [...this._customPages].map(([id, page]) => [id, page.title, id === 'custom-sports' ? 'trophy' : 'apps']);
-    const alerts = tabs.findIndex(([id]) => id === 'alerts');
-    tabs.splice(alerts < 0 ? tabs.length : alerts, 0, ...custom);
-    return tabs;
+    const custom = this._customPageTabs();
+    return orderedPages(this._profile, custom).filter(([id]) => id === 'home' || hasService(this._profile, id) || this._customPages.has(id));
   }
 
   // \u2500\u2500 rendering \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
@@ -10817,6 +12663,34 @@ class PgDash extends HTMLElement {
     if (tf === '24') return true;
     if (tf === '12') return false;
     try { return !new Intl.DateTimeFormat(this._hass.locale?.language, {hour: 'numeric'}).resolvedOptions().hour12; } catch { return false; }
+  }
+
+  /**
+   * Scrolling navigation (phones): keeps the current page's button in view when the page changes, and sizes the indicator from the scroll
+   * position. A page out of view that needs attention marks the indicator's end on its side (data-flag).
+   */
+  _navScroll(rail) {
+    const row = rail.querySelector('.navscroll'), ind = rail.querySelector('.navind');
+    if (!row || !ind) return;
+    if (!row._pgScroll) { row._pgScroll = true; row.addEventListener('scroll', () => this._navInd(row, ind), {passive: true}); }
+    const cur = row.querySelector('[aria-current=page]');
+    if (cur && this._navAt !== this._view) {
+      this._navAt = this._view;
+      const across = row.scrollWidth > row.clientWidth + 1, a = across ? cur.offsetLeft - row.offsetLeft : cur.offsetTop - row.offsetTop, len = across ? cur.offsetWidth : cur.offsetHeight;
+      const pos = across ? row.scrollLeft : row.scrollTop, size = across ? row.clientWidth : row.clientHeight;
+      if (a < pos || a + len > pos + size) row.scrollTo({[across ? 'left' : 'top']: Math.max(0, a + len / 2 - size / 2)});
+    }
+    this._navInd(row, ind);
+  }
+
+  _navInd(row, ind) {
+    const across = row.scrollWidth > row.clientWidth + 1, down = row.scrollHeight > row.clientHeight + 1;
+    const [pos, size, all] = across ? [row.scrollLeft, row.clientWidth, row.scrollWidth] : [row.scrollTop, row.clientHeight, row.scrollHeight];
+    const view = navIndicator({pos, size, all, flagged: [...row.querySelectorAll('.navbtn')].filter(b => b.querySelector('.dot') || b.classList.contains('alerting')).map(b => (across ? [b.offsetLeft - row.offsetLeft, b.offsetWidth] : [b.offsetTop - row.offsetTop, b.offsetHeight]))});
+    setData(ind, 'over', across || down ? '' : null);
+    setData(ind, 'flag', view.flag);
+    ind.style.setProperty('--a', view.start.toFixed(4));
+    ind.style.setProperty('--w', view.width.toFixed(4));
   }
 
   /** This display's motion: its setting, the device's reduced-motion preference and the frame check's verdict. */
@@ -10839,7 +12713,7 @@ class PgDash extends HTMLElement {
    */
   async _checkMotion(tries = 0) {
     if (this._slow !== undefined || !this.isConnected || tries > 20) return;
-    if (!MOVING_SKINS.includes(this._profile.skin) || this._profile.motion !== 'auto' || this._motion().mode !== 'on') return;
+    if (!(MOVING_SKINS.includes(this._profile.skin) || this._profile.weatherFx) || this._profile.motion !== 'auto' || this._motion().mode !== 'on') return;
     const busy = this._clock || this._sheet || this._arrange || (this._view !== 'home' && this._view !== startPage(this._profile)) || document.hidden;
     if (busy) { setTimeout(() => this._checkMotion(tries + 1), 30000); return; }
     const skin = this._profile.skin, slow = await isSlow();
@@ -10862,13 +12736,15 @@ class PgDash extends HTMLElement {
     });
     return {
       m, p, now, use24, nowPlaying, haSidebarShown: new URLSearchParams(window.location.search).has('disable_km'), sports: this._customPages.get('custom-sports'), carousel: this._configuredPage(this._homeCarouselId, true), arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
-      selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
+      selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, 'solace'), usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
       hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
       layout: this._layoutInfo || this._resolve(this._screen()),
       motion: this._motion(),
+      climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
     };
   }
 
@@ -10894,14 +12770,16 @@ class PgDash extends HTMLElement {
     if (this._view === 'settings' && this._section === 'find') this._loadUsage();
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
-    pg.dataset.skin = p.skin;
-    pg.dataset.theme = !MODE_SKINS.includes(p.skin) ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme;
-    pg.dataset.accent = p.accent;
-    pg.dataset.tint = p.tint;            // the flat theme's background color ('auto' follows the time of day)
-    pg.dataset.motion = ctx.motion.mode;
-    pg.dataset.phase = phaseOf(ctx.now.getHours());
+    setData(pg, 'skin', p.skin);
+    setData(pg, 'theme', !MODE_SKINS.includes(p.skin) ? 'dark' : p.theme === 'auto' ? (this._hass.themes?.darkMode === false ? 'light' : 'dark') : p.theme);
+    setData(pg, 'accent', p.accent);
+    setData(pg, 'sliders', p.accentSliders ? 'accent' : 'bulb');
+    setData(pg, 'palette', p.flatColor);   // Flat only: 'kind' colors each page and kind of device (flat-styles.js)
+    setData(pg, 'tint', p.tint);            // the flat theme's background color ('auto' follows the time of day)
+    setData(pg, 'motion', ctx.motion.mode);
+    setData(pg, 'phase', phaseOf(ctx.now.getHours()));
     // The device profile, for styles that need to target one combination of system, type and size.
-    for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) if (v) pg.dataset[k] = v; else delete pg.dataset[k];
+    for (const [k, v] of [['os', p.os], ['device', p.deviceType], ['size', p.deviceSize]]) setData(pg, k, v || null);
     this._layout();
     if (!this._setup && !hasDevice(p) && !this._setupLater) { this._detectHw(); this._setup = startSetup(p, {rooms: ctx.m.rooms, phone: this._layoutInfo.name === 'phone'}); }
     // A new display practices holding before its first use. One set up before the lesson existed has already learned (profiles.js).
@@ -10914,24 +12792,30 @@ class PgDash extends HTMLElement {
     const tabs = this._tabs();
     if (this._view !== 'settings' && !tabs.some(([k]) => k === this._view)) this._view = startPage(p);
     const alerts = ctx.issues.filter(i => !i.key.startsWith('common')).length;
-    const nav = (v, label, ic) => `<button class="navbtn" data-act="nav" data-v="${v}" ${this._view === v ? 'aria-current="page"' : ''}><span class="pill">${icon(ic)}</span>${esc(label)}${v === 'security' && alerts ? '<span class="dot"></span>' : ''}</button>`;
+    // Moving the dock's icons (hold one): the pages wiggle and drag; the logo, Settings and More stay put and do nothing.
+    const docking = this._arrange === 'dock';
+    const nav = (v, label, ic) => `<button class="navbtn${docking && v !== 'settings' ? ' wiggle' : ''}" ${docking ? (v === 'settings' ? '' : `data-move="page.${v}"`) : `data-act="nav" data-v="${v}"`} ${this._view === v ? 'aria-current="page"' : ''}><span class="pill">${icon(ic)}</span>${esc(label)}${v === 'security' && alerts ? '<span class="dot"></span>' : ''}</button>`;
     // Last in the order, as it starts out, the bell sits directly above Settings. It has the usual color when all is well, red while anything needs attention.
     const n = ctx.alerts.count;
-    const bell = `<button class="navbtn bell ${n ? 'alerting' : ''}" data-act="nav" data-v="alerts" ${this._view === 'alerts' ? 'aria-current="page"' : ''} aria-label="${n ? `Alerts: ${n} need${n === 1 ? 's' : ''} attention` : 'Alerts: all clear'}"><span class="pill">${icon('bell')}</span>Alerts</button>`;
+    const bell = `<button class="navbtn bell ${n ? 'alerting' : ''}${docking ? ' wiggle' : ''}" ${docking ? 'data-move="page.alerts"' : 'data-act="nav" data-v="alerts"'} ${this._view === 'alerts' ? 'aria-current="page"' : ''} aria-label="${n ? `Alerts: ${n} need${n === 1 ? 's' : ''} attention` : 'Alerts: all clear'}"><span class="pill">${icon('bell')}</span>Alerts</button>`;
     const item = t => (t[0] === 'alerts' ? bell : nav(...t)), bellLast = tabs[tabs.length - 1][0] === 'alerts';
-    let rail = `<button class="logo" data-act="clock" aria-label="Open Clock Mode" title="Clock Mode"><img src="${SOLACE_LOGO}" alt=""></button>${(bellLast ? tabs.slice(0, -1) : tabs).map(item).join('')}<div class="spacer"></div>${bellLast ? bell : ''}${nav('settings', 'Settings', 'settings')}`;
+    let rail = `<button class="logo" ${docking ? '' : 'data-act="clock"'} aria-label="Open Clock Mode" title="Clock Mode"><img src="${SOLACE_LOGO}" alt=""></button>${(bellLast ? tabs.slice(0, -1) : tabs).map(item).join('')}<div class="spacer"></div>${bellLast ? bell : ''}${nav('settings', 'Settings', 'settings')}`;
     if (phone) {
       // A phone's bar holds five: Home and the first pages, then More for the rest (Alerts and Settings included).
       const all = [...tabs, ['settings', 'Settings', 'settings']];
-      const {bar, more} = phoneNav(all);
+      const {bar, more} = p.navScroll ? {bar: all, more: []} : phoneNav(all);
       this._more = more;
       const inMore = more.some(([k]) => k === this._view);
       const flag = more.some(([k]) => (k === 'alerts' && n) || (k === 'security' && alerts));
-      const moreBtn = more.length ? `<button class="navbtn more" data-act="nav-more" ${inMore ? 'aria-current="page"' : ''} aria-label="More pages${flag ? ', something needs attention' : ''}" aria-expanded="${this._sheet?.type === 'more'}"><span class="pill">${icon('apps')}</span>More${flag ? '<span class="dot"></span>' : ''}</button>` : '';
-      rail = bar.map(item).join('') + moreBtn;
+      const moreBtn = more.length ? `<button class="navbtn more" ${docking ? '' : 'data-act="nav-more"'} ${inMore ? 'aria-current="page"' : ''} aria-label="More pages${flag ? ', something needs attention' : ''}" aria-expanded="${this._sheet?.type === 'more'}"><span class="pill">${icon('apps')}</span>More${flag ? '<span class="dot"></span>' : ''}</button>` : '';
+      // Scrolling navigation: every button in one sliding row, and a thin bar in the rail's own padding that shows how much of it is in view.
+      rail = p.navScroll ? `<div class="navscroll" data-section="dock">${bar.map(item).join('')}</div><i class="navind" aria-hidden="true"><b><s></s></b></i>` : bar.map(item).join('') + moreBtn;
     } else this._more = [];
     const railEl = this.shadowRoot.querySelector('.rail');
+    railEl.dataset.section = 'dock';
     if (railEl._html !== rail) { morph(railEl, rail); railEl._html = rail; }
+    setData(pg, 'navscroll', phone && p.navScroll ? '' : null);
+    this._navScroll(railEl);
     const customPage = this._configuredPage(this._view);
     if (this._view === 'media' && !this._setup && !this._lesson && !this._arrange) {
       const player = pickPlayer(ctx.m, this._selPlayer, p.room, p);
@@ -11048,7 +12932,8 @@ class PgDash extends HTMLElement {
     if (bounds.top < Math.min(view.bottom, window.innerHeight) && bounds.bottom > Math.max(view.top, 0)) this._stepHomeCarousel(1);
   }
 
-  // HA's picture card owns playback and releases its stream when the host is removed.
+  // HA's picture-entity card owns playback and releases its stream when the host is removed. (Its plain picture card
+  // ignores camera_view and draws nothing, which left the snapshot showing: item 44.)
   _mountCameraStreams() {
     for (const host of this.shadowRoot.querySelectorAll('[data-camera-stream]')) {
       if (host.firstChild) { host.firstChild.hass = this._hass; continue; }
@@ -11058,7 +12943,7 @@ class PgDash extends HTMLElement {
       Promise.resolve().then(async () => {
         const helpers = window.loadCardHelpers ? await window.loadCardHelpers() : null;
         if (!helpers?.createCardElement) throw new Error('Home Assistant card helpers are not available');
-        const card = await helpers.createCardElement({type: 'picture', camera_image: id, camera_view: 'live'});
+        const card = await helpers.createCardElement(liveCameraCard(id));
         if (!host.isConnected) return;
         card.hass = this._hass;
         host.appendChild(card);
@@ -11088,11 +12973,13 @@ class PgDash extends HTMLElement {
       if (e?.kind !== 'cover') { this._sheet = s.back || null; return this._renderSheet(ctx); }
       html = coverSheet(e, ctx.m, s.section, {locked: ctx.p.locked, ids: ctx.p.showIds});
     } else if (s.type === 'found' || s.type === 'room-pick' || s.type === 'room-sensor' || s.type === 'contact') {
-      html = s.type === 'found' ? foundSheet(ctx, s.id) : s.type === 'room-pick' ? pickRoomSheet(ctx, s) : s.type === 'room-sensor' ? roomSensorSheet(ctx, s) : contactSheet(ctx, s.id);
+      html = s.type === 'found' ? foundSheet(ctx, s.id) : s.type === 'room-pick' ? pickRoomSheet({...ctx, admin: !!this._hass.user?.is_admin, move: s.ask ? this._moveInfo(s.id) : null}, s) : s.type === 'room-sensor' ? roomSensorSheet(ctx, s) : contactSheet(ctx, s.id);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
     } else if (s.type === 'room') html = roomSheet(ctx, s.room || ctx.p.room, s);
     else if (s.type === 'hidden') html = hiddenSheet(ctx, s.section);
     else if (s.type === 'confirm') html = confirmSheet(s);
+    else if (s.type === 'update-ask') { html = updateAskSheet(ctx); if (!html) { this._sheet = null; return this._renderSheet(ctx); } }
+    else if (s.type === 'update-notes') html = updateNotesSheet(ctx, s);
     else if (s.type === 'reset') html = resetSheet(s);
     else if (s.type === 'export') html = exportSheet(s, {displays: this._store.all(), own: ctx.p.id, can: this._fileSupport()});
     else if (s.type === 'import') html = importSheet(s, {m: ctx.m, p: ctx.p, plan: s.file && this._importPlan(s), skins: SKIN_INFO, layouts: LAYOUT_NAMES});
@@ -11127,6 +13014,11 @@ class PgDash extends HTMLElement {
       html = ctx.m.entities[s.id] ? mediaPickSheet(ctx.m.entities[s.id], s.kind) : '';
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // switched off while the list was open
     }
+    else if (s.type === 'player') {
+      const e = ctx.m.entities[s.id];
+      if (e?.kind !== 'media') { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
+      html = playerSheet(e, {...ctx, release: this._mediaRelease(e)});
+    }
     else if (s.type === 'players') html = playerPickerSheet(ctx, s);
     else if (s.type === 'add-players') html = addPlayersSheet(ctx, s);
     else if (s.type === 'player-info') {
@@ -11134,6 +13026,12 @@ class PgDash extends HTMLElement {
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }
     }
     else if (s.type === 'home-room') html = homeRoomSheet(ctx);
+    else if (s.type === 'space-add') html = spaceAddSheet(ctx, s);
+    else if (s.type === 'space-name') html = spaceNameSheet(ctx);
+    else if (s.type === 'cam-change') {
+      if (!ctx.m.entities[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
+      html = cameraPickSheet(ctx, s.id);
+    }
     else if (s.type === 'browse') {
       if (!ctx.m.entities[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
       html = browseSheet(ctx, s);
@@ -11146,6 +13044,15 @@ class PgDash extends HTMLElement {
     else if (s.type === 'item') {
       if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id]) { this._sheet = null; return this._renderSheet(ctx); }
       html = menuSheet(ctx, s);
+    } else if (s.type === 'timer') html = timerSheet(ctx, s);
+    else if (s.type === 'cal-day') html = calDaySheet(ctx, s);
+    else if (s.type === 'cal-event') {
+      html = calEventSheet(ctx, s);
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone after a refresh
+    }
+    else if (s.type === 'state-history') {
+      html = stateHistorySheet(ctx, s, this._hist.get(`st|${s.id}|${s.range}`));
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
     } else if (s.type === 'history') {
       if (!ctx.m.rooms[s.room]) { this._sheet = s.back || null; return this._renderSheet(ctx); }
       // The chosen sensor was just hidden (or removed): move to the first one still shown.
@@ -11155,7 +13062,7 @@ class PgDash extends HTMLElement {
     }
     if (!root.querySelector('.sheet')) root.innerHTML = '<div class="scrim" data-act="close-sheet"></div><div class="sheet" role="dialog"></div>';
     const sheet = root.querySelector('.sheet');
-    sheet.className = `sheet ${artwork ? 'artwork-sheet' : s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? 'wx-sheet' : s.type === 'person' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' ? 'hist-sheet' : ''}`;
+    sheet.className = `sheet s-${s.type} ${artwork ? 'artwork-sheet' : s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? 'wx-sheet' : s.type === 'person' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' ? 'hist-sheet' : ''}`;
     if (html !== this._sheetHtml) { morph(sheet, html); this._sheetHtml = html; }
     if (artwork) {
       sheet.setAttribute('aria-label', 'Full-screen artwork');
@@ -11230,12 +13137,12 @@ class PgDash extends HTMLElement {
     pg.toggleAttribute('data-edge-top', scr.top < 1);   // no Home Assistant header above: keep clear of the status bar and notch
     pg.style.setProperty('--pg-h', `${Math.round(scr.height)}px`);
     pg.style.setProperty('--z', L.zoom);
-    pg.dataset.layout = L.name;
-    const dock = this._profile[dockKey(L.name)];
-    pg.dataset.dock = dock;
+    setData(pg, 'layout', L.name);
+    const dock = dockOf(this._profile, L.name, L.width > L.height);
+    setData(pg, 'dock', dock);
     pg.toggleAttribute('data-bar', dock === 'top' || dock === 'bottom');   // the navigation lies flat; otherwise it's a column at one side
     pg.toggleAttribute('data-tiny', L.tiny);
-    pg.dataset.density = densityFor(this._profile, L);
+    setData(pg, 'density', densityFor(this._profile, L));
     const changed = !this._layoutInfo || ['name', 'width', 'height', 'zoom'].some(k => this._layoutInfo[k] !== L[k]);
     this._layoutInfo = L;
     if (changed) this._scene?.sync();
@@ -11243,6 +13150,30 @@ class PgDash extends HTMLElement {
   }
 
   // \u2500\u2500 actions \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+
+  /** Update now: update.install on PG Dash's update entity. Home Assistant's in_progress shows Installing\u2026; item 14's reload does the rest. */
+  async _installUpdate() {
+    const u = updateOffer(this._hass.states, this._profile, !!this._hass.user?.is_admin, 'solace');
+    this._sheet = null;
+    this._render();
+    if (!u?.canInstall) return;
+    this._toast(`Installing PG Dash ${u.version}\u2026`, 'download');
+    try { await this._hass.callService('update', 'install', {entity_id: u.id}); }
+    catch (err) { this._toast(`Home Assistant didn\u2019t install it: ${err?.message || err}`, 'alert', null, 6000); }
+  }
+
+  /** What's new: Home Assistant's release notes for the update entity (update/release_notes). */
+  async _loadUpdateNotes() {
+    const u = updateOffer(this._hass.states, this._profile, !!this._hass.user?.is_admin, 'solace');
+    if (!u) return;
+    this._sheet = {type: 'update-notes', version: u.version, url: u.url};
+    this._render();
+    let notes = null;
+    if (u.hasNotes) try { notes = await this._hass.connection.sendMessagePromise({type: 'update/release_notes', entity_id: u.id}); } catch { /* shown as an error */ }
+    if (this._sheet?.type !== 'update-notes') return;
+    this._sheet = {...this._sheet, ...(typeof notes === 'string' && notes.trim() ? {notes} : {error: true})};
+    this._render();
+  }
 
   async _call(calls) {
     await Promise.all(calls.map(c => this._hass.callService(c.domain, c.service, c.data)
@@ -11369,6 +13300,37 @@ class PgDash extends HTMLElement {
     this._haptic();
     this._toast(note, 'check', () => this._save({[k]: before, ...rest0}));
     return this._save({...also, [k]: v == null ? rest : {...rest, [key]: v}});
+  }
+
+  /** What a move in Home Assistant would touch for this entity (see `moveInfo()`). */
+  _moveInfo(id) { return moveInfo(id, this._registries.entities, this._registries.devices, this._hass.states); }
+
+  /**
+   * Moves an entity, or its whole device, to another area in Home Assistant itself (admins only, after asking). It then drops this display's
+   * own room for it, so that doesn't hide the change. If Home Assistant refuses, nothing changes.
+   */
+  async _moveInHa(s, whole) {
+    if (s?.type !== 'room-pick' || !s.ask || s.busy || !this._hass.user?.is_admin) return;
+    const id = s.id, room = s.ask, info = this._moveInfo(id), send = msg => this._hass.connection.sendMessagePromise(msg);
+    this._sheet = {...s, busy: true};
+    this._render();
+    try {
+      if (whole && info.device) {
+        await send({type: 'config/device_registry/update', device_id: info.device.id, area_id: room});
+        if (info.own && info.own !== room) await send({type: 'config/entity_registry/update', entity_id: id, area_id: null});   // so it follows its device
+      } else await send({type: 'config/entity_registry/update', entity_id: id, area_id: room});
+    } catch (err) {
+      if (this._sheet?.type === 'room-pick') this._sheet = {...this._sheet, busy: false};
+      this._toast(`Home Assistant said no, so nothing moved: ${err?.message || err}`, 'alert', null, 5000);
+      return this._render();
+    }
+    const hidden = this._profile.hidden[`room:${room}`]?.includes(id) ? hidePatch(this._profile, `room:${room}`, id, false) : {};
+    const {[id]: _was, ...placed} = this._profile.placed;
+    this._sheet = s.back?.type === 'item' ? null : s.back || null;
+    this._haptic();
+    this._toast(`${this._haName(id)} is in ${this._model.rooms[room]?.name || room} in Home Assistant`, 'check');
+    await this._save({...hidden, placed});
+    await this._reloadRegistries();
   }
 
   _setLesson(s) {
@@ -11668,7 +13630,7 @@ class PgDash extends HTMLElement {
         const selected = pickPlayer(this._model, this._selPlayer, this._profile.room, this._profile);
         const track = el.dataset.v === 'detected' ? detectedNowPlaying(sensor, selected, this._profile.nowPlaying.media) : e;
         if (!track?.picture) return;
-        this._sheet = {type: 'artwork', src: this._hass.hassUrl ? this._hass.hassUrl(track.picture) : track.picture, title: track.title || track.app, artist: track.artist};
+        this._sheet = {type: 'artwork', src: this._hass.hassUrl ? this._hass.hassUrl(track.picture) : track.picture, title: track.title || track.app, artist: track.artist, back: this._sheet?.type === 'player' ? this._sheet : null};
         return this._render();
       }
       case 'carousel-prev': return this._stepHomeCarousel(-1);
@@ -11707,10 +13669,14 @@ class PgDash extends HTMLElement {
       case 'place-open': this._sheet = {type: 'room-pick', id, back: this._sheet}; return this._render();
       case 'place': {
         const room = el.dataset.room, hidden = this._profile.hidden[`room:${room}`]?.includes(id) ? hidePatch(this._profile, `room:${room}`, id, false) : null;
-        this._sheet = this._sheet?.back || null;
+        if (this._sheet?.ha && this._hass.user?.is_admin) { this._sheet = {...this._sheet, ask: room}; return this._render(); }
+        this._sheet = this._sheet?.back?.type === 'item' ? null : this._sheet?.back || null;   // from a press-and-hold menu, the move is the end of it
         if (hidden) await this._save(hidden);
         return this._setChoice('placed', id, room, `${this._haName(id)} is in ${m.rooms[room]?.name} on this display`);
       }
+      case 'place-ha': if (this._sheet?.type === 'room-pick') { this._haptic(); this._sheet = {...this._sheet, ha: !this._sheet.ha}; } return this._render();
+      case 'place-ha-cancel': if (this._sheet?.type === 'room-pick') this._sheet = {...this._sheet, ask: null}; return this._render();
+      case 'place-ha-do': return this._moveInHa(this._sheet, el.dataset.v === 'device');
       case 'place-undo': return this._setChoice('placed', id, null, `${this._haName(id)} is back to automatic`);
       case 'reading-rooms': this._sheet = {type: 'room-pick', id, kind: el.dataset.k, back: this._sheet}; return this._render();
       case 'reading-open': this._sheet = {type: 'room-sensor', room: el.dataset.room, kind: el.dataset.k, back: this._sheet?.type === 'room-sensor' ? this._sheet.back : null}; return this._render();
@@ -11732,10 +13698,12 @@ class PgDash extends HTMLElement {
         const {[dev]: _was, ...rest} = this._profile.vehicleKinds, auto = vehicleDevices(this._hass.states, this._registries.entities, rest).has(dev) ? 'car' : 'house';
         return this._setChoice('vehicleKinds', dev, v === auto ? null : v, v === 'car' ? `${this._haName(id)} is part of a car: left out of the house` : `${this._haName(id)} is part of the house`);
       }
-      case 'volume-from-open': this._sheet = {type: 'volume-from', id}; return this._render();
+      case 'volume-from-open': this._sheet = {type: 'volume-from', id, back: this._sheet?.type === 'player' ? this._sheet : null}; return this._render();
+      // A player's card on Home or in a room: its full controls. From a room's panel, closing it goes back to the room.
+      case 'player-open': this._sheet = {type: 'player', id, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render();
       case 'volume-from': {
         const v = el.dataset.v, before = this._profile.volumeFrom, same = k => k === id || m.playerOf[k] === id;
-        this._sheet = null;
+        this._sheet = this._sheet?.back || null;
         if (!e) return this._render();
         this._haptic();
         this._toast(v ? `${e.name} shows the volume of ${m.entities[v]?.fullName || 'that player'}` : `${e.name} shows its own volume`, 'vol', () => this._save({volumeFrom: before}));
@@ -11760,20 +13728,11 @@ class PgDash extends HTMLElement {
       }
       case 'bump': {
         if (!e) return;
-        const patch = bumpSetpoint(e, el.dataset.w, +el.dataset.d);
-        Object.assign(e, patch);
-        const pending = this._sendLater.get(id);
-        clearTimeout(pending?.timer);
-        const merged = {...pending?.patch, ...patch};
-        // Taps are gathered and sent once the finger rests, so the thermostat isn't flooded with changes.
-        this._sendLater.set(id, {patch: merged, timer: setTimeout(() => {
-          this._sendLater.delete(id);
-          const cur = this._model.entities[id];
-          if (cur) { this._call(setpointCalls({...cur, ...merged})); this._optimistic(id, merged); }
-        }, 900)});
+        this._setpointLater(id, bumpSetpoint(e, el.dataset.w, +el.dataset.d));
         this._haptic();
         return this._render();
       }
+      case 'climate-more': return this._save({climateOpen: !this._profile.climateOpen});
       case 'hvac': this._call(hvacModeCalls(e, el.dataset.v)); return this._optimistic(id, {mode: el.dataset.v});
       case 'fanmode': this._call(fanModeCalls(e, el.dataset.v)); return this._optimistic(id, {fanMode: el.dataset.v});
       case 'sel-player': this._selPlayer = id; return this._render();
@@ -11802,7 +13761,8 @@ class PgDash extends HTMLElement {
         this._render();
         return same ? undefined : this._loadMonth();
       }
-      case 'cal-day': this._cal = {...this._cal, day: this._cal.day === el.dataset.v ? null : el.dataset.v}; return this._render();
+      case 'cal-day': this._sheet = {type: 'cal-day', day: el.dataset.v}; return this._render();
+      case 'cal-event': this._sheet = {type: 'cal-event', key: el.dataset.v, back: this._sheet?.type === 'cal-day' ? this._sheet : null}; return this._render();
       case 'todo-tick': {
         const item = (this._todo[id] || []).find(i => i.uid === el.dataset.uid);
         if (!item) return;
@@ -11840,7 +13800,7 @@ class PgDash extends HTMLElement {
         return this._optimistic(id, {ctl: {...e.ctl, repeat: {...c, mode}}});
       }
       case 'media-stop': this._keepPlayer(); this._haptic(); return this._call(stopCalls(e));
-      case 'group-open': this._keepPlayer(); this._sheet = {type: 'group', id}; return this._render();
+      case 'group-open': this._keepPlayer(); this._sheet = {type: 'group', id, back: this._sheet?.type === 'player' ? this._sheet : null}; return this._render();
       case 'group-toggle': {
         const x = m.entities[el.dataset.v];
         if (!e || !x) return;
@@ -11857,10 +13817,10 @@ class PgDash extends HTMLElement {
         this._haptic(); this._call(who.flatMap(x => unjoinCalls(m.entities[x])));
         return this._showGroup(e.group.filter(x => !who.includes(x)), who);
       }
-      case 'media-pick-open': this._keepPlayer(); this._sheet = {type: 'media-pick', id, kind: el.dataset.k}; return this._render();
+      case 'media-pick-open': this._keepPlayer(); this._sheet = {type: 'media-pick', id, kind: el.dataset.k, back: this._sheet?.type === 'player' ? this._sheet : null}; return this._render();
       case 'media-pick': {
         const k = el.dataset.k, c = e?.ctl?.[k];
-        this._sheet = null;
+        this._sheet = this._sheet?.back || null;
         if (!c) return this._render();
         this._haptic(); this._call(mediaPickCalls(e, k, el.dataset.v));
         return this._optimistic(id, {ctl: {...e.ctl, [k]: {...c, now: el.dataset.v}}});
@@ -11871,13 +13831,37 @@ class PgDash extends HTMLElement {
       case 'home-change': this._sheet = {type: 'players', mode: 'change', replace: id}; return this._render();
       case 'pick-player': return this._pickPlayer(id);
       case 'home-auto': this._haptic(); this._toast('Home\u2019s speakers and TVs are automatic again', 'check', this._homePlayersUndo()); return this._save(homePlayersPatch(this._profile, null));
+      // The update notice (admins only): Update now asks once, What's new loads Home Assistant's notes, Later hides this version here.
+      case 'update-ask': this._sheet = {type: 'update-ask'}; return this._render();
+      case 'update-install': return this._installUpdate();
+      case 'update-notes': return this._loadUpdateNotes();
+      case 'update-later': if (this._sheet?.type === 'update-notes') this._sheet = null; this._toast('The update notice is hidden until the next version', 'check', () => this._save({updateLater: this._profile.updateLater})); return this._save({updateLater: el.dataset.v || null});
       case 'home-room-open': this._sheet = {type: 'home-room'}; return this._render();
+      // The Custom Home room: Add devices (search and kinds), taking one off, and its name.
+      case 'space-add': this._sheet = {type: 'space-add', q: '', kind: 'all'}; return this._render();
+      case 'space-kind': this._sheet = {...this._sheet, kind: el.dataset.v}; return this._render();
+      case 'space-toggle': {
+        if (!id) return;
+        const had = (this._profile.spaces?.[0]?.items || []).includes(id), before = this._profile.spaces;
+        this._haptic();
+        if (this._sheet?.type === 'item') this._sheet = null;
+        if (this._sheet?.type !== 'space-add') this._toast(had ? `${e?.name || 'It'} removed from this card` : `${e?.name || 'It'} added`, 'check', () => this._save({spaces: before}));
+        return this._save(spaceTogglePatch(this._profile, id));
+      }
+      case 'space-rename': this._sheet = {type: 'space-name'}; return this._render();
+      case 'space-name-save': {
+        const v = this.shadowRoot.querySelector('[data-space-name]')?.value || '';
+        this._sheet = null;
+        return this._save(spaceNamePatch(this._profile, v));
+      }
       case 'home-room': {
         const before = this._profile.room, room = el.dataset.v || null;
         this._haptic();
-        this._sheet = null;
+        // Custom with nothing in it yet asks for its name next; until it has a name or a device, Home looks as before.
+        const fresh = !room && !homeSpace({m, p: {...this._profile, room: null}});
+        this._sheet = fresh ? {type: 'space-name'} : null;
         if (room === before) return this._render();
-        this._toast(room ? `Home room is now ${m.rooms[room]?.name}` : 'This display has no Home room now', 'home', () => this._save({room: before}));
+        this._toast(room ? `Home room is now ${m.rooms[room]?.name}` : 'Home\u2019s room card is Custom now', 'home', () => this._save({room: before}));
         return this._save({room});
       }
       // Settings \u2192 Media: the full list of Home Assistant's players, and adding or removing one from it or from its popup.
@@ -11934,15 +13918,15 @@ class PgDash extends HTMLElement {
         if (!hasService(this._profile, 'climate')) return this._moreInfo(id);
         return this._go('climate');
       case 'room-off': {
-        const room = el.dataset.room || this._profile.room, shown = roomDeviceIds({m, p: this._profile}, room);
-        const r = roomOffCalls(m, room, shown);
+        const room = el.dataset.room || this._profile.room, shown = roomDeviceIds({m, p: this._profile}, room), R = roomOf({m, p: this._profile}, room);
+        const r = roomOffCalls(m, room, shown, R);
         if (!r.count) return;
         this._call(r.calls);
         for (const id2 of shown) if (m.entities[id2]?.on && ['light', 'fan'].includes(m.entities[id2].kind)) this._optimistic(id2, {on: false});
         this._haptic();
-        return this._toast(`Turned off ${r.count} in ${m.rooms[room].name}`, 'power', () => this._call(r.undo));
+        return this._toast(`Turned off ${r.count} in ${R.name}`, 'power', () => this._call(r.undo));
       }
-      case 'room-sheet': this._sheet = {type: 'room'}; return this._render();
+      case 'room-sheet': this._sheet = {type: 'room', room: el.dataset.room || null}; return this._render();
       // A room's sensor history: from a Climate row (tap or hold menu) or a room panel's temperature or humidity.
       case 'sensor-history': {
         const room = el.dataset.room, cur = this._sheet;
@@ -11951,6 +13935,10 @@ class PgDash extends HTMLElement {
         this._loadHistory();
         return this._render();
       }
+      // A Security row, tapped anywhere but its buttons: that device's history. Never locks, unlocks, opens or closes anything.
+      case 'state-history': if (!stateKind(e)) return; this._sheet = {type: 'state-history', id, range: '24h', back: null}; this._loadStateHistory(); return this._render();
+      case 'sh-range': if (this._sheet?.type === 'state-history') { this._sheet = {...this._sheet, range: el.dataset.v}; this._loadStateHistory(); } return this._render();
+      case 'sh-retry': if (this._sheet?.type === 'state-history') this._loadStateHistory(true); return this._render();
       case 'hist-sensor': if (this._sheet?.type === 'history') { this._sheet = {...this._sheet, id}; this._loadHistory(); } return this._render();
       case 'hist-range': if (this._sheet?.type === 'history') { this._sheet = {...this._sheet, range: el.dataset.v}; this._loadHistory(); } return this._render();
       case 'hist-retry': if (this._sheet?.type === 'history') this._loadHistory(true); return this._render();
@@ -12095,9 +14083,17 @@ class PgDash extends HTMLElement {
       }
       case 'cam-live': {
         const before = this._profile.liveCameras || [], live = before.includes(id);
-        this._sheet = null;
-        this._haptic();
+        this._haptic();   // the menu stays open: its switch shows the change
         return this._save({liveCameras: live ? before.filter(x => x !== id) : [...before, id]});
+      }
+      case 'cam-change': this._sheet = {type: 'cam-change', id}; return this._render();
+      case 'cam-swap': {
+        const to = el.dataset.v, before = this._profile;
+        this._sheet = null;
+        if (to === id) return this._render();
+        this._haptic();
+        this._toast(`${itemName(m, to)} is in ${itemName(m, id)}\u2019s spot`, 'camera', () => this._save({order: before.order, hidden: before.hidden, liveCameras: before.liveCameras}));
+        return this._save(cameraSwapPatch(this._profile, m.cameras, id, to));
       }
       case 'cam-primary': {
         const ids = arranged(this._profile, 'cameras', m.cameras.filter(c => m.entities[c]?.available));
@@ -12108,7 +14104,7 @@ class PgDash extends HTMLElement {
       case 'unhide': await this._store.setHidden(id, false); return this._refresh();
       case 'set':
         if (el.dataset.k === 'skin' && el.dataset.v !== this._profile.skin) this._slow = undefined;   // each theme's background is its own measure
-        if (((el.dataset.k === 'motion' && el.dataset.v === 'auto') || el.dataset.k === 'skin') && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
+        if (((el.dataset.k === 'motion' && el.dataset.v === 'auto') || el.dataset.k === 'skin' || (el.dataset.k === 'weatherFx' && el.dataset.v === 'true')) && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
         if (el.dataset.k === 'animations') {
           const on = el.dataset.v === 'true';
           if (on && this._slow === undefined) setTimeout(() => this._checkMotion(), 10000);
@@ -12121,7 +14117,8 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on \u00b7 turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'showIds', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});   // the Alarm clock switch: 'off', or back to Automatic
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});
       case 'clock-exit': return this._closeClock();
@@ -12132,6 +14129,12 @@ class PgDash extends HTMLElement {
         r.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(r);
         return this._toast('Couldn\u2019t copy here \u00b7 it\u2019s selected', 'alert');
       }
+      // Timers (core/timers.js): the Timer popup, its custom length, starting one, and a running timer's buttons.
+      case 'timer-open': this._sheet = {type: 'timer', min: this._sheet?.type === 'timer' ? this._sheet.min : 10}; return this._render();
+      case 'clock-timer': this._closeClock(); this._sheet = {type: 'timer', min: 10}; return this._render();
+      case 'timer-min': if (this._sheet?.type === 'timer') this._sheet = {...this._sheet, min: Math.min(1439, Math.max(1, (this._sheet.min || 10) + +el.dataset.v)), name: this.shadowRoot.querySelector('[data-timer-name]')?.value || ''}; return this._render();
+      case 'timer-start': return this._startTimer(+el.dataset.v);
+      case 'timer-ctl': return this._timerCtl(id, el.dataset.src, el.dataset.v);
       case 'clock-lights-off': {
         const room = this._profile.room, r = roomOffCalls(m, room, m.rooms[room]?.lights || []);
         this._haptic();
@@ -12204,6 +14207,7 @@ class PgDash extends HTMLElement {
           return;
         }
         const patch = {...setupPatch(s), ...(s.draft ? quickPatch(s.draft) : {})}, name = m.rooms[patch.room]?.name;
+        if (!s.edit && s.room === '' && s.spaceName != null) Object.assign(patch, spaceNamePatch(this._profile, s.spaceName));   // Custom (no single room), named
         if (name && this._profile.name === 'New display') patch.name = `${name} display`;
         this._toast(s.edit ? 'Device updated \u00b7 your other settings are unchanged' : name ? `This is now the ${name} display` : 'This device is set up', 'check');
         this._profile = {...this._profile, ...patch};   // before the questions close, so they aren't asked again
@@ -12241,21 +14245,31 @@ class PgDash extends HTMLElement {
     root.addEventListener('click', ev => {
       if (Date.now() - (this._heldAt || 0) < 350) return;   // the click fired by lifting the finger after a hold
       if (this._clock) {   // the first tap only brings up the buttons, so a tap in the dark never presses one
-        const ready = this._clock.revealAt && Date.now() - this._clock.revealAt > 300;
+        const ready = !!this._clock.revealAt && Date.now() - this._clock.revealAt > 300;
+        const tap = clockTap({tapClose: this._profile.clock.tapClose, inRow: !!ev.target.closest('.ck-ctl'), hasActions: !!this.shadowRoot.querySelector('.ck-ctl button:not(.ck-exit)'), ready});
+        if (tap === 'close') return this._closeClock();
         this._revealClock();
-        if (!ready) return;
+        if (tap === 'reveal') return;
       }
+      if (this._arrange === 'dock') { if (!ev.target.closest('.rail')) { this._arrange = null; this._html = null; this._render(); } return; }   // moving the dock's icons: a tap anywhere else ends it
       const practice = !ev.target.closest('.cbtn') && ev.target.closest('[data-lesson]');
       if (practice) return this._setLesson(lessonTap(this._lesson, practice.dataset.lesson));   // a tap on the tutorial's lamp or fan, or Enter
       const el = ev.target.closest('[data-act]');
       if (!el || (el.closest('.tile') && !el.classList.contains('rm') && !el.classList.contains('cbtn'))) return;   // tiles handle their own taps
       if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
       // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves).
-      if (el.closest('.actions-list') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
       this._act(el);
     });
     root.addEventListener('keydown', ev => {
       if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('div[role=button][data-act],.cbtn[data-act]')) { ev.preventDefault(); this._act(ev.target); return; }
+      // A thermostat's knob steps with the arrow keys, like + and \u2212.
+      const kn = ev.target.closest?.('.knob[data-knob]');
+      if (kn && /^Arrow(Up|Down|Left|Right)$/.test(ev.key)) {
+        ev.preventDefault();
+        this._act({dataset: {act: 'bump', id: kn.dataset.id, w: kn.dataset.knob, d: /Up|Right/.test(ev.key) ? '1' : '-1'}});
+        return;
+      }
       // A page's grip also moves it with the arrow keys.
       if ((ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && ev.target.matches('.grip[data-page]')) {
         ev.preventDefault();
@@ -12267,6 +14281,7 @@ class PgDash extends HTMLElement {
         return;
       }
       if (ev.key === 'Enter' && ev.target.matches('[data-alias-input]')) this.shadowRoot.querySelector('[data-act=alias-save]')?.click();
+      if (ev.key === 'Enter' && ev.target.matches('[data-space-name]')) this.shadowRoot.querySelector('[data-act=space-name-save]')?.click();
     });
     root.addEventListener('contextmenu', ev => {
       // The lesson's lamp: a right-click, or the keyboard's menu key, opens its menu too (a finger's long press is timed in _down).
@@ -12298,6 +14313,11 @@ class PgDash extends HTMLElement {
       } else if (t.matches('[data-player-search]')) {
         this._sheet = {...this._sheet, q: t.value};
         root.querySelector('[data-player-list]').innerHTML = addPlayersList(this._ctx(), t.value);
+      } else if (t.matches('[data-setup-space]')) {
+        if (this._setup) this._setup = {...this._setup, spaceName: t.value};   // kept for Finish; no redraw while typing
+      } else if (t.matches('[data-space-search]')) {
+        this._sheet = {...this._sheet, q: t.value};
+        root.querySelector('[data-space-list]').innerHTML = spaceAddList(this._ctx(), this._sheet);
       } else if (t.matches('[data-find-search]')) {
         this._findQ = t.value;
         root.querySelector('[data-find-list]').innerHTML = findList(this._ctx(), t.value);
@@ -12311,8 +14331,10 @@ class PgDash extends HTMLElement {
     root.addEventListener('change', ev => {
       const t = ev.target;
       if (t.matches('[data-export-id]')) { this._sheet = {...this._sheet, id: t.value}; this._render(); }
+      else if (t.matches('[data-timer-helper]') && this._sheet?.type === 'timer') this._sheet = {...this._sheet, helper: t.value};
       else if (t.matches('[data-set=room]')) this._save({room: t.value || null});   // None: a phone with no Home room
       else if (t.matches('[data-set=alarm]')) this._save({alarm: t.value || null});
+      else if (t.matches('[data-set=timer]')) this._save({timer: t.value || null});
       else if (t.matches('[data-set=weather],[data-set=inside]')) this._setSource(t.dataset.set, t.value);
       else if (t.matches('[data-set=alarmPanel]')) this._save({alarmPanel: t.value || null});
       else if (t.matches('[data-set=deviceSize]')) this._save({deviceSize: t.value});
@@ -12321,6 +14343,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=sportsColumns]') && !this._profile.locked) this._save({sportsColumns: +t.value});
       else if (t.matches('[data-set=person]')) this._save({person: t.value || null});
       else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display'});
+      else if (t.matches('[data-set=spaceName]')) this._save(spaceNamePatch(this._profile, t.value));
     });
   }
 
@@ -12342,6 +14365,71 @@ class PgDash extends HTMLElement {
     g.sunk = null;
     a.onfinish = () => a.cancel();
     a.reverse();
+  }
+
+  /**
+   * A setpoint changed here (a +/\u2212 tap or a drag on the dial). Changes are gathered and sent once, 0.9 s after the last one, so the
+   * thermostat isn't flooded; `hold` (a finger still on the dial) waits with no timer. Until then Home Assistant's updates don't undo it.
+   */
+  _setpointLater(id, patch, {hold = false} = {}) {
+    const e = this._model.entities[id];
+    if (e) Object.assign(e, patch);
+    const pending = this._sendLater.get(id);
+    clearTimeout(pending?.timer);
+    const merged = {...pending?.patch, ...patch};
+    this._sendLater.set(id, {patch: merged, timer: hold ? null : setTimeout(() => this._sendSetpoint(id), 900)});
+  }
+
+  _sendSetpoint(id) {
+    const o = this._sendLater.get(id);
+    if (!o) return;
+    clearTimeout(o.timer);
+    this._sendLater.delete(id);
+    const cur = this._model?.entities[id];
+    if (cur && this._hass) { this._call(setpointCalls({...cur, ...o.patch})); this._optimistic(id, o.patch); }
+  }
+
+  /** Never lose a change: leaving the page, Clock Mode, a hidden screen or a removed card sends what's waiting at once. */
+  _flushSetpoints() {
+    if (this._dialDrag) { this._dialDrag = null; this._drag = false; }
+    for (const id of [...this._sendLater.keys()]) this._sendSetpoint(id);
+  }
+
+  /** A finger (or mouse) on a thermostat's knob: the dial keeps its scale, and only that card redraws until the finger lifts. */
+  _dialMove(g, ev) {
+    const e = this._model.entities[g.id];
+    if (!e) return;
+    const r = g.svg.getBoundingClientRect();
+    const v = dialValue((ev.clientX - r.left) / r.width * 300, (ev.clientY - r.top) / r.height * 300, g.frame);
+    const patch = dragSetpoint(e, g.which, v);
+    if (patch[g.which] === e[g.which]) return;
+    this._setpointLater(g.id, patch, {hold: true});
+    g.moved = true;
+    this._haptic();
+    cancelAnimationFrame(g.raf);
+    g.raf = requestAnimationFrame(() => this._dialPaint(g));
+  }
+
+  _dialPaint(g) {
+    const e = this._model.entities[g.id], card = g.card;
+    if (!e || !card.isConnected) return;
+    const shown = shownClimate(e), box = card.querySelector('.dial'), tpl = document.createElement('template');
+    tpl.innerHTML = dial(shown, g.frame);
+    if (box) box.innerHTML = tpl.content.firstElementChild.innerHTML;
+    card.classList.add('wait');
+    const b = card.querySelector(`[data-act=bump][data-w="${g.which}"]`)?.parentElement.querySelector('b');
+    const v = shown[g.which];
+    if (b && v != null) b.textContent = `${Number.isInteger(v) ? v : v.toFixed(1)}\u00b0`;
+    g.svg = box?.querySelector('svg') || g.svg;
+  }
+
+  _dialEnd(g) {
+    cancelAnimationFrame(g.raf);
+    this._dialDrag = null;
+    this._drag = false;
+    if (this._sendLater.has(g.id)) this._setpointLater(g.id, {});   // the 0.9 s wait starts when the finger lifts
+    this._html = null;
+    this._render();
   }
 
   _down(ev) {
@@ -12369,6 +14457,17 @@ class PgDash extends HTMLElement {
       this._g = {sheet: sh, sy: ev.clientY, pid: ev.pointerId, dy: 0};
       return;
     }
+    // A thermostat's knob: drag it around the dial (not while arranging). Nothing else on the card reacts, so no hold starts.
+    const kn = ev.target.closest('.knob[data-knob]');
+    if (kn && !this._arrange && this._model.entities[kn.dataset.id]) {
+      const e = this._model.entities[kn.dataset.id], card = kn.closest('.tstat');
+      if (!e.available || e.mode === 'off' || !card) return;
+      ev.preventDefault();
+      try { card.setPointerCapture(ev.pointerId); } catch { /* pointer already gone */ }
+      this._drag = true;
+      this._g = this._dialDrag = {knob: true, id: e.id, which: kn.dataset.knob, card, svg: kn.ownerSVGElement, frame: dialFrame(shownClimate(e)), moved: false};
+      return;
+    }
     // The history graph: a finger on it reads the value at that time (a vertical swipe still scrolls the panel).
     const hc = ev.target.closest('.hchart');
     if (hc) { this._g = {hc, rect: hc.querySelector('.hc-plot').getBoundingClientRect()}; return this._scrub(this._g, ev.clientX); }
@@ -12392,6 +14491,20 @@ class PgDash extends HTMLElement {
       this._drag = true;
       this._g = {cp, id: cp.dataset.id, which: cp.dataset.cpick, hue: +cp.dataset.h, sat: +cp.dataset.s, rect: cp.getBoundingClientRect()};
       return this._move(ev);
+    }
+    // Holding one of the dock's pages starts moving the dock's icons (not with the interface locked).
+    const nb = !this._arrange && !this._profile.locked && !this._setup && !this._lesson && ev.target.closest('.rail .navbtn[data-act=nav]:not([data-v=settings])');
+    if (nb) {
+      const g = {h: nb, sx: ev.clientX, sy: ev.clientY, moved: false, held: false}, id = `page.${nb.dataset.v}`;
+      g.hold = setTimeout(() => {
+        if (g.moved) return;
+        g.held = true; this._haptic(); this._arrange = 'dock'; this._sheet = null; this._render();
+        // The same finger can go straight on to drag the icon it held.
+        const mv = [...this.shadowRoot.querySelectorAll('.rail [data-move]')].find(x => x.dataset.move === id);
+        if (mv && this._g === g) { this._rise(g); this._heldAt = Date.now(); this._g = {mv, sx: g.sx, sy: g.sy, pid: ev.pointerId}; }
+      }, HOLD_MS);
+      this._g = g;
+      return this._sink(g, nb);
     }
     if (ev.target.closest('.cbtn')) return;   // the paintbrush is a plain button, not part of the tile's gestures
     // Arranging: drag an item (long-list rows only by their grip, so the rest of the row still scrolls).
@@ -12476,6 +14589,7 @@ class PgDash extends HTMLElement {
       return;
     }
     if (g.mv) return this._moveItem(g, ev.clientX, ev.clientY);
+    if (g.knob) return this._dialMove(g, ev);
     if (g.hc) return this._scrub(g, ev.clientX);
     if (g.hs) {
       if (!g.started) {
@@ -12576,6 +14690,7 @@ class PgDash extends HTMLElement {
     this._g = null;
     if (!g) return;
     this._rise(g);
+    if (g.knob) { if (g.moved) this._heldAt = Date.now(); return this._dialEnd(g); }
     if (g.sheet) return this._sheetDrop(g, g.dy > Math.min(120, g.sheet.offsetHeight * 0.25));
     if (g.held) this._heldAt = Date.now();   // the click that follows lifting the finger is not a tap
     if (g.carousel) {
@@ -12725,7 +14840,7 @@ class PgDash extends HTMLElement {
       return this._save({sportsPageTeams: order});
     }
     if (section === 'home-media') return this._save(homePlayersPatch(this._profile, ids));
-    if (section === 'pages') return this._save({pageOrder: ids.map(x => x.slice(5))});
+    if (section === 'pages' || section === 'dock') return this._save({pageOrder: dockOrder(orderedPages(this._profile, this._customPageTabs()).map(([k]) => k), ids.map(x => x.slice(5)))});
     if (section?.startsWith('page:')) {
       const page = section.slice(5), lists = [...parent.parentElement.children].map(c => [...c.children].map(x => x.dataset.move));
       return this._save(pageLayoutPatch(this._profile, page, this._layoutInfo.name, lists, pageBlocks(this._ctx(), page).std));
@@ -12760,6 +14875,7 @@ class PgDash extends HTMLElement {
     const g = this._g;
     this._g = null;
     this._rise(g);
+    if (g?.knob) return this._dialEnd(g);   // a change made before the cancel is still sent
     if (g?.sheet) return this._sheetDrop(g, false);
     if (g?.mv) return this._dropItem(g);
     if (g?.hold) clearTimeout(g.hold);
@@ -12775,5 +14891,6 @@ if (!customElements.get('pg-dash-solace')) customElements.define('pg-dash-solace
 // The upstream dashboard owns its own card tags. The Solace resource must never register those tags.
 window.customCards = window.customCards || [];
 if (!window.customCards.some(c => c.type === 'pg-dash-solace')) window.customCards.push({type: 'pg-dash-solace', name: 'PG Dash Solace', description: 'A room-aware dashboard for wall tablets, smart displays and phones', preview: false, documentationURL: 'https://github.com/solacedesigns/pg-dash-next'});
+offerBoard(window, 'solace');
 console.info(`%c PG Dash (Next) %c v${PG_DASH_VERSION} `, 'background:#ffb340;color:#2a1a00;font-weight:700', 'background:#222;color:#fff');
 })();

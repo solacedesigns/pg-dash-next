@@ -19,18 +19,18 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 // the sync time, the (switched off) size, and everything in DEVICE_SETTINGS.
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, sportsTeams: orNull(aList), sportsPageTeams: orNull(aList), sportsColumns: aNumber, nowPlaying: isObj, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
-  aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, defaultPage: aText, idleHome: aNumber,
-  unitTemp: aText, timeFormat: aText, unitMeasure: aText,
-  skin: aText, theme: aText, accent: aText, tint: aText, clock: isObj,
+  aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
+  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
+  unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
+  skin: aText, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
-const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, actions: orNull(aList)};
+const CLOCK_KINDS = {idle: aNumber, schedule: aFlag, from: aText, to: aText, date: aFlag, weather: aFlag, events: aFlag, shift: aFlag, dim: aFlag, tapClose: aFlag, actions: orNull(aList)};
 // What the old device was. Its system, type and size are only shown; layout and motion are used if someone asks for them.
 const DEVICE_KINDS = {os: orNull(aText), deviceType: orNull(aText), deviceSize: orNull(aText), layout: aText, motion: aText, animations: aFlag};
 /** The device settings an import can bring along when asked. */
 export const FIT_SETTINGS = ['layout', 'motion', 'animations'];
 const ACCENT_NAMES = ['blue', 'sky', 'mint', 'iris', 'coral', 'amber'];
-const CHOICES = ['dock', 'dockWide', 'dockPhone', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'unitMeasure'];
+const CHOICES = ['dock', 'dockWide', 'dockPhone', 'dockPhoneWide', 'defaultPage', 'idleHome', 'skin', 'theme', 'accent', 'tint', 'alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person', 'unitTemp', 'timeFormat', 'unitMeasure', 'tempStep'];
 
 const only = (from, kinds) => Object.fromEntries(Object.keys(kinds).filter(k => from[k] !== undefined).map(k => [k, from[k]]));
 
@@ -107,7 +107,7 @@ export function planImport(file, current, has, {fit = false, keepName = false} =
   if (s.vehicleKinds) s.vehicleKinds = Object.fromEntries(Object.entries(s.vehicleKinds).filter(([d]) => has.device(d)));
   if (s.volumeFrom) s.volumeFrom = Object.fromEntries(Object.entries(s.volumeFrom).filter(([id, from]) => there(id) && there(from)));
   for (const k of ['hidden', 'order']) if (s[k]) s[k] = sections(s[k]);
-  for (const k of ['alarm', 'weather', 'inside', 'alarmPanel', 'person']) if (s[k] && s[k] !== 'off' && !there(s[k])) s[k] = null;
+  for (const k of ['alarm', 'timer', 'weather', 'inside', 'alarmPanel', 'person']) if (s[k] && s[k] !== 'off' && s[k] !== 'kiosk' && !there(s[k])) s[k] = null;
   if (s.ignored) s.ignored = s.ignored.filter(k => !/^(battery|offline)\|/.test(k) || has.device(k.slice(k.indexOf('|') + 1)));
   if (s.clock) s.clock = {...current.clock, ...s.clock, ...(s.clock.actions ? {actions: keep(s.clock.actions, null)} : {})};
 

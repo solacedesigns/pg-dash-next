@@ -86,9 +86,9 @@ test('phone Home: greeting, Around the house, shortcuts, agenda; no room devices
   const at = s => html.indexOf(s);
   assert.match(html, /class="home phone-home view"/);
   assert.match(html, /Good Morning/i);
-  assert.ok(at('ph-head') < at('ph-ok'), 'greeting above the status line');
-  assert.ok(at('ph-ok') < at('sc-card'), 'all-secure line above shortcuts');
-  assert.ok(at('ph-ok') < at('ph-row-rooms') && at('ph-row-media') < at('sc-card'), 'the house lines are in the same card');
+  assert.ok(at('ph-head') < at('st-ok'), 'greeting above the status line');
+  assert.ok(at('st-ok') < at('sc-card'), 'all-secure line above shortcuts');
+  assert.ok(at('st-ok') < at('ph-row-rooms') && at('ph-row-media') < at('sc-card'), 'the house lines are in the same card');
   assert.ok(!html.includes('a-agenda') && !html.includes('a-people'), 'no calendar and no people here: neither card');
   assert.match(html, /Movie Time/);
   assert.match(html, /1 light on[\s\S]*Den/);
@@ -105,10 +105,10 @@ test('a phone needs no Home room: no room picker, and Settings offers None', () 
   assert.doesNotMatch(html, /Which room is this display in/);
   assert.equal(normalizeProfile({...defaultProfile('d'), room: null}).room, null);
   const set = settingsHtml(normalizeProfile({...defaultProfile('d'), layout: 'phone'}), 'phone');
-  assert.match(set, /<option value="" selected>None<\/option>/);
+  assert.match(set, /<option value="" selected>Custom \(no single room\)<\/option>/);
   assert.match(set, /Optional on a phone/);
   // Since Follow-up 5 None is an explicit choice on every display.
-  assert.match(settingsHtml(normalizeProfile({...defaultProfile('d'), room: 'den'})), /<option value="" >None<\/option>/);
+  assert.match(settingsHtml(normalizeProfile({...defaultProfile('d'), room: 'den'})), /<option value="" >Custom \(no single room\)<\/option>/);
 });
 
 test('around the house leaves out pages this phone doesn’t show', () => {
@@ -153,7 +153,8 @@ test('Alarm clock → Off is saved per display and takes the next-alarm row off 
   assert.equal(nextAlarmRow(ctx), '');
   assert.doesNotMatch(renderPhoneHome(ctx), /class="alarm"/);
   const set = allSettings({m: buildModel({...house, states}), p: ctx.p, layout: {name: 'wide', width: 1280, height: 800}, household: {hidden: []}, states, synced: true, version: 't', browser: null, motion: motionState('auto')});
-  assert.match(set, /<option value="off" selected>Off · no alarm on Home<\/option>/);
+  assert.match(set, /data-k="alarm" data-v="" role="switch" aria-checked="false"/, 'since 2.15.11 a switch, which turns it back to Automatic');
+  assert.doesNotMatch(set, /data-set="alarm"/, 'switched off: no choice of whose alarm');
 });
 
 test('Up next scrolls on its own only on a wide Home, where the page doesn’t move, and the family photos spread evenly', () => {

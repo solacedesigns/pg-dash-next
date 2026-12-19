@@ -9,7 +9,8 @@ import {normalizePageLayouts} from './pagelayout.js';
 import {defaultClock, normalizeClock} from './clock.js';
 import {CONTACT_KINDS} from './model.js';
 import {VEHICLE_KINDS} from './vehicles.js';
-import {TEMP_UNITS, TIME_FORMATS, MEASURES} from './units.js';
+import {TEMP_UNITS, TIME_FORMATS, MEASURES, TEMP_STEPS} from './units.js';
+import {normalizeSpaces} from './spaces.js';
 
 export const SERVICES = ['rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts'];
 /** A phone's separate Around the house card became part of `card.status`; one hidden from before would only be counted, never shown. */
@@ -39,14 +40,21 @@ export const PRESETS = {
 };
 
 export function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], sportsTeams: null, sportsPageTeams: null, sportsColumns: 3, nowPlaying: {compact: true, overlay: false, vinylAlignment: 'group', media: false}, roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, clock: defaultClock(), updatedAt: 0};
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], sportsTeams: null, sportsPageTeams: null, sportsColumns: 3, nowPlaying: {compact: true, overlay: false, vinylAlignment: 'group', media: false}, roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
 const cleanDock = (v, standard) => (DOCKS.includes(v) ? v : standard);
 /** The setting that holds the navigation's side in a layout. (`dock` alone is the upright one, its name since before there were others.) */
-export const dockKey = layout => (layout === 'phone' ? 'dockPhone' : layout === 'portrait' ? 'dock' : 'dockWide');
+export const dockKey = (layout, landscape = false) => (layout === 'phone' ? (landscape ? 'dockPhoneWide' : 'dockPhone') : layout === 'portrait' ? 'dock' : 'dockWide');
+/**
+ * The two navigation settings this display uses: [upright, landscape]. Upright is the phone's own when it's a phone. Landscape is the
+ * phone's own only with the layout set to Phone; on Auto a phone turned sideways gets a landscape layout (Mini), which uses dockWide.
+ */
+export const dockPair = (p, layout) => [layout === 'phone' || p.deviceType === 'phone' ? 'dockPhone' : 'dock', p.layout === 'phone' ? 'dockPhoneWide' : 'dockWide'];
+/** Where the navigation sits. The Phone layout turned sideways keeps its upright place until one is chosen for landscape (dockPhoneWide null). */
+export const dockOf = (p, layout, landscape = false) => p[dockKey(layout, landscape)] ?? p.dockPhone;
 
 /** Device types offered for each system. A computer has only one, so it's never asked: its screen resolution is. */
 export const DEVICE_TYPES = {ios: ['phone', 'tablet'], android: ['phone', 'tablet'], computer: ['desktop']};
@@ -92,6 +100,8 @@ export function normalizeProfile(p, id = p?.id) {
     name: str(p.name, d.name),
     ...cleanDevice(p),
     room: str(p.room, null),
+    // The Custom Home room: a space this display names and fills (src/core/spaces.js). Home shows it only with no Home room.
+    spaces: normalizeSpaces(p.spaces),
     // The Quick Setup preset this display last started from. Only a label: the settings it suggested are saved on their own.
     preset: Object.keys(PRESETS).includes(p.preset) ? p.preset : null,
     // The rooms this display shows: 'all' of them except roomsOff (a new room shows until switched off), or only those listed. The Home room always counts.
@@ -131,6 +141,10 @@ export function normalizeProfile(p, id = p?.id) {
     order: cleanSections(p.order),
     // Whose next alarm Home shows: a sensor, null (automatic) or 'off' (Home shows no alarm row).
     alarm: p.alarm === 'off' || (typeof p.alarm === 'string' && /^sensor\.[\w]+$/.test(p.alarm)) ? p.alarm : null,
+    // Where this display starts a timer: null (automatic), 'kiosk' (Kiosk Satellite's own) or a timer.* helper.
+    // Timers on this display (2.15.11): off hides the Timer buttons and the countdowns on Home and in Clock Mode.
+    timersOn: p.timersOn !== false,
+    timer: p.timer === 'kiosk' || (typeof p.timer === 'string' && /^timer\.[\w]+$/.test(p.timer)) ? p.timer : null,
     // Home's two tiles: the weather service, and the thermostat or temperature sensor for inside. null: automatic.
     weather: typeof p.weather === 'string' && /^weather\.[\w]+$/.test(p.weather) ? p.weather : null,
     inside: typeof p.inside === 'string' && /^(climate|sensor)\.[\w]+$/.test(p.inside) ? p.inside : null,
@@ -151,6 +165,8 @@ export function normalizeProfile(p, id = p?.id) {
     shortcutsOpen: p.shortcutsOpen !== false,
     houseOpen: p.houseOpen !== false,
     peopleOpen: p.peopleOpen !== false,
+    // Climate on Phone and Mini: the modes and fan row under More, closed until opened (2.14.5).
+    climateOpen: p.climateOpen === true,
     // Where Home's cards sit, for each kind of layout that was rearranged (see homelayout.js).
     homeLayout: normalizeHomeLayout(p.homeLayout),
     pageLayouts: normalizePageLayouts(p.pageLayouts),
@@ -165,6 +181,9 @@ export function normalizeProfile(p, id = p?.id) {
     dock: cleanDock(p.dock, d.dock),
     dockWide: cleanDock(p.dockWide, d.dockWide),
     dockPhone: cleanDock(p.dockPhone, d.dockPhone),
+    dockPhoneWide: DOCKS.includes(p.dockPhoneWide) ? p.dockPhoneWide : null,
+    // A phone's page buttons slide when they don't all fit (2.15.6, on for every display), or the first four stay put and the rest go under More.
+    navScroll: p.navScroll !== false,
     pageOrder: cleanPageOrder(p.pageOrder),
     // The page this display opens on and returns to. Kept while that page is switched off; startPage() says what applies.
     defaultPage: PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
@@ -174,6 +193,7 @@ export function normalizeProfile(p, id = p?.id) {
     unitTemp: TEMP_UNITS.includes(p.unitTemp) ? p.unitTemp : 'auto',
     timeFormat: TIME_FORMATS.includes(p.timeFormat) ? p.timeFormat : 'auto',
     unitMeasure: MEASURES.includes(p.unitMeasure) ? p.unitMeasure : 'auto',
+    tempStep: TEMP_STEPS.includes(p.tempStep) ? p.tempStep : 'auto',   // Temperature steps: 'auto' follows each thermostat
     locked: p.locked === true,   // Interface lock: controls work, rearranging doesn't. A guard against slips, not security, so it has no PIN.
     // The touch lesson was finished (or a display saved before there was one was already set up, so its people know their way around).
     learned: typeof p.learned === 'boolean' ? p.learned : !!(p.os || p.room || p.updatedAt > 0),
@@ -187,6 +207,21 @@ export function normalizeProfile(p, id = p?.id) {
     motion: ['auto', 'on', 'off'].includes(p.motion) ? p.motion : 'auto',
     // Animations off: low-power mode for older or slower displays. Everything is static: no animation, transition or blur.
     animations: p.animations !== false,
+    // Light sliders and tiles fill in the accent color; the bulb's own color stays on its icon and color button.
+    accentSliders: p.accentSliders === true,
+    // Enhanced animations: an animated sky behind Home's Outside tile and the forecast (src/ui/wxsky.js). Off by default (2.14.4).
+    // Enhanced weather animations: on by default since 2.15.7, and switched on once for displays saved before then (no fxV); after that, their choice stands.
+    weatherFx: p.fxV >= 1 ? p.weatherFx === true : true,
+    fxV: 1,
+    // The update notice on Home (admins only): on unless switched off; `updateLater` is the version put off with Later.
+    updateNotice: p.updateNotice !== false,
+    updateLater: typeof p.updateLater === 'string' && /^v?\d+(\.\d+){0,3}([-+][\w.]+)?$/.test(p.updateLater) ? p.updateLater : null,
+    // Flat's color: neutral (one accent, as before 2.14.1) or by kind (each page and kind of device has a hue of its own).
+    flatColor: p.flatColor === 'kind' ? 'kind' : 'neutral',
+    // Rooms page tiles: large (as before 2.14.1), short (about half as tall), or photos (rooms with a Home Assistant photo stay large and show it).
+    roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
+    // All secure on Home's Around the house: a chip in the title line (2.15.8) or its own row, as before 2.15.8.
+    allSecure: p.allSecure === 'row' ? 'row' : 'chip',
     // Clock Mode: screensaver, schedule, what it shows, its quick actions and burn-in reduction (see clock.js).
     clock: normalizeClock(p.clock),
     updatedAt: Number.isFinite(+p.updatedAt) ? +p.updatedAt : 0,
@@ -215,14 +250,30 @@ export function canReachRoom(profile, roomId) {
 export function hasService(profile, service) { return profile.services.includes(service); }
 /** A saved page order: every page once, with ones it doesn't know about last. Empty when it's the standard order. */
 function cleanPageOrder(v) {
-  const all = PAGES.map(([k]) => k), own = [...new Set((Array.isArray(v) ? v : []).filter(k => all.includes(k)))];
+  const all = PAGES.map(([k]) => k), own = [...new Set((Array.isArray(v) ? v : []).filter(k => all.includes(k) || (typeof k === 'string' && /^custom-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(k))))];
   const order = [...own, ...all.filter(k => !own.includes(k))];
   return order.join() === all.join() ? [] : order;
 }
 /** Every page, on or off, in this display's order. */
-export function orderedPages(profile) {
+export function orderedPages(profile, custom = []) {
+  const pages = [...PAGES.slice(0, -1), ...custom, PAGES.at(-1)];
   const order = profile.pageOrder || [];
-  return order.length ? order.map(k => PAGES.find(([id]) => id === k)) : PAGES;
+  const customIds = new Set(custom.map(([id]) => id));
+  const ranked = order.map(k => pages.find(([id]) => id === k)).filter(Boolean);
+  const missing = pages.filter(([id]) => !order.includes(id));
+  if (!ranked.length) return pages;
+  // Older orders only contain native pages; keep new custom pages next to Alerts.
+  if (!ranked.some(([id]) => customIds.has(id))) {
+    const alerts = ranked.findIndex(([id]) => id === 'alerts');
+    ranked.splice(alerts < 0 ? ranked.length : alerts, 0, ...missing.filter(([id]) => customIds.has(id)));
+    return [...ranked, ...missing.filter(([id]) => !customIds.has(id))];
+  }
+  return [...ranked, ...missing];
+}
+/** The full page order after the dock's icons were dragged: the dock's pages take the dock's new order, in the places dock pages held; the rest stay where they were. */
+export function dockOrder(all, moved) {
+  const q = [...moved];
+  return all.map(k => (moved.includes(k) ? q.shift() : k));
 }
 /** The pages this display shows, in its order. Settings isn't one of them: it's always reachable, and always last. */
 export function enabledPages(profile) { return orderedPages(profile).filter(([k]) => k === 'home' || hasService(profile, k)); }

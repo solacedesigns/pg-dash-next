@@ -12,21 +12,23 @@ Open **Settings** on a display to make it yours. Changes apply to that display o
 
 **Device**
 
-- **This Device**: its name, **Home room** (with *None*, Home shows the whole house), **Primary user** for the greeting, its system, type and size or screen resolution, [Regional formats](#regional-formats), the [Interface lock](#interface-lock), and **Show entity IDs in menus** (the ID at the bottom of the press-and-hold menu and of the light, fan and shade popups, and beside each device in lists to choose from; on unless switched off). The size sets the default spacing; the layout still follows the real screen.
+- **This Device**: its name, **Home room** (with *Custom (no single room)*, Home shows the whole house, and a [Custom Home room](CUSTOMIZE.md#a-custom-home-room) once you name it or add devices), **Primary user** for the greeting, its system, type and size or screen resolution, [Regional formats](#regional-formats), the [Interface lock](#interface-lock), **Scrolling navigation** (a phone's page buttons slide when they don't all fit, instead of going under More; on unless switched off), and **Show entity IDs in menus** (the ID at the bottom of the press-and-hold menu and of the light, fan and shade popups, and beside each device in lists to choose from; on unless switched off). The size sets the default spacing; the layout still follows the real screen.
 - **[Find a Device](#find-a-device)**: search everything Home Assistant has, see where it is on this display or why it isn't, and add it.
-- **Pages & Rooms**: **[Quick Setup](#quick-setup)**, and a switch for each page and room. Drag a page by its three lines to change its place in the dock. On a phone with more than five, the first four stay in the bar and the rest are under **More**.
-- **Layout & Default Page**: Auto, Wide, Compact, Mini, Portrait or Phone, the **Navigation position** (top, bottom, left or right; landscape and upright each keep their own), the **Default Page** (the one it opens on, normally Home), and **Return to Default Page** after a minute or two without a tap. If the default page is switched off, Home takes its place.
-- **Appearance**: the theme (Flat, Studio, Starship, Synthwave or Steampunk) and animations. Flat and Studio have a dark or light mode and six accent colors; Studio also has a background tint and background motion.
+- **Pages & Rooms**: a switch for each page and room, then **[Quick Setup](#quick-setup)** at the bottom. Drag a page by its three lines to change its place in the dock. On a phone with more than five, the bar slides to show the rest; with **This Device → Scrolling navigation** off, the first four stay in the bar and the rest are under **More**.
+- **Layout & Default Page**: Auto, Wide, Compact, Mini, Portrait or Phone, the **Navigation position** (top, bottom, left or right), one for upright and one for landscape. With the layout set to Phone, a phone turned sideways keeps its upright place until you pick one for landscape, the **Default Page** (the one it opens on, normally Home), and **Return to Default Page** after a minute or two without a tap. If the default page is switched off, Home takes its place.
+- **Appearance**: the theme (Flat, Studio, Starship, Synthwave or Steampunk) and animations. Flat and Studio have a dark or light mode and six accent colors; Studio also has a background tint and background motion. Flat has **Color**: *Neutral* (the default, one accent) or *By kind*, where each page and kind of device has a color of its own on its icons and edges (Media violet, Security green, Calendar pink, Rooms and lights amber, fans teal, switches sky, scenes and scripts purple and indigo), with no colored backgrounds. **Accent-colored light sliders** (off by default) fills light tiles and brightness sliders in the theme's accent color; each light's icon and a color bulb's paintbrush ring keep the bulb's own color.
 - **Clock Mode**: use it as a screensaver, put it on a schedule, and choose what it shows. See [Clock Mode](CLOCK-AND-KIOSK.md).
 - **Hidden Items**: everything hidden on this display, each with **Show**.
 - **Backup & Reset**: refresh the dashboard, export or import its settings, or start over. See [Back up, move or reset a display](#back-up-move-or-reset-a-display).
 
 **Pages & features**
 
-- **Home Page**: the page layout, Around the house, shortcuts, speakers and TVs on Home, and the **Alarm clock**: Automatic, a specific phone's next alarm, or Off.
-- **Climate & Weather**, **Media**, **Security**, **Calendar**, **Tasks** and **Alerts**: whether the page shows, and what's on it, such as which thermostats, speakers, calendars and to-do lists.
+- **Home Page**: the page layout, Around the house, shortcuts, speakers and TVs on Home, and switches for the **Alarm clock** and the **Timer**. While a switch is on, its options show under it: *Whose alarm* (Automatic or a specific phone's next alarm) and *Starts on* (where the Timer button starts a timer). Off, Home shows no next alarm, or no Timer button and no timers, here and in Clock Mode.
+- **Climate & Weather → Weather → Enhanced animations** (on by default since 2.15.7) draws a moving sky behind *Outside* on Home and at the top of the forecast: sun and rays, drifting clouds, rain, snow, hail, lightning, fog, or stars and the moon at night, matching the condition Home Assistant reports. The sky stands in for the small icon on the tile; the words beside it don't change. It holds still on a display that's too slow (with *Background motion* on *Auto*), with *Animations* off, when the device asks for reduced motion, under an open panel and in Clock Mode. While it's on, *Settings → Appearance* shows *Background motion* in every theme.
+- **Climate & Weather**, **Media**, **Security**, **Calendar**, **Tasks** and **Alerts**: whether the page shows, and what's on it, such as which thermostats, speakers, calendars and to-do lists. **Security → Cameras** has a **Live view** switch for each camera: on shows a moving picture, off a snapshot that refreshes every 10 seconds. Each camera card says *LIVE* with a red dot, or *Snapshot* and the time. To show a different camera in a spot, press and hold it and choose **Change camera**: one that's already in another spot swaps places with it, and one that isn't shown takes the spot while the old one is hidden (it's in Hidden Items).
+- **Home Page → Detailed secure status**: with nothing needing attention, *Around the house* says so with a small *All secure* chip beside its title (off, the default since 2.15.8), or, switched on, with a row of its own that names what was checked, as before 2.15.8. Either opens Security. It shows while *Show Around the house* and the Security page are on.
 
-**About** has the version and a card to screenshot when asking for help.
+**About** has the version, the **Update notice on Home** switch (on by default, for administrators only; see [Updating](FAQ.md#updating)), and a card to screenshot when asking for help.
 
 Profiles are saved in Home Assistant, with a copy on the device, so a display keeps its setup through reloads and app updates, and changes made offline sync on the next connection.
 
@@ -74,7 +76,7 @@ Choose how a display will be used, then review what it suggests before anything 
 | **Kids’ Room** | Climate, Calendar and Tasks, Media if the Home room has a speaker or TV, plus the Home room's own scripts and toggles as shortcuts | Home room only |
 | **Guest** | Media | Home room only |
 
-In the review, tap any page, room, light, fan, scene, speaker, TV, thermostat, camera, door, lock, sensor, calendar, to-do list or shortcut to turn it on or off. Home and Settings always show. Later, **Settings → Pages & Rooms → Quick Setup** opens the same review: **Adjust** starts from what the display shows now, and **Change** starts from another preset.
+In the review, tap any page, room, light, fan, scene, speaker, TV, thermostat, camera, door, lock, sensor, calendar, to-do list or shortcut to turn it on or off. Home and Settings always show. Later, **Settings → Pages & Rooms → Quick Setup** has two rows: **Devices → Adjust** turns devices on or off as the display has them now (the pages and rooms are the switches above it), and **Preset → Change** starts from another preset and reviews pages, rooms and devices together.
 
 Changing the preset sets the pages and rooms. Names, order, items you hid and your other settings stay as they are. Rooms apply to Rooms, Climate's room list and Media; Security and Alerts cover the whole house. If the Default Page is turned off, Home opens instead.
 
@@ -85,6 +87,7 @@ These choices decide what PG Dash shows on one display. They aren't parental con
 In **Settings → This Device**, each display can have its own:
 
 - **Temperature:** Home Assistant's unit, °F or °C, for rooms, thermostats, weather and graphs. Thermostats still get their setpoints in Home Assistant's unit.
+- **Temperature steps** (in *Settings → Climate & Weather*): *Automatic* follows each thermostat's own step. *Whole degrees (68°)* and *Half degrees (67.5°)* set how thermostats show their temperature and setting, and how far one tap or drag step moves it. A thermostat that only takes whole degrees stays at whole degrees, and the setting names it. Room readings keep their one decimal.
 - **Time:** Home Assistant's format, 12-hour or 24-hour.
 - **Measurements:** as Home Assistant gives them, imperial or metric, for wind, pressure, visibility and rain in the weather.
 

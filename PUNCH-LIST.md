@@ -26,54 +26,71 @@ Update this list as you go: `[~]` means in progress, `[x]` means done, with the 
 - [x] 10. Entity IDs in menus, popups and list rows (2.12.3 and 2.13.1)
 - [-] 15. Review someone else's version of PG Dash (dropped 2026-12-18: not needed)
 - [-] 16. Climate: the bottom of the thermostat cards is cut off (folded into item 4 on 2026-12-18)
+- [-] 28. iOS: a Wyze camera's thumbnail doesn't show its snapshot (dropped 2026-12-18: Wyze cameras don't provide a snapshot in Home Assistant, so there's nothing for PG Dash to show)
 
-**Models.** Each open item names the model to use. Work in three rounds: **round 1** is every Sonnet item, then **round 2** is the Opus items, then **round 3** is the Sonnet items that need round 2's work first. Within each round, items keep the order of the last sort: top priority, then quick, then heavier. At the start of a session, if the session's model doesn't match the next item's, say so in one line before starting. Use the session's model in the commit's `Co-Authored-By` line.
+**Models.** Each open item names the model to use. Open items are now in one list, easiest first (sorted 2026-12-19); the rounds below are kept only for the items already done. At the start of a session, if the session's model doesn't match the next item's, say so in one line before starting. Use the session's model in the commit's `Co-Authored-By` line.
 
 **Round 1: Sonnet 5.5**
 
-- [x] 17. Climate: thermostat names don't fill in on a friend's install (2.13.2, on branch item-17-thermostat-names, awaiting review; can't confirm the friend's exact case) · *Sonnet*
-- [x] 18. Security shows only 5 cameras (2.13.3, on branch item-18-security-cameras, awaiting review; cause was a hard cap of 5 in security.js. Tested 2026-12-18 on the .144 Fire tablet with real Home Assistant data: 6 of 6 available cameras show; the garage low-res channel is a deliberate duplicate, and the 3D printer camera shows only when it's available) · *Sonnet*
-- [x] 19. Mini: "outside" and "inside" above the two temperatures (2.13.5, on branch item-19-mini-labels, awaiting review; shows the existing *Outside* and *Inside* labels, capitalized as on every display, at 11px; `tiny` shares the rules and the strip keeps its height; phones already had the labels) · *Sonnet*
-- [ ] 20. Settings → Pages and Rooms: the first item becomes Devices only, at the bottom · *Sonnet*
-- [ ] 21. Clock Mode: a setting to close it with a tap anywhere · *Sonnet*
-- [ ] 22. Clock Mode: whose calendar each event is from · *Sonnet*
-- [ ] 23. One clear on/off pattern for settings in press-and-hold menus · *Sonnet*
-- [ ] 24. Cameras: live or snapshot, in Settings too · *Sonnet*
-- [ ] 25. Cameras: *Change device* in the press-and-hold menu · *Sonnet*
-- [ ] 26. Light sliders in the accent color, with the bulb's real color still shown · *Sonnet*
-- [ ] 9. Rooms page: what each room card says · *Sonnet*
-- [ ] 27. Phones: the Around the house cards sometimes overlap · *Sonnet*
-- [ ] 28. iOS: a Wyze camera's thumbnail doesn't show its snapshot · *Sonnet*
-- [ ] 2. Move to another room, from the press-and-hold menu · *Sonnet*
-- [ ] 29. Mini: popups sized for the small screen · *Sonnet*
-- [ ] 30. Press-and-hold menus: dead space and scale, on every layout · *Sonnet*
-- [ ] 31. Mini: room cards without the dead space · *Sonnet*
-- [ ] 32. Mini: Security shows more than one camera · *Sonnet*
-- [ ] 3. Rooms page tile sizing (and room photos, if needed) · *Sonnet*
-- [ ] 33. Home: media player cards with a power button and the full player · *Sonnet*
-- [ ] 13. Security: tap a lock, door or window for its history · *Sonnet*
-- [ ] 34. Flat: more color than black and white · *Sonnet*
-- [ ] 35. Timers in PG Dash · *Sonnet*
-- [ ] 36. Settings: a default timer (after 35) · *Sonnet*
-- [ ] 37. Calendar redesign · *Sonnet*
-- [ ] 38. Weather: optional *Enhanced animations* · *Sonnet*
+- [x] 17. Climate: thermostat names don't fill in on a friend's install (2.13.2, released on GitHub 2026-12-18; can't confirm the friend's exact case) · *Sonnet*
+- [x] 18. Security shows only 5 cameras (2.13.3, released on GitHub 2026-12-18; cause was a hard cap of 5 in security.js. Tested 2026-12-18 on the .144 Fire tablet with real Home Assistant data: 6 of 6 available cameras show; the garage low-res channel is a deliberate duplicate, and the 3D printer camera shows only when it's available) · *Sonnet*
+- [x] 19. Mini: "outside" and "inside" above the two temperatures (2.13.5, released on GitHub 2026-12-18; shows the existing *Outside* and *Inside* labels, capitalized as on every display, at 11px; `tiny` shares the rules and the strip keeps its height; phones already had the labels) · *Sonnet*
+- [x] 20. Settings → Pages and Rooms: the first item becomes Devices only, at the bottom (2.13.6; the Quick Setup card moved below Pages and Rooms, its first row is *Devices · N of M on* and Adjust opens only the device groups; Preset stays in the card. Previewed on the tablet via the demo 2026-12-18; released on GitHub 2026-12-18) · *Sonnet*
+- [x] 21. Clock Mode: a setting to close it with a tap anywhere (2.13.7, released on GitHub 2026-12-18; `clock.tapClose`, off by default; option B: with quick actions the first tap shows them and a tap outside the bottom row `.ck-ctl` closes; with none, one tap closes; the row never closes, gaps and grayed-out buttons included; rule is `clockTap()` in src/core/clock.js) · *Sonnet*
+- [x] 22. Clock Mode: whose calendar each event is from (2.13.8, released on GitHub 2026-12-18; a dot in the calendar's color plus its short name after the title, only with more than one calendar on; under the title on phones. Reusable for item 37: `calendarMark()`, `calendarShortName()`, `severalCalendars()` in src/ui/calmark.js. Photos left out: Home Assistant doesn't link calendars to people) · *Sonnet*
+- [x] 23. One clear on/off pattern for settings in press-and-hold menus (2.13.9, released on GitHub 2026-12-18; `menuSwitch()` in src/ui/html.js, a `.gn.gsw` row with `role=switch`; used for Live view, On Home's shortcuts (also in Find a Device) and Show on Home; the menu stays open; Collapse/Expand left as an action. Camera's *Live video* renamed *Watch live video*) · *Sonnet*
+- [x] 24. Cameras: live or snapshot, in Settings too (2.13.10, released on GitHub 2026-12-18; `camerasCard()` in Settings → Security with a switch per shown camera; the card says *LIVE* with a red dot or *Snapshot · time*; the menu switch came in 23) · *Sonnet*
+- [x] 25. Cameras: *Change device* in the press-and-hold menu (2.13.11, released on GitHub 2026-12-18; menu row *Change camera* → `cameraPickSheet()`; `cameraSwapPatch()` in src/core/arrange.js: a camera already shown swaps places, one not shown takes the spot and its live setting while the old one is hidden. Cameras appear only on Security, so "in more than one place" can't happen yet; item 32 (Mini) must keep using the same order) · *Sonnet*
+- [x] 26. Light sliders in the accent color, with the bulb's real color still shown (2.13.12, released on GitHub 2026-12-18; profile `accentSliders`, off by default; `.pg[data-sliders=accent] .lt` swaps `--tglow` for the accent; the bulb color stays in `--bulb` for the icon, and the paintbrush ring keeps it. Checked Flat and Studio in dark and light, Starship, Synthwave and Steampunk) · *Sonnet*
+- [x] 9. Rooms page: what each room card says (2.13.13, released on GitHub 2026-12-18; `roomLine()` in src/ui/rooms.js. Decided: open windows and garage doors show too, in red; *All off* for a room with lights, fans or switches, nothing for one without; the page subtitle and floor headings still count lights only; contacts hidden in Security don't show; at most three parts, then "+N more") · *Sonnet*
+- [x] 27. Phones: the Around the house cards sometimes overlap (2.13.14; cause: `.phone-home` is a flex column whose cards had `flex-shrink:1` and `min-height:0` (Shortcuts also an inline `flex:1`), so once the column got a definite height a card shrank below its content and the next drew over it. Reproduced in the demo by giving `.phone-home` a set height; fixed with `.pg[data-layout=phone] .phone-home>*{flex:none!important}`. Checked 320x568 to 932x430, portrait and landscape, Flat, Studio and Steampunk: no overlaps. Not confirmed on a real phone which container sets the height) · *Sonnet*
+- [x] 2. Move to another room, from the press-and-hold menu (2.13.15, released on GitHub 2026-12-18; menu row `place-open` for `PLACEABLE` domains reuses `pickRoomSheet()`; admins get a `place-ha` switch, then `askMoveSheet()` (Cancel / Move, or *Just this one* / *The whole device* when `moveInfo()` finds other entities that take their room from the device); `_moveInHa()` in src/index.js sends the registry update, drops the `placed` correction and reloads the registries. The only entity of a device moves its device, unless it has its own area. Demo: the Coffee Maker is on a plug device with a diagnostic power sensor) · *Sonnet*
+- [x] 29. Mini: popups sized for the small screen (2.13.16, released on GitHub 2026-12-18; each sheet gets an `s-<type>` class; in src/ui/demo-styles.js, Mini sheets are `min(560px,100% - 96px)` and control panels (`.s-light`, `.s-fan`, `.s-cover`, `.s-room`, `.s-history`, lists of players and pickers) `min(720px,100% - 64px)`; tiny is `min(520px,100% - 56px)`, panels `100% - 28px`, with smaller headings and a 170px slider. Weather, browse, person and HA pages stay full-screen. Before and after screenshots at 853x533 and 640x360) · *Sonnet*
+- [x] 30. Press-and-hold menus: dead space and scale, on every layout (2.13.17, released on GitHub 2026-12-18; `.s-item` sheets (the menu and its Rename step) are `min(520px,100% - 64px)` except on phones, `min(480px,…)` on Mini and `min(460px,…)` on tiny, after item 29's rules so they don't undo them; rows 6px apart with 10px 12px padding, at least 48px tall (44px on tiny). Before and after screenshots of a light, camera and room menu and Rename on wide, compact, mini, tiny, portrait and phone; pickers like *Which room?* keep item 29's sizes) · *Sonnet*
+- [x] 31. Mini: room cards without the dead space (2.13.18, released on GitHub 2026-12-18; Rooms page `.rc` on Mini is a one-row grid (icon | name over the room line | temperature), 68px tall (60px on tiny) instead of 132px, columns `minmax(200px,1fr)`: three on 853 wide, two on tiny. Checked Flat, Steampunk and Starship and arrange mode. **For item 3:** this is already the short tile on Mini; item 3's photo tiles on Mini should span two of these rows) · *Sonnet*
+- [x] 32. Mini: Security shows more than one camera (2.13.19, released on GitHub 2026-12-18; cause: `.pg:not([data-layout=wide]) .cam:first-child{min-height:260px}` beat the old Mini rule, so one camera filled the screen. Now Mini's `.security` is one scrolling column (rules after `.cams[data-n=many]` in src/ui/styles.js): a 6-column camera grid, first two span 3, the rest span 2, all 16:9; three cameras are three across; one alone is full width, 240px (170px tiny). Order is still `shownCameras()`, as item 25 asked. Checked 1, 2, 3 and 7 cameras on Mini and tiny. Open question: with many cameras the locks are far down; if that's a problem, cap the cameras shown on Mini or fold the rest behind *More cameras*) · *Sonnet*
+- Everything from 2.13.0 to 2.13.19 was also released together as **2.14.0** (2026-12-18)
+- [x] 3. Rooms page tile sizing and room photos (2.14.1, released on GitHub 2026-12-18; **Settings → Rooms → Room tiles** `roomTiles`: `large` (default, unchanged, since updates mustn't change the look), `short` (Mini's one-row tile, 60px) or `photos` (area `picture` from the registry on a large tile, the rest short); `roomTile()` in src/ui/rooms.js. Picked the dense version: rows are 60px and a photo tile spans two, order kept. Simple mixed heights left a gap under each short row; screenshots of both were taken. HA serves `/api/image/serve/…` without auth, so `hassUrl()` is enough. Demo: `tiles=` option; Garage, Front Yard and Backyard have photos. Arrange mode not screenshotted) · *Sonnet*
+- [x] 33. Home: media player cards with a power button and the full player (2.14.1, released on GitHub 2026-12-18; `playerRow()` in src/ui/player.js: `.np-power` (`mpower` off) only while on, available and `MP.off` is supported; the art and `.np-info` (name and what's playing) carry `player-open`, so the transport, Browse and volume never open it. Chosen because they're the largest area with no button in it, and they name the device. `playerSheet()` in src/ui/media.js wraps Media's `bigPlayer()` in a sheet `{type: 'player', id, back}`; from a room panel it goes back to the room, and Group, Source, Sound and Volume from go back to the player. Checked wide, Mini (via a room panel) and phone (room panel); phone Home has no player rows) · *Sonnet*
+- [x] 13. Security: tap a lock, door or window for its history (2.14.1, released on GitHub 2026-12-18; every Security row (`rowOpen()` in src/ui/security.js: locks, garage doors, doors and windows, and the safety list, as suggested) carries `data-act="state-history"`, so its own buttons (Lock, Unlock, Open, Close, View) still win and a tap never acts; not while arranging. Pure parts in src/core/statehistory.js (`parseStateRows`, `stateTone`, `stateSummary`, `whoDid`), the popup in src/ui/statehistory.js, `_loadStateHistory()` in src/index.js shares `_hist` and `HISTORY_RANGES`. Locks ask for attributes (`changed_by`); the logbook (`logbook/get_events`) names the person (HA user → `person` entity's `user_id`) or the automation. Demo: made-up open and close history and a logbook in demo/mock-ha.js. Checked wide, Mini and phone) · *Sonnet*
+- [x] 34. Flat: more color than black and white (2.14.1, released on GitHub 2026-12-18; you let me pick: the proposal below as **Appearance → Color: Neutral / By kind**, profile `flatColor` (default `neutral`), `data-palette` on `.pg`, rules under `[data-palette=kind]` in src/ui/flat-styles.js; room icons amber. Demo: `color=kind`) · *Sonnet*
+- [x] 35. Timers in PG Dash (2.14.1, released on GitHub 2026-12-18; built as proposed below. Pure parts in src/core/timers.js (`timerList()` joins `timer.*` helpers and Kiosk Satellite's `getTimers()` ({canStart, now, timers: [{id, name, remaining, duration, active, finished, endsAt (ms, null when paused or ringing), canEdit, origin}]}), `helperCalls()`, `helperStart()`); UI in src/ui/timers.js (`homeTimers()` on the hero and under the phone greeting, `clockTimers()` in `clockFace()`, `timerSheet()`); index.js: `_loadKsTimers()` plus the `kiosksatellite:timers` event, `_tickTimers()` every second updates `[data-end]` text only, `_startTimer()`, `_timerCtl()` (kiosk +1 min = `controlTimer(id, 'set', left + 60)`, since only voice timers have 'add'). Clock quick action `TIMER_ACTION` (`pg.timer`). Demo: `timer.laundry` running, `timer.kitchen` idle, timer services in mock-ha. Not checked on a real kiosk: the Kiosk Satellite path is written from its docs only. For item 36: the popup's custom length starts at `min: 10` in the `timer-open` action) · *Sonnet*
+- [x] 40. First-run setup: create the dashboard and put it at the top of the sidebar (2.14.1, released on GitHub 2026-12-18; asked for and approved 2026-12-18 without a plan step. Pure parts in src/core/firstrun.js (`boardOffer`, `boardHasCard`, `boardPath`, `boardConfig`, `sidebarFirst`), the prompt in src/ui/firstrun.js (`offerBoard()` runs at module load on any dashboard: waits for `home-assistant`'s hass, admins only; skips and marks `existing` when `pg_dash_setup` user data is set, a display profile exists, the card connected on this page (`window.__pgDashCardSeen`) or any storage dashboard's config holds `custom:pg-dash`). Set up = `lovelace/dashboards/create` (`pg-dash`, or `pg-dash-2`…), `lovelace/config/save` with the README's panel view, then user data `sidebar` `{panelOrder, hiddenPanels}` (checked read-only on HA 2026.12.2) plus the old localStorage keys, then opens it. Simulated in headless Chromium with a fake hass; not yet run on a fresh real install. README's Marketplace button moved to the top) · *Opus*
+- [x] 36. Settings: a default timer (2.14.2, released on GitHub 2026-12-18; **Settings → Home Page → Timer**, profile `timer`: null (Automatic, unchanged), `'kiosk'` or a `timer.*` helper; exported, and on import a missing helper goes back to Automatic. Pure `timerTarget()` in src/core/timers.js decides for the popup, `canStartTimer()` and `_startTimer()`: a chosen helper that's busy gives way to another idle helper, then the kiosk; a kiosk that can't start gives way to a helper. Row is `timerSourceRow()` in src/ui/settings.js (all helpers listed, any state). No *Off* option and no default length, as agreed in the plan. Checked in the demo at 1280x800) · *Sonnet*
+- [x] 37. Calendar redesign (2.14.3, released on GitHub 2026-12-18; **the Calendar page only, not Home's Up next**: you corrected the item on 2026-12-18. Google Calendar style, approved from a mock-up: a month on wide, compact and portrait, a list by day on phone and Mini (`calListView()`). Pure parts in src/core/calmonth.js (`monthWeeks` 5 or 6 weeks, `weekSegments` lanes with bars first, `weekFit` and "+N more", `monthCap` rows per day from `layout.height`, `listDays` from today with today always shown, `eventProgress`, `shortTime`); drawing and the popups in src/ui/calendar.js (`renderCalendar`, `calDaySheet` `{type: 'cal-day', day}`, `calEventSheet` `{type: 'cal-event', key, back}`). Events now carry `description`. The page lost its arrange blocks (`calendarBlocks` removed from PAGE_BLOCKS); saved arrangements stay stored, unused. Only Month was wanted, no Week, Day or Schedule views. Checked wide, compact, portrait, Mini, tiny and phone, Flat dark and light, Studio, Steampunk, Starship and Synthwave, and both popups. Still open: calendar colors can collide, see *Found along the way*) · *Sonnet*
+- [x] 38. Weather: optional *Enhanced animations* (2.14.4, released on GitHub 2026-12-18; approved 2026-12-18 from a mock-up with the three recommendations: the sky stands in for the Outside tile's icon (the popup keeps its big icon), the forecast's top gets it too, and wind speeds up clouds only for the *windy* condition. Profile `weatherFx` (off, exported); `skyKind()`, `skyNight()`, `skyScene()` and `WXSKY_CSS` in src/ui/wxsky.js, CSS only (transform and opacity keyframes, 2 to 7 elements, `will-change` so nothing repaints); cielo-weather-card (MIT, WebGL) borrowed as an idea only. Paused unless `data-motion=on`, in Clock Mode and on Home under a sheet; off and static stop it with clouds at `--x`. The slow-display check now also runs on Flat and Starship while it's on, and *Background motion* shows then. Demo: `fx=1`, `sky=<condition>`. Measured in headless Chromium with the CPU slowed 6x: Flat 60.3 fps on and off, Studio about 25 fps either way. Not yet measured on a real slow tablet) · *Sonnet*
+
+- [x] GitHub issue #3: Security cuts off cameras past the eighth on wide (2.15.3, released on GitHub 2026-12-19; asked for directly, outside the list. Cause: wide pages are the screen's height and the camera grid had no scrolling of its own; `.pg[data-layout=wide] .security>.cams[data-n=many]` now scrolls inside its card. Demo `cams=N`. Checked 12 cameras at 1280×800, 1470×956 and 2560×1440 on wide, plus compact and portrait (already scrolled)). Issue #2 (a picture or video in Clock Mode) went on the roadmap under *Later*.
 
 **Round 2: Opus 5.5** (hard root causes, tricky logic or big design decisions)
 
-- [x] 14. Phones sometimes load an old version of PG Dash (top priority) (2.13.4 on branch item-14-old-version, confirmed fixed 2026-12-18: duplicate resources show in Alerts; a display older than the update entity's installed version refreshes and reloads once at a quiet moment. Cause confirmed 2026-12-18: a leftover /local/pg-dash-next-2.11.0.js resource beside the Marketplace copy, now removed.) · *Opus*
-- [ ] 4. Climate on phones and mini displays: More button, draggable dial, whole or half degrees (also covers item 16) · *Opus*
-- [ ] 5. Custom Home room: a canvas the user names and fills (after 2) · *Opus*
-- [ ] 39. Performance, storage and logging audit · *Opus*
-- [ ] 7A. Theme marketplace research (stop for my decision) · *Opus*
-- [ ] 7B. Theme marketplace build, and migrating the three themes · *Opus*
+- [x] 14. Phones sometimes load an old version of PG Dash (top priority) (2.13.4, released on GitHub 2026-12-18, confirmed fixed: duplicate resources show in Alerts; a display older than the update entity's installed version refreshes and reloads once at a quiet moment. Cause confirmed 2026-12-18: a leftover /local/pg-dash-next-2.11.0.js resource beside the Marketplace copy, now removed.) · *Opus*
+- [x] 4. Climate on phones and mini displays: More button, draggable dial, whole or half degrees (also covers item 16) (2.14.5, released on GitHub 2026-12-18; decided 2026-12-18: room readings don't follow Temperature steps. **4.1** `.ts-fold` (modes and fan) and `.ts-more` in `thermostatCard()`, folded only on Phone and Mini by CSS in src/ui/styles.js (elsewhere `display:contents`, so the old layout is unchanged); profile `climateOpen` (one per display, default closed, exported); tiny gets a 150px dial. Checked 960×480 (two whole cards, no scroll), 640×360, phone, wide, compact and portrait, with the demo's two thermostats only. **4.3** `dialFrame()`, `dialValue()` and the `.knob` hit circles (r 36 of 300, so 44px or more on the 190px Mini dial, `touch-action:none`, role slider, arrow keys go through `bump`) in src/ui/climate.js; `dragSetpoint()` in src/core/actions.js; index.js `_dialMove`/`_dialPaint` (redraws only that card's dial, pointer captured on the card), `_setpointLater()` (shared with + and −; a finger down waits with no timer), `_sendSetpoint()`, `_flushSetpoints()` (card removed, screen hidden, pagehide, Clock Mode, page change). The cue is `.tstat.wait`: dotted underline. Drag shows the new setting in the center's label (*Heat to 72°*) and the setpoint row, the big number stays the room temperature. Measured in the demo: no call while held, one `set_temperature` 902 ms after lifting. **4.4** profile `tempStep` 'auto'|'whole'|'half' (exported, in `CHOICES`), carried onto each thermostat as `pick` by the model (`displayUnits().step`); `climateGrid()`, `halfFallsBack()`, `shownClimate()` in src/core/units.js; `bumpSetpoint()` uses the grid; `stepsCard()` in src/ui/settings.js) · *Opus*
+- [x] 5. Custom Home room: a canvas the user names and fills (2.15.0, released on GitHub 2026-12-18; plan approved 2026-12-18 with the three defaults: the custom card takes the room card's spot (Speakers & TVs or Around the house), scenes left out, a real room later keeps the space for when Custom comes back. `src/core/spaces.js`: profile `spaces` [{id, name, items}] (exported; Home uses the first), `homeSpace()` shows it only with no Home room and a name or a device, so old displays look the same; `spaceRoom()`/`roomOf()` make the virtual room `pg~s1`, kept out of `m.rooms`; `SECTION_ID` now allows `~` so its hiding and order are saved. `src/ui/spaces.js`: Add devices (`spaceAddSheet`, Find a Device's `findDevices()` for typed searches, `SPACE_FILTERS` kinds) and the name sheet. `lockTile()` (tap locks, unlocking via `ask-unlock`, unsure locks open history) and `openingTile()` (status only) in src/ui/home.js; garage doors use `coverTile` (panel asks). Tiles use `fullName`. Setup, Settings → This Device and Change Home room say *Custom (no single room)*; choosing it from the sheet asks for the name next. Phones: `room` added to the phone's Home cards after Around the house. Demo `space=1`. Checked wide, compact, Mini, portrait, phone, light and Steampunk, the menu, panel, Add devices and Settings) · *Opus*
+- [x] 41. An update notice on the dashboard, with *Update now* (2.15.1, released on GitHub 2026-12-18; approved: non-admins see nothing, the switch starts on. Checked read-only on the real Home Assistant: `update.pg_dash_next` has `supported_features` 23 (install, specific version, progress, release notes). `updateOffer()`, `pgDashUpdate()` and `notesHtml()` (escaped Markdown: headings, bullets, bold, code, link text) in src/core/selfupdate.js; src/ui/update.js: `updateNotice()` is a chip beside the alerts chip in the hero (icon only on Mini), under the greeting on phones, opening `updateNotesSheet()` (`update/release_notes`, Later, Update now) then `updateAskSheet()`; without the install feature the button opens the entity's Home Assistant dialog. index.js `_installUpdate()` (`update.install`, toast on refusal), `_loadUpdateNotes()`. Profile `updateNotice` (default on, exported, Settings → About) and `updateLater` (this display only). Demo `update=1`; mock-ha installs with progress and answers the notes. A first try as a full row in the clock card overflowed on wide and Mini, so it's a chip. Checked wide, light, compact, Mini, tiny, portrait, phone and Steampunk, notes, confirm, installing and installed. Not yet tried against the real entity: installing there needs a newer release in the Marketplace) · *Opus*
+- [x] 39. Performance, storage and logging audit (2.15.2, released on GitHub 2026-12-19; plan approved 2026-12-19 with the 5 s wait for sensor readings. Measured read-only on the real Home Assistant: 3,758 entities, 48 changes in 30 s (22 hidden or diagnostic), registries about 1 MB per read, `pg_dash_displays` 18.8 KB for 9 displays, nothing from PG Dash in its system log. Changed: `src/core/churn.js` (`changeUrgency()`: now / sensor within `SENSOR_WAIT_MS` 5 s / unlisted sensors the model doesn't keep at the 15 s redraw, `_shows()` in src/index.js), registries reload on `REGISTRY_EVENTS` 10 s after the last (6 h fallback, 30 min if they can't be subscribed to, and on the connection's `ready`), `_watch()`/`_unwatch()` on connect and disconnect, `setData()` in src/ui/html.js for the root's attributes. Left alone: the console (one version line, warnings only for actionable failures), storage size, the history cache (12 entries). `scripts/soak.mjs`, 30 min each, 3,718 entities, 92 changes a minute: rebuilds 60 → 16 a minute, DOM changes 1,005 → 87, heap levels off (5.1 MB before, 4.8 MB after), subscriptions left by a removed card 4 → 0; 250 removals add no objects (a heap snapshot diff shows only compiled code)) · *Opus*
 
-**Round 3: Sonnet 5.5** (these need round 2's work first)
+**Open, easiest first** (sorted 2026-12-19, replacing the three rounds; an item that needs another one's work still comes after it. Items 42 to 45 came from a second punch list, *PG-Dash-new-punch-list.md*, on 2026-12-19; its items 1 to 4 are 42 to 45 here)
 
-- [ ] 6. Landscape phones (a live session, with my phone; after 4) · *Sonnet*
-- [ ] 8a. Theme scheduling (after 7B) · *Sonnet*
-- [ ] 8b. Seasonal themes · *Sonnet*
+- [x] 43. The full player's artwork is cropped (2.15.4; cause: the popup's `.art` had no `background-size`, since `.media .art` sets `cover` only on the Media page, so the picture showed at full size, cropped. `.bigplayer .art:not(.ph){background:var(--track) center/contain no-repeat}` in src/ui/styles.js, for the popup and the Media page's large player alike. Checked with 16:9 and 2:3 test pictures and the demo's art on wide) · *Sonnet*
+- [x] 42. Room popups: device tiles follow Room tiles (short) (2.15.4; `roomSheet()` sets `data-tiles` on `.room-panel` (`short` only for Short; Large and Photos get `large`, so Photos keeps full popups), rules under `.room-panel[data-tiles=short]` in src/ui/styles.js copy Home's one-row room-card tile on every layout, and players get the compact `multi` row. Checked wide, phone and Mini, Short and Large. On phones the compact row truncates a long title, as it already did with two players) · *Sonnet*
+- [x] 44. Security: *Live view* from the press-and-hold menu doesn't take effect (2.15.4; the setting, saving and redraw were fine: `_mountCameraStreams()` asked for `{type: 'picture', camera_image, camera_view: 'live'}`, and HA's picture card ignores those and draws nothing, so the snapshot under it kept showing. Now `liveCameraCard()` in src/ui/security.js: `picture-entity`, `camera_view: live`, no name or state, taps off. Checked on the real Home Assistant (read-only, headless Chrome on a dashboard): the old card renders an empty shadow root; the new one plays WebRTC from the cul-de-sac camera, filling a 16:9 tile with PG Dash's `.cam-stream>*` styles. The stream needs `hass` from HA's context, so it only plays inside a dashboard, which is where PG Dash is. The demo now draws a live camera as its picture) · *Sonnet*
+- [x] 45. Security: doors, windows and safety sensors in the wrong section (2.15.5; you approved the recommendation 2026-12-19: the menu row is *Move to…* with `CONTACT_SECTIONS` in src/core/finder.js, and labels `CONTACT_LABELS`/`labelKind()` in src/core/model.js, read from `lb` in `list_for_display` plus `config/label_registry/list` (names, any case; ids too). Order: this display's `contactKinds`, then the label, then the name. Checked read-only that the real Home Assistant sends `lb`) · *Sonnet*
+  - **Home Assistant can't say inside or outside.** Its *Show as* (`device_class`) says door, window, garage door, opening, smoke, CO, gas or moisture, so it already decides door against window and which safety sensor, but has no inside/outside. Areas and floors place a door in a room, not on a side of the house. The only explicit place is **labels** (entity registry `labels`, which PG Dash already reads).
+  - **PG Dash already has the correction workflow**, since before this list: press and hold a door → *What is it on?* → Outside door / Window / Inside door / Not part of the house (profile `contactKinds`, per display, exported, kept through reloads), and the same in *Settings → Security → Doors & windows*. Without a choice it guesses from the name (`openingKind()`, `OUTSIDE_DOOR` in src/core/model.js): garage doors and names with front, back, side, mud room, porch, patio and so on are outside; every other door is inside, so a door named after a person or room lands inside.
+  - **Smoke, CO and leak sensors have no sections**: they're one Safety list, picked by `device_class`, so a wrong one is fixed in Home Assistant's *Show as*, or hidden on that display. A camera that listens for an alarm's sound (UniFi Protect's *CO alarm detected*) lands in that list.
+  - **Recommendation:** keep *What is it on?* as the fix, and make it easier to find: rename the menu row to *Move to…* with the section names (*Outside doors & windows*, *Inside doors*), as the item asked. Optional: read labels named *Outside door*, *Inside door*, *Window* and *Not a door* as a household-wide answer for every display, with a display's own choice still winning. Nothing needs moving over: `contactKinds` stays as it is.
+  - **Need from you:** which door was in the wrong place, the rename, and whether to read labels.
+- [x] 8d. Theme naming and asset rules (approved as written 2026-12-19: the rules and names under item 8d stand for 8b, 8c and 8e; nothing to build, no release) · *Sonnet*
+- [x] 6. Landscape phones (2.15.5; you said 2026-12-19 the landscape layout works but the bottom navigation is in the way, and asked for a navigation setting per orientation instead of the live session. Profile `dockPhoneWide` (null = same as `dockPhone`, so nothing changes on update; exported, in `CHOICES`); `dockOf()` and `dockPair()` in src/core/profiles.js; Settings shows both rows for the pair this display uses (Auto phones sideways get Mini, which uses `dockWide`). Checked in the demo at 844×390 and 390×844 with Phone layout. Not checked on your phone) · *Sonnet*
+- [x] 7A. Theme marketplace research (decided 2026-12-19, no release: research in docs/THEME-FILES.md; the marketplace is dropped, since themes ship with the release anyway. Studio and the three themes stay built in. Revised item 7 below) · *Opus*
+- [-] 7B. Theme marketplace build (dropped 2026-12-19 with the marketplace; replaced by 7C)
+- [x] 46. Phones: the page buttons slide instead of More (2.15.6; asked for directly 2026-12-19, before 8a, with the changelog as the only update note. Profile `navScroll` (default **on for every display, updated ones too**: you asked to override the old bar, an exception to *updates never undo anyone's setup*; exported), switch in **Settings → This Device → Touch and lock**. index.js puts every page in `.navscroll` with `.navind` (`_navScroll()` keeps the current page in view, `_navInd()` sizes the thumb); pure `navIndicator()` in src/core/phone.js (thumb at least a sixth; `flag` start/end/both for a page out of view with a dot or alerting bell); styles in src/ui/phone-styles.js under `[data-navscroll]`: buttons `flex:0 0 20%` with scroll-snap, the 3px indicator absolute in the bar's 5px bottom padding, so the bar stays 68.8px with the setting on or off; in a side column it slides up and down with the indicator on the outer edge. Since More held Clock Mode, the phone's Home gets a moon button (only with `navScroll` on). Demo `nav=more`, `dock=`. Checked 390×844, 320×568 and 844×390, bottom, top and left, Flat dark and light, Studio, Steampunk. Not checked on a real phone) · *Opus*
+- [x] Enhanced animations on by default, and the phone's All secure row (2.15.7; asked for directly 2026-12-19. `weatherFx` defaults to true; `fxV: 1` marks profiles that have had the one-time switch-on (same pattern as `navV`), so a display saved before 2.15.7 gets it on once and a later Off stands. `.ph-rows+.ph-rows` gets the 8px gap: the phone's *All secure* row group sat flush on the lights group (in the demo, not two cards overlapping). The `.gl` label is full ink over the sky. Then 2.15.8: you chose to move *All secure* into the title line: `.st-ok` chip via `foldHead()`'s new `extra` slot in src/ui/cards.js, styles in src/ui/styles.js, shield only under a 300px header (container query); shown folded too). Then 2.15.9: **Settings → Security → All secure on Home** (`allSecure` 'chip' default | 'row', exported) brings the row back as a choice; 2.15.10 moved it to **Settings → Home Page → Detailed secure status**, a switch (`secureRow()` in src/ui/settings.js, on = 'row'), shown while Around the house and Security are on). Then 2.15.11: Home Page switches for **Alarm clock** (`alarm` 'off' or back to null; the Off option left the select) and **Timer** (new profile `timersOn`, default true, exported; off empties `ctx.timers`, `canStartTimer()` false, Clock Mode's Timer action hidden), `homeSwitch()` and `.set-row.sub-row` for the options under a switch) · *Opus*
+- [ ] 8a. Theme scheduling · *Sonnet* (plan given 2026-12-19, not yet approved: profile `themeSchedule` {rules, helper}, `src/core/schedule.js`, HA time zone, the 15 s redraw for midnight, a *Theme schedule* card in Appearance, optional `input_select` helper)
+- [ ] 7C. Load large themes from their own file (with the first theme that has pictures, so before 8c, 8b or 8e if one of them comes first) · *Sonnet*
 - [ ] 8c. Birthday overlay · *Sonnet*
-- [ ] 8d. Theme naming and asset rules (agree before 8e) · *Sonnet*
+- [ ] 8b. Seasonal themes · *Sonnet*
 - [ ] 8e. Inspired themes, one per round · *Sonnet*
 
 **The order above is a suggestion, not a rule.** I may pick any item; when I don't, take the first one that isn't done. Items keep their numbers when the list is re-sorted. On 2026-12-18 it was sorted with what I marked top priority first, then quick items, then the heavier and research-first ones, with bugs before new features in each group. Then it was split by model, keeping that order. Item 14 is top priority but needs Opus, so it waits for round 2 unless I start it sooner. Items 14 to 39 came from a handoff brief on 2026-12-18 (see *Where items 14 to 39 came from* at the end). Why some items sit where they do:
@@ -268,110 +285,44 @@ Propose fixes from what we actually see, check them on my phone again, then fini
 
 ---
 
-### 7. Theme marketplace: research, then move the extra themes out
+### 7. Themes: built in, with large ones in their own file (revised 2026-12-19)
 
-**Goal**
+**What changed:** the original item 7 was a Theme Marketplace (browse, install and remove themes per display, stored in IndexedDB, refreshed after updates). Research in 7A (`docs/THEME-FILES.md`) found that the themes would ship in the release beside the main file anyway, so installing and removing them gains nothing. **The marketplace is dropped.** Every theme is in the theme picker for every display, as today. Studio stays built in, since every other theme draws over it.
 
-- **Flat** is the one theme built in, with Auto, Dark and Light, and accents. It can never be uninstalled.
-- **Studio is undecided.** It's the shared styles with no repaint, so the other themes are drawn over it, and it alone has tints. In Part A, recommend whether it stays built in beside Flat or becomes a pack, with what each costs, and stop for my decision.
-- **Starship, Synthwave and Steampunk** move to a Theme Marketplace hosted on my GitHub. So do every new theme and the Birthday overlay from item 8.
-- In **Settings → Appearance**, users browse, preview, install and remove themes. There's no separate theme updater: **themes are versioned and released with PG Dash** (see 7.6).
-- **Installed themes live on the display that downloaded them.** Putting every theme on an iPad Pro must not affect the Echo Show 5 in a bedroom. Each display downloads and stores only what it installed: IndexedDB or Cache Storage, not Home Assistant's shared record.
+What's still worth doing is keeping the main file small as themes get pictures. The three current themes are about 9 KB gzipped of 306 KB, too little to move. A theme with WebP or detailed SVG art is 50 to 300 KB, and 15 of them built in would add 1 to 3 MB that every display parses on every load.
 
-**Part A: research and recommendation. Stop for a decision.**
+**The rule** (in DEVELOPMENT.md → Themes): a theme that's only styles, under about 10 KB gzipped, stays in the main file. A theme with pictures, or anything bigger, goes in its own file.
 
-Write `docs/THEME-MARKETPLACE.md` covering the topics below. Recommend a design, then stop and wait for my choice.
+**7C. Load large themes from their own file.** Build this with the first theme that needs it, then stop.
 
-**1. Where themes are hosted and how they're fetched.** My preference: the themes live **in this repo** (for example `themes/<id>/`) and ship with PG Dash's releases. Each PG Dash version downloads theme packs from **its own release tag** (for example `v2.14.1`), so a display always gets the theme version made for the PG Dash it's running.
-
-- The catalog (the names, descriptions, small preview drawings and a version or hash for each pack) can be built into the main file, since it's tiny. Then browsing the list needs no internet. Only downloading does.
-- Work out the best place to fetch from: GitHub release assets, raw files at the tag, or a CDN such as jsDelivr. Consider reliability, CORS, and what the Home Assistant Marketplace installs.
-- Compare this briefly with a separate theme repo, each theme as its own Home Assistant Marketplace repo, and theme files beside the main file loaded only when chosen. Explain why this approach wins or doesn't.
-
-**2. Storage on the display.** IndexedDB vs Cache Storage, and how much space themes take. Check whether `navigator.storage.persist()` works in Android WebView, iOS and Kiosk Satellite. What happens if the browser clears storage, or the display is offline? It should fall back to Flat, with a one-tap Reinstall.
-
-**3. Security: what a theme can contain.** I'd rather themes be *declarative*: a manifest, CSS scoped to `.pg[data-skin=<id>]` (CSS animations are fine, so twinkling lights and drifting shapes need no code), and image assets (SVG or WebP). Anything that needs script, like Synthwave's canvas grid or particles for snow, leaves, rain, data rain or confetti, would come from a small set of **motion effects built into the core**, which a theme turns on and configures. Measure how much those effects add to the core. If you think themes should carry their own code instead, argue it, including the security cost.
-
-**4. Animation controls apply to every theme.** Every downloaded theme that moves must obey *Animations off*, *Background motion*, reduced motion, open panels, Clock Mode and the slow-display check. Make that automatic through the format, not something each theme has to remember. Add a test that checks every theme pack against these rules.
-
-**5. Theme settings.** A theme can bring its own settings, such as snow on or off, or the colors of the lights. Once installed, they appear in **Settings → Appearance**, in a section for that theme. When the theme is removed, that section goes away with it.
-
-**6. Updates: themes update with PG Dash, and PG Dash updates from Alerts.** There's no theme update manager and no separate update check.
-
-- **Theme changes ship in PG Dash releases.** A fix to the Hyperspace theme goes out as, say, 2.14.1, along with anything else in that release.
-- **After a display reloads into a new PG Dash version,** it compares each installed pack with the catalog in the new version. It re-downloads only the ones that changed, from the new release tag, without asking, since the user already chose to install them. If a download fails, it keeps the pack it has if that pack is still compatible. Otherwise it uses Flat, says why, and offers a Retry.
-- **PG Dash's own update shows in Alerts.** Alerts already lists Home Assistant `update.*` entities that have a newer version (`src/core/health.js`).
-  - Recognize PG Dash's own update entity, from the Home Assistant Marketplace, and show it at the top with the versions and a link to the changelog.
-  - Admins get an **Update** button that calls `update.install`. Non-admins see that an update is waiting, with the same "ask your administrator" wording as item 2.
-  - Check that the Home Assistant Marketplace really creates an update entity for PG Dash, and what it's called.
-- **Then every display reloads by itself.**
-  - Each display watches PG Dash's update entity. When the installed version becomes newer than the one it's running (`PG_DASH_VERSION`), it waits for a quiet moment: no touch for about a minute, no open panel, and no thermostat change waiting to be sent (send that first).
-  - Then it reloads with the existing `freshenScript()` in `src/core/refresh.js`, so it doesn't load a cached copy.
-  - Displays in Clock Mode can reload straight away and return to Clock Mode.
-  - Show a short "Updated to 2.14.1" note after the reload.
-- With this design, the only internet traffic is browsing or installing a theme, and refreshing installed packs after a PG Dash update. Nothing checks GitHub on a schedule.
-
-**7. Uninstalling.**
-
-- Flat has no Remove button.
-- Removing the theme in use switches that display to Flat automatically.
-- Removing a theme deletes every trace of it from that display, so it's as if it was never installed: its files, cached assets, its settings section, its saved settings in this display's profile, and any schedule rules (item 8a) on this display that use it. The confirmation says so: "It's used in 2 schedules, which will be removed too."
-- Add a test that installs and removes a theme and checks nothing is left.
-
-**8. Privacy, and the README.** Add an asterisk to the README's privacy line: "🔐 **Private by design.** It runs entirely inside Home Assistant, with no cloud, accounts or tracking.\*", with a short, friendly note at the bottom of that section. Something like:
-
-> \* *The one exception is the Theme Marketplace: downloading a theme, or refreshing it after PG Dash updates, fetches it from GitHub, so that display connects to the internet for it. Nothing about your home is sent.*
-
-Before you write it, check whether anything else in PG Dash already connects outside Home Assistant (for example, map tiles in the family map, which uses Home Assistant's own map card), so the note is accurate. Use the same idea in Settings above the theme browser. The demo's content security policy has to allow the theme host, or the demo should load the packs from the repo itself.
-
-**9. Marketplace policy.** Research the Home Assistant Marketplace rules for dashboard plugins that download content at runtime, and whether that affects PG Dash's listing. Link your sources.
-
-**10. Theme format and versioning,** so older packs keep working after PG Dash updates, and a pack that needs a newer PG Dash says so instead of breaking.
-
-**11. The real size win: be honest and transparent.** Measure it. Today the three extra themes are about 37 KB of the roughly 875 KB bundle (about 250 KB gzipped), so moving them out saves little now, and the motion effects added to the core take back part of that. The real gains are that 15-plus future themes won't make every install bigger, and a small display never stores themes it doesn't use. Say exactly that in the doc, with your measured numbers.
-
-**12. Migrating the three themes: all at once, in the marketplace release.** Only a friend and I use PG Dash right now, so there's no need for a transition period.
-
-- The release that adds the marketplace also **removes** Starship, Synthwave and Steampunk from the built-in file.
-- A display that was using one of them **installs that pack automatically** on its first load of the new version, then carries on looking the same.
-- If that fails (offline, for example), it uses Flat and shows a clear message with an **Install** button. Never silently.
-- Displays that weren't using them just see them in the marketplace.
-- **Backups:** importing a backup that names a theme this display doesn't have offers to install it, and uses Flat until then.
-- **Demo:** the demo's `skin=` option must keep working, loading packs from the repo.
-
-**Part B: build what I choose.**
-
-- The theme format and the core motion effects.
-- The marketplace in Settings → Appearance: browse, preview, install, remove.
-- Per-display storage.
-- Refreshing installed packs after a PG Dash update.
-- PG Dash's update in Alerts, and the automatic reload on every display.
-- The migration.
-- The three themes as packs in `themes/`.
-- The README and docs changes: the theme section in DEVELOPMENT.md, and a short user guide.
-- Update `MOVING_SKINS`, the skin picker, `SKIN_INFO` and the demo.
-
-Do Part B in steps, stopping after each, and list the steps in your plan.
+- The theme lives in `themes/<id>/` (styles plus pictures). The build turns it into `dist/pg-dash-theme-<id>.json`, released with the main file, so a theme always matches the PG Dash it runs with.
+- The theme picker's name, note and small drawing stay built in, so the picker never needs to download anything.
+- Choosing the theme fetches the file from beside the main file (`new URL(…, SCRIPT_URL)`) and lets the browser's own cache keep it. There's no install step, no IndexedDB and nothing to remove.
+- While it loads, or if it can't load, the display shows Flat with a short note and **Retry**. Never silently.
+- **First confirm** with a test release that the Home Assistant Marketplace copies the JSON files from `dist/`. Its docs say non-JS files in `dist/` are installed, but not whether the release's own asset wins. That test needs Anthony to install it. If it doesn't copy them, fall back to jsDelivr at the release tag (`cdn.jsdelivr.net/gh/power-geek-tech/pg-dash-next@v<version>/dist/…`, which allows CORS; GitHub release assets don't), and add the README privacy asterisk from `docs/THEME-FILES.md`.
+- Theme files hold styles and pictures only, no script. Motion that needs code (Synthwave's grid, particles for snow, leaves or confetti) stays in the core and is turned on by the theme.
+- Motion rules are applied by the core to the theme's `.ambient` layer and `.fx` elements, so a theme can't forget them. Add a test that checks every theme in `themes/` (scoping, no `@import` or outside `url()`, looping animations only on `.ambient` or `.fx`).
+- The demo's `skin=` option keeps working, since the demo serves `dist/`.
 
 ---
 
 ### 8. Theme generation: new themes, scheduling and the birthday overlay
 
-Build all of this on the format from item 7, **one sub-item at a time, stopping after each** like the main list: 8a → 8b → 8c → 8d, then one theme per round in 8e.
+Build all of this **one sub-item at a time, stopping after each** like the main list: 8a → 8b → 8c → 8d, then one theme per round in 8e.
 
-Every theme and overlay here is a **marketplace pack**, not built in. Its own settings live in **Settings → Appearance** while it's installed, and disappear when it's removed. Every one must look finished as a still picture, keep sizes and layouts unchanged, obey the motion rules, and come with a screenshot of Home from the demo (`scripts/screenshots.mjs`).
+Every theme and overlay here is built in, following item 7's rule: styles-only themes in the main file, themes with pictures in their own file (7C). Its own settings live in **Settings → Appearance**, in a section that shows while the theme is chosen. Every one must look finished as a still picture, keep sizes and layouts unchanged, obey the motion rules, and come with a screenshot of Home from the demo (`scripts/screenshots.mjs`).
 
 **8a. Theme scheduling** (this one is core, in Settings → Appearance). Users set up seasonal behavior once.
 
 - Rules are a recurring date range plus a theme, for example *Christmas, Dec 1–Dec 31*. Ranges can wrap the year (Dec 15–Jan 5). Also support "nth weekday of a month" for holidays like Thanksgiving.
 - Rules are in priority order, top wins. Outside every rule, the display uses its normal theme.
-- Only installed themes can be scheduled. If a scheduled theme is removed, its rules go with it (see 7.7).
+- Any theme can be scheduled.
 - The example to support: Christmas Dec 1–31, then Winter until a date I choose.
 - Changes happen at local midnight (Home Assistant's time zone) without a reload. Use the existing clock and time helpers.
-- Since themes are installed per display, schedules are probably per display too. If you think a household-wide schedule is worth it (for example "use it on displays that have the theme"), propose it.
+- Schedules are probably per display, like the theme itself. If you think a household-wide schedule is worth it, propose it.
 - Optional, if it's cheap: *Follow a Home Assistant helper*, where an `input_select` chooses the theme, so automations can drive it.
 
-**8b. Seasonal themes:** Christmas, Halloween, Spring, Summer, Fall and Winter. Each is a **variant of Flat** that keeps Flat's light and dark modes, with a seasonal palette, a wallpaper layer, and **simple festive animation**. Flat has no wallpaper of its own since 2.12.0 (it hides the shared `.blob` layer), so each pack brings its own:
+**8b. Seasonal themes:** Christmas, Halloween, Spring, Summer, Fall and Winter. Each is a **variant of Flat** that keeps Flat's light and dark modes, with a seasonal palette, a wallpaper layer, and **simple festive animation**. Flat has no wallpaper of its own since 2.12.0 (it hides the shared `.blob` layer), so each theme brings its own:
 
 - **Christmas:** a string of lights around the screen's border that twinkle gently. Snow is optional.
 - **Halloween:** something like drifting fog, the odd bat crossing, or a flickering jack-o'-lantern glow.
@@ -382,14 +333,14 @@ Every theme and overlay here is a **marketplace pack**, not built in. Its own se
 
 Keep it gentle: decoration at the edges and behind the cards, never over controls or text. Use your judgment on the details. Each theme can offer settings such as animation on or off, or light colors.
 
-**8c. Birthday overlay.** This is an **overlay that sits on top of whatever theme is showing**, not a full theme, so it works with any theme and with schedules. It's a marketplace pack too.
+**8c. Birthday overlay.** This is an **overlay that sits on top of whatever theme is showing**, not a full theme, so it works with any theme and with schedules.
 
 - **The look:** a birthday party. Ribbons and streamers along the top, balloons in fun colors at the edges (drifting gently if animations are on), and a **"Happy Birthday" pennant banner with the person's name**, plus their photo. Add a brief confetti burst when the display wakes or Home opens, if it fits. Be creative, but keep the controls usable and readable.
 - **Who:** recipients are a list. Each one is either a Home Assistant **person**, using their name and `entity_picture`, or a **typed name**, with an optional photo. That covers pets and anyone not in Home Assistant. For the photo, check Home Assistant's image upload, which it uses for person and area pictures, rather than storing images in the profile.
 - **When:** each recipient has a date, an optional birth year (to show "turns 8"), and how long to celebrate: *the day*, *the weekend*, or *the week*. Optionally, import dates from a Home Assistant calendar named something like "Birthdays".
-- **Settings:** a Birthday section in Settings → Appearance while it's installed. It's per display, unless you propose sharing the recipient list with other displays that also have the overlay. If so, say how removing it from one display would work with "remove every trace".
+- **Settings:** a Birthday section in Settings → Appearance. It's per display, unless you propose sharing the recipient list with the household's other displays.
 
-**8d. Theme naming and assets: rules for every themed pack.** Agree these with me before 8e.
+**8d. Theme naming and assets: rules for every theme.** Agree these with me before 8e.
 
 - No franchise names, logos, characters, ships, helmets, fonts, sounds or quotes. The names should be original, but clearly evoke what they're inspired by. Use one consistent scheme. These are suggestions, so improve them:
   - Matrix-inspired: **Data Rain**
@@ -401,7 +352,7 @@ Keep it gentle: decoration at the edges and behind the cards, never over control
   - Power Rangers-inspired: **Command Center**. Avoid "Morphin'", which is the franchise's own distinctive word.
   - Godzilla-inspired: **Kaiju Alert**
 - Pack descriptions say things like "90s team-hero TV" or "space-opera dogfights", not the franchise name.
-- **All art is original** (SVG or CSS made for PG Dash) or properly licensed with the license recorded in the pack. I don't have rights to any franchise imagery, so none goes in. Starship already works this way (an original take on a familiar look), so follow its lead.
+- **All art is original** (SVG or CSS made for PG Dash) or properly licensed with the license recorded with the theme. I don't have rights to any franchise imagery, so none goes in. Starship already works this way (an original take on a familiar look), so follow its lead.
 
 **8e. Inspired themes, one per round:** Data Rain, Sakura City, Beach House, Mountain Lodge, Ski Chalet, Hyperspace, Command Center, then Kaiju Alert last.
 
@@ -674,13 +625,9 @@ On a phone, the top card in *Around the house* sometimes overlaps the middle one
 
 ---
 
-### 28. iOS: a Wyze camera's thumbnail doesn't show its snapshot
+### 28. iOS: a Wyze camera's thumbnail doesn't show its snapshot (dropped)
 
-On an iOS device, a Wyze camera's thumbnail on Security doesn't show its snapshot, but tapping it opens the live view, which works.
-
-- The stream is fine. Look at how the snapshot is loaded on iOS: the image URL and its access token, caching, the image format, and how WebKit handles it.
-- Keep the working tap-to-live behavior.
-- This needs an iOS device. If you can't test on one, say so, and tell me exactly what to check on mine.
+Dropped on 2026-12-18. Wyze cameras don't provide a snapshot in Home Assistant itself, so it isn't a PG Dash problem. Tapping the camera for live video still works.
 
 ---
 
@@ -726,6 +673,22 @@ Flat today is neutral surfaces with one accent (`src/ui/flat-styles.js`). Give i
 - Propose a palette and where each color goes, with screenshots of a few pages in dark and light, and wait for my pick before building it.
 - If it changes how existing displays look, it needs to be a choice in Appearance, since updates never undo anyone's setup.
 
+**Proposal (2026-12-18, waiting for a pick).** A new choice in *Appearance* for Flat: **Color: Neutral / By kind**. Neutral is today's look and stays the default. *By kind* gives each page and each kind of device one hue, used only on icons, the current page's pill and a thin edge, never as a background wash, so surfaces stay flat and neutral:
+
+| Kind | Dark | Light | Where it shows |
+|---|---|---|---|
+| Home | blue (the accent) | deep blue | nav icon |
+| Rooms, lights | amber (`--lit`) | deep amber | nav icon, room icons, floor-heading dot, lights (as today) |
+| Climate | orange / sky (heat / cool) | deeper | nav icon, thermostats (as today) |
+| Media | violet `#a78bfa` | `#7c3aed` | nav icon, player card's edge, its name and playing bars |
+| Security | green `#22c55e` (red stays for trouble) | `#16a34a` | nav icon, a locked row's icon |
+| Calendar | pink `#ec4899` | `#db2777` | nav icon |
+| Tasks, fans | teal `#14b8a6` / `#2dd4bf` | `#0d9488` | nav icon, fan tiles |
+| Switches, toggles | sky `#38bdf8` | `#0284c7` | switch tiles and shortcuts |
+| Scenes / scripts | purple `#c084fc` / indigo `#818cf8` | `#9333ea` / `#4f46e5` | shortcut icons, even when off |
+
+The current page's nav pill takes its page's color instead of the accent. Prototype CSS: `docs/roadmap/flat-color/proposal.css`. Screenshots in dark and light of Home, Rooms and Security: `docs/roadmap/flat-color/*.webp`. To build: a profile field (e.g. `flatColor: 'neutral' | 'kind'`, default neutral) as `data-palette` on `.pg`, with the rules moved into src/ui/flat-styles.js under `[data-palette=kind]`. Open questions for the pick: whether room icons should be amber or keep ink, and whether calendar event bars should use the calendar colors (they already do).
+
 ---
 
 ### 35. Timers in PG Dash
@@ -734,6 +697,17 @@ Build timers into PG Dash, so they feel like part of the dashboard rather than s
 
 - Start with research: what ha-simple-timer does, which parts are worth having, its license, and which timer sources a display can use. There are two sources: Home Assistant's `timer.*` helpers, and Kiosk Satellite's own timers. Check what Kiosk Satellite offers for timers, and how PG Dash can reach them (`window.kioskSatellite`, as `src/core/backlight.js` does for the screen's brightness).
 - Propose where timers live (Home, Clock Mode, a page of their own), and how to start, see and cancel them. Then wait for my go before building.
+
+**Research (2026-12-18).**
+- **ha-simple-timer** is a Home Assistant *integration* with its own card. It turns a switch, light, fan or climate on and off again when a countdown ends, with preset buttons (`[15, 30, 45, "1h"]`), a slider, scheduled starts, daily runtime and notifications. Its timers survive restarts because the integration holds them. **License: GPL-3.0** (its LICENSE file; the README wrongly says MIT). PG Dash is MIT, so borrow ideas only, no code.
+- **Home Assistant `timer.*` helpers:** state `idle` / `active` / `paused`, attributes `duration`, `remaining`, `finishes_at`; services `timer.start` (with `duration`), `timer.pause`, `timer.cancel`, `timer.finish`, `timer.change`. They need a helper made in Home Assistant first, and nothing rings unless an automation does it.
+- **Kiosk Satellite** has timers of its own, held in Home Assistant, shared between kiosks, set by voice or in its Timers view (`ks://timers`). Its page API (kiosksatellite.com/docs/js-api): `getTimers()`, `startTimer({hours, minutes, seconds, name})`, `controlTimer(id, action, {…})` (pause, resume, cancel, dismiss, set), and the `kiosksatellite:timers` event; voice timers also via `getVoiceTimers()` / `controlVoiceTimer()`. They ring on the kiosk. Alarms aren't in the API (only `ks://alarms`).
+
+**Proposal (waiting for a go).**
+1. **Sources:** on a Kiosk Satellite display, its own timers (start, pause, cancel and see them, ringing on the device, voice timers included). Everywhere, `timer.*` helpers that are running (see, pause, cancel; start one with a duration). A display with neither shows nothing new.
+2. **Where:** (a) a **Timers** card on Home that appears only while a timer runs (name, big countdown, progress ring, Pause, +1 min, Cancel), like Around the house; (b) running timers as pills in **Clock Mode** under the time; (c) a **Timer** popup to start one: presets 1, 5, 10, 15, 30 min and 1 h, plus a custom wheel, and an optional name ("Pasta"). It opens from a new **Timer** shortcut, which can also be a Clock Mode quick action. No page of its own: they're short-lived, and a page would mostly be empty.
+3. **Not in the first round:** ha-simple-timer's "turn this off in 30 min" for a device. Without an integration it can't survive the display reloading or going to sleep, so it would be unreliable. It could come later, through a `timer.*` helper plus an automation the user sets up, or by supporting ha-simple-timer's own entities if it's installed.
+4. Item 36's default timer would be the preset the Timer popup opens on.
 
 ---
 
@@ -744,6 +718,8 @@ In Settings, add a default timer choice, like the existing *Alarm clock* choice 
 ---
 
 ### 37. Calendar redesign
+
+**Corrected 2026-12-18:** this item is the **Calendar page** only. Home's *Up next* card stays as it is. You chose a Google Calendar style month on tablets and computers and a list on phones and Mini.
 
 This is the roadmap's January 2027 *Calendar redesign*. [Atomic Calendar Revive](https://github.com/totaldebug/atomic-calendar-revive) is the visual reference.
 
@@ -774,6 +750,68 @@ Audit PG Dash and how it uses Home Assistant, for:
 - data saved in Home Assistant that isn't needed and could make its storage grow
 
 Cut or gate the noise, but keep the errors that someone can act on. Report what you found, what you changed, and numbers or tests that show normal behavior (memory over a long run, redraws per minute, the size of what's saved). Long-running tests in the demo count.
+
+---
+
+### 41. An update notice on the dashboard, with *Update now*
+
+Added 2026-12-18. When the Marketplace's update entity for PG Dash says a newer version is ready (the same entity `installedVersion()` in `src/core/selfupdate.js` reads), show a small notice on Home, such as *PG Dash 2.15.0 is ready*.
+
+- **Update now:** confirm once, then call `update.install` on that entity. Show *Installing…* while `in_progress`; item 14's reload then brings every display onto the new version. If Home Assistant refuses, say so.
+- **What's new:** the release notes, from Home Assistant's `update/release_notes`.
+- **Later:** hide the notice for that version on this display; the next version shows it again.
+- **Admins only** (`hass.user.is_admin`), since installing needs an administrator. Other users see nothing, or at most one quiet line to ask their administrator. Decide which in the plan.
+- A Settings switch to turn the notice off. Whether it starts on or off is a decision for the plan, given *updates never undo anyone's setup*.
+- First confirm, read-only on the real Home Assistant, that PG Dash's Marketplace update entity supports `update.install`. If it doesn't, the button opens the Marketplace page instead.
+- Add an `update.install` handler to `demo/mock-ha.js`, and a demo option that shows the notice.
+
+---
+
+### 42. Room popups: device tiles follow Room tiles
+
+Added 2026-12-19. With **Settings → Rooms → Room tiles** on **Short** (item 3, `roomTiles`), tapping a room on the Rooms page opens its popup, but the device tiles in it (lights, fans, media players and every other kind it shows) stay full size. They should be short too. With Large or Photos, the popup keeps today's tiles. The popup mustn't have its own tile size that overrides this setting.
+
+Check Short and the others, several rooms, lights, fans, players and the other kinds, and that the setting is still there after reopening a room and reloading.
+
+---
+
+### 43. The full player's artwork is cropped
+
+Added 2026-12-19. On Home, tapping the art or title of something playing on a TV opens the full player (item 33's `playerSheet()`, which wraps `bigPlayer()`). Its square art shows only part of the image. Show the whole image, scaled down to fit the square without stretching it, and styled like the Home player card and the full player.
+
+Check art of different shapes (wide, tall and square): the whole image shows, nothing stretches, overflows or breaks the layout, and the Home player card and the full player still work.
+
+---
+
+### 44. Security: *Live view* from the press-and-hold menu doesn't take effect
+
+Added 2026-12-19, a bug in items 23 to 25. On Security, pressing and holding a camera and turning on *Live view* doesn't switch its card to live video. It keeps showing snapshots.
+
+Follow the whole path: the menu switch, the saved setting (one camera's or every camera's), how Security picks live or snapshot, the redraw after the change, and anything cached or stale that keeps the snapshot. Reproduce it first.
+
+- Turning on *Live view* reliably shows live video for that camera, and only that one.
+- The card shows clearly which it is (item 24's *LIVE* or *Snapshot · time*).
+- The choice is kept after leaving Security, coming back and reloading.
+- Snapshot still works when chosen again.
+
+Check more than one camera.
+
+---
+
+### 45. Security: doors, windows and safety sensors in the wrong section
+
+Added 2026-12-19. **Research first, then stop for my decision.** Security sorts door and window contacts into *Outside doors* and *Inside doors*, and some land in the wrong one: a door that belongs outside shows as inside. Smoke, CO and leak sensors may have the same problem.
+
+First find out whether Home Assistant itself can say which section each of these belongs in (outside or inside contacts, smoke, CO, leak), in a way PG Dash could use as the source of truth.
+
+- **If it can:** report how, and how PG Dash should read it. Don't add a PG Dash control to move cards unless I approve one separately.
+- **If it can't:** propose a PG Dash fix: press and hold a Security card, move it to another fitting section, and keep that choice through refreshes and reloads.
+
+Report before building anything: whether Home Assistant can do it, the source of truth you'd recommend, the PG Dash design if it can't, and any concerns about compatibility, moving existing setups over, or settings already saved.
+
+---
+
+**For items 42 to 45**, the report at the end of each also says what was looked at, the cause (or what the research found), what changed, what was checked and how it went, and what's still unchecked or needs my decision.
 
 ---
 
@@ -819,6 +857,7 @@ Things noticed while working on another item. Don't fix them unless I ask.
 
 - The .144 Fire tablet loads two copies of PG Dash: `/local/pg-dash-next-2.11.0.js` and the HACS `/local/community/pg-dash-next/pg-dash-next.js` (2.13.0). The 2.11.0 file registers the card first, so that tablet runs 2.11.0. Remove the old `/local` resource in Home Assistant (Settings → Dashboards → Resources). This may be related to item 14.
 - *Play together* (`groupSheet()`, `src/ui/player.js`): each row's name sits in a `span.gt`, and `.gt` is also the class of the Around the house tiles, so the name gets drawn as a pill. Seen on Mini in item 10's screenshots.
+- Calendar colors come from a hash of the calendar's ID (`colorFor()`, `src/ui/home.js`, 8 colors), so two calendars can share one. The demo's Family and School both get `#e0679b`. Giving calendars distinct colors would change the Calendar page on update, so it's a decision for item 37. Found in item 22. Item 37 (2.14.3) left it as is; still your decision.
 
 ## Start now
 

@@ -203,6 +203,10 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .prog{height:4px;border-radius:2px;background:var(--track);margin-top:9px;overflow:hidden}
 .prog i{display:block;height:100%;width:var(--p);background:var(--ink);border-radius:2px;transition:width 1s linear}
 .np .ctl{display:flex;gap:6px;align-items:center}
+.np :is(.art,.np-info)[data-act]{cursor:pointer}
+.np .np-power{margin-right:6px}
+.sheet .sheet-player{position:relative;isolation:isolate;min-height:0;padding:18px;border-radius:var(--r-lg);background:var(--tile)}
+.pg .sheet .sheet-player>.eyebrow{display:none!important}
 .playbtn{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--glass-solid);transition:transform .3s var(--spring)}
 .playbtn:active{transform:scale(.9)}
 .playbtn svg.i{width:22px;height:22px;stroke:none}
@@ -248,6 +252,31 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .rc small{font-size:12.5px;color:var(--ink2);font-weight:550;margin-top:2px}
 .rc .temp{font-size:14px;font-weight:600;color:var(--ink2)}
 .rc .qt{width:36px;height:36px}
+/* Mini: a room is one short row (icon, name and what's on, temperature), so more rooms fit. Item 3's short tiles can build on this. */
+.pg[data-layout=mini] .rooms{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.pg[data-layout=mini] .rc{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b t" "ic s t";column-gap:12px;row-gap:2px;align-items:center;align-content:center;min-height:68px;padding:10px 14px}
+.pg[data-layout=mini] .rc .row{display:contents}
+.pg[data-layout=mini] .rc .ric{grid-area:ic}
+.pg[data-layout=mini] .rc .temp{grid-area:t}
+.pg[data-layout=mini] .rc b{grid-area:b;margin:0;padding:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg[data-layout=mini] .rc small{grid-area:s;margin:0;font-size:12px;line-height:1.3}
+.pg[data-tiny] .rc{min-height:60px;padding:8px 12px;column-gap:10px}
+.pg[data-tiny] .rc .ric{width:36px;height:36px;border-radius:12px}
+/* Room tiles (Settings → Rooms): short is one row, as on Mini; rows are half a large tile, and a photo tile spans two of them, so a floor stays a clean rectangle. */
+.rooms:is([data-tiles=short],[data-tiles=photos]){grid-auto-rows:minmax(60px,auto)}
+.rc.short{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b t" "ic s t";column-gap:12px;row-gap:2px;align-items:center;align-content:center;min-height:60px;padding:8px 14px}
+.rc.short .row{display:contents}.rc.short .ric{grid-area:ic;width:38px;height:38px;border-radius:12px}.rc.short .temp{grid-area:t}
+.rc.short b{grid-area:b;margin:0;padding:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rc.short small{grid-area:s;margin:0;font-size:12px;line-height:1.3}
+.rc.photo{grid-row:span 2;color:#fff;isolation:isolate}
+.rc.photo .rc-ph{position:absolute;inset:0;z-index:-1;background:#333 center/cover no-repeat}
+.rc.photo .rc-ph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.3),rgba(0,0,0,0) 40%,rgba(0,0,0,.72))}
+.rc.photo.lit::before{display:none}
+.pg .rooms .rc.photo .ric{background:rgba(0,0,0,.45);color:#fff;box-shadow:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}.pg .rooms .rc.photo.lit .ric{background:var(--accent);color:#fff}
+.rc.photo :is(.temp,small,b){color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.rc.photo .rc-open.bad{color:#ff8a80}.rc.photo .rc-open.warn{color:#ffd180}
+.pg[data-layout=mini] .rc.photo{display:flex;align-items:stretch;min-height:0;padding:12px 14px}
+.pg[data-layout=mini] .rc.photo .row{display:flex}.pg[data-layout=mini] .rc.photo b{margin-top:auto;padding-top:6px}
 
 /* ───────────────────────── Climate ───────────────────────── */
 .climate{display:grid;grid-template-columns:1fr 1fr 320px;gap:var(--gap);height:calc(100% - 58px)}
@@ -340,20 +369,64 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .lockrow.busy .chip{opacity:.55;pointer-events:none}
 
 /* ───────────────────────── Calendar & tasks ───────────────────────── */
-.cal{display:grid;grid-template-columns:330px 1fr;gap:var(--gap);height:calc(100% - 58px)}
-.month{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
-.month .dow{font-size:11px;font-weight:650;color:var(--ink3);letter-spacing:.06em;padding:4px 0}
-.month button{aspect-ratio:1;border-radius:50%;font-size:14px;font-weight:550;position:relative;color:var(--ink2)}
-.month button.out{opacity:.3}
-.month button.has::after{content:"";position:absolute;bottom:5px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--accent)}
-.month button.today{background:var(--accent);color:var(--accent-ink);font-weight:700}
-.month button.sel:not(.today){background:var(--tile);color:var(--ink);box-shadow:inset 0 0 0 1px var(--stroke-hi)}
-.legend{display:flex;flex-direction:column;gap:8px;margin-top:18px}
-.legend div{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:550}
-.legend i{width:12px;height:12px;border-radius:4px;background:var(--c)}
-.day{margin-bottom:18px}
-.day h4{margin:0 0 8px 4px;font-size:13px;font-weight:650;color:var(--ink2);letter-spacing:.04em;text-transform:uppercase}
-.day .ev{padding:12px 14px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);margin-bottom:8px}
+.cal-page{display:flex;flex-direction:column;min-height:0}
+.cal-month{height:calc(100% - 4px)}
+.cal-h{gap:12px;flex-wrap:wrap}
+.cal-h h1{white-space:nowrap}
+.cal-leg{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+.cal-leg span{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:99px;background:var(--tile);border:1px solid var(--stroke);color:var(--ink2)}
+.cal-leg i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.cm{flex:1;min-height:0;display:flex;flex-direction:column;padding:0;overflow:hidden}
+.cm-dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid var(--stroke)}
+.cm-dow div{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--ink3);text-align:center;padding:8px 0;text-transform:uppercase}
+.cm-weeks{flex:1;min-height:0;display:flex;flex-direction:column}
+.cm-wk{flex:1;min-height:0;position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));row-gap:2px;align-content:start;border-bottom:1px solid var(--stroke);overflow:hidden}
+.cm-wk:last-child{border-bottom:0}
+.cm-bg{position:absolute;inset:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.cm-day{border-left:1px solid var(--stroke);display:flex;justify-content:center;align-items:flex-start;padding-top:5px;border-radius:0;transition:background .2s}
+.cm-day:first-child{border-left:0}
+.cm-day:active{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.cm-day.out{background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.cm-day.out .cm-n{opacity:.4}
+.cm-n{font-size:13px;font-weight:600;color:var(--ink2);width:24px;height:24px;display:grid;place-items:center;border-radius:50%}
+.cm-day.today .cm-n{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.cm-e,.cm-more{position:relative;z-index:1;margin:0 4px;min-width:0;font-size:12px;line-height:22px;height:22px;border-radius:6px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:var(--ink);text-align:left}
+.cm-e.bar{background:var(--c);color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.25)}
+.cm-e.bar.from{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:0}
+.cm-e.bar.on{border-top-right-radius:0;border-bottom-right-radius:0;margin-right:0}
+.cm-e.timed{display:flex;align-items:center;gap:5px;padding:0 4px}
+.cm-e.timed:active{background:color-mix(in srgb,var(--c) 18%,transparent)}
+.cm-e.timed i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--c)}
+.cm-e.timed small{flex:none;color:var(--ink2);font-weight:550;font-size:11.5px}
+.cm-e.timed span{overflow:hidden;text-overflow:ellipsis}
+.cm-e.past{opacity:.5}
+.cm-more{color:var(--ink2);font-size:11.5px;font-weight:650}
+.cal-list{height:calc(100% - 4px)}
+.cl{flex:1;min-height:0;padding:6px 16px}
+.cl-day{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--stroke)}
+.cl-day:first-child{border-top:0}
+.cl-date{display:flex;flex-direction:column;align-items:center;padding-top:4px;line-height:1}
+.cl-date small{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+.cl-date b{font-size:22px;font-weight:700;margin-top:3px}
+.cl-day.today .cl-date small{color:var(--accent)}
+.cl-day.today .cl-date b{background:var(--accent);color:var(--accent-ink);width:34px;height:34px;display:grid;place-items:center;border-radius:50%;margin-top:4px;font-size:18px}
+.cl-evs{display:flex;flex-direction:column;gap:6px;min-width:0}
+.cl-e{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:10px;background:color-mix(in srgb,var(--c) 16%,transparent);border-left:4px solid var(--c);min-width:0;line-height:1.3}
+.cl-e.bar{background:var(--c);border-left-color:transparent;color:#fff}
+.cl-e b{display:block;font-size:14.5px;font-weight:650;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-e>span{display:block;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.cl-e.bar b{color:#fff}.cl-e.bar>span{color:rgba(255,255,255,.88)}
+.cl-e.past{opacity:.5}
+.cl-e .cl-prog{height:3px;border-radius:2px;background:color-mix(in srgb,var(--c) 30%,transparent);margin-top:6px;overflow:hidden}
+.cl-prog i{display:block;height:100%;background:var(--c)}
+.cl-none{font-size:13px;color:var(--ink3);padding:8px 0}
+.cal-day-list{max-height:min(60vh,520px);overflow:auto}
+.ce-h .ce-sw{flex:none;width:14px;height:14px;border-radius:4px;background:var(--c);margin:0 4px}
+.ce-body{display:flex;flex-direction:column;gap:12px;padding:2px 4px 6px}
+.ce-line{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:550}
+.ce-line>svg.i{flex:none;width:20px;height:20px;color:var(--ink2)}
+.ce-line .cal-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:8px}
+.ce-desc{margin:4px 0 0;font-size:14px;line-height:1.5;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
 .tasks{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap);height:calc(100% - 58px)}
 .task{display:flex;align-items:center;gap:12px;padding:11px 8px;border-radius:14px;text-align:left;width:100%;font-size:14.5px;font-weight:550;transition:opacity .3s}
 .task .box{width:24px;height:24px;border-radius:8px;border:2px solid var(--ink3);display:grid;place-items:center;flex:none;transition:all .3s var(--spring)}
@@ -601,7 +674,7 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 [data-layout=phone] .navbtn{font-size:0;gap:0}
 [data-layout=phone] .clock{font-size:64px}
 /* other views */
-:is([data-layout=portrait],[data-layout=phone]) :is(.media,.security,.cal,.tasks,.settings){grid-template-columns:1fr}
+:is([data-layout=portrait],[data-layout=phone]) :is(.media,.security,.tasks,.settings){grid-template-columns:1fr}
 :is([data-layout=portrait],[data-layout=phone]) .settings .wide{grid-column:auto}
 :is([data-layout=portrait],[data-layout=compact],[data-layout=mini]) .climate{grid-template-columns:1fr 1fr}
 :is([data-layout=portrait],[data-layout=compact],[data-layout=mini]) .climate>.card:last-child{grid-column:1/-1}
@@ -609,10 +682,38 @@ select.sel option,select.sel optgroup{background:var(--glass-solid);color:var(--
 .pg:not([data-layout=wide]) .cams{height:auto;grid-template-rows:none;grid-auto-rows:minmax(170px,auto)}
 .pg:not([data-layout=wide]) .cam:first-child{min-height:260px}
 [data-layout=mini] .tasks{grid-template-columns:repeat(3,1fr)}
-[data-layout=mini] .cal{grid-template-columns:240px 1fr}
+:is([data-layout=portrait],[data-layout=phone]) .bigplayer .art{width:180px;height:180px}
+[data-layout=phone] .bp-top{flex-direction:column;align-items:flex-start}
 /* sheets on small screens */
 .pg:is([data-layout=mini],[data-layout=phone],[data-layout=compact]) .sheet{width:calc(100% - 24px);max-height:calc(100% - 24px);padding:18px;border-radius:26px}
 :is([data-layout=mini],[data-layout=phone]) .light-detail{grid-template-columns:110px 1fr;gap:16px}
+/* Mini (Echo Show 8 and similar) and tiny: popups sized for the screen, with the page still showing around them. Panels full of controls
+   (a light, fan, shade, room, the weather, a history) stay wide; menus, lists and questions are narrower. Full-screen ones keep their own size. */
+.pg[data-layout=mini] #sheet-root .sheet{width:min(560px,calc(100% - 96px));max-height:calc(100% - 40px);padding:16px 18px;border-radius:24px}
+.pg[data-layout=mini] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick,.s-player,.s-state-history){width:min(720px,calc(100% - 64px))}
+.pg[data-layout=mini] .sheet-h{gap:12px;margin-bottom:14px}
+.pg[data-layout=mini] .sheet-h h2{font-size:20px}
+.pg[data-layout=mini] .sheet-h span{font-size:13px}
+.pg[data-layout=mini] .sheet-h .iconbtn{width:40px;height:40px}
+.pg[data-tiny] #sheet-root .sheet{width:min(520px,calc(100% - 56px));max-height:calc(100% - 20px);padding:12px 14px;border-radius:20px}
+.pg[data-tiny] #sheet-root .sheet:is(.s-light,.s-fan,.s-cover,.s-room,.s-history,.s-group,.s-players,.s-add-players,.s-found,.s-picker,.s-media-pick,.s-player,.s-state-history){width:calc(100% - 28px)}
+.pg[data-tiny] .sheet-h{margin-bottom:10px}
+.pg[data-tiny] .sheet-h h2{font-size:18px}
+.pg[data-tiny] .sheet-h .iconbtn{width:36px;height:36px}
+.pg[data-tiny] .light-detail{grid-template-columns:96px 1fr;gap:12px}
+.pg[data-tiny] .vslider{height:170px}
+/* Press-and-hold menus and their steps (rename): a list of rows, so no wider than the rows need, on every layout but the phone's bottom sheet.
+   Rows stay at least 44px to tap; the tiny Mini tightens them a little more. */
+.pg:not([data-layout=phone]) #sheet-root .sheet.s-item{width:min(520px,calc(100% - 64px))}
+.pg[data-layout=mini] #sheet-root .sheet.s-item{width:min(480px,calc(100% - 96px))}
+.pg[data-tiny] #sheet-root .sheet.s-item{width:min(460px,calc(100% - 48px))}
+.s-item .actions-list{gap:6px}
+.s-item .actions-list .gn{padding:10px 12px;min-height:48px}
+.s-item .menu-gap{height:4px}
+.s-item .menu-id{margin-top:8px}
+.pg[data-tiny] .s-item .actions-list{gap:5px}
+.pg[data-tiny] .s-item .actions-list .gn{padding:7px 10px;min-height:44px;font-size:14px}
+.pg[data-tiny] .s-item .gsw-t small{font-size:12px}
 :is([data-layout=mini],[data-layout=phone]) .vslider{height:220px}
 :is([data-layout=mini]) .doorbell .cam{height:200px!important}
 [data-layout=phone] .picker{grid-template-columns:1fr}

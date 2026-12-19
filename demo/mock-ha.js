@@ -12,6 +12,21 @@ function usedWeek(hours, from, to) {
   for (day.setHours(0, 0, 0, 0); +day <= to; day.setDate(day.getDate() + 1)) for (const span of hours) span.forEach((h, i) => { const t = +day + h * 36e5; if (t > from && t < to) out.push({s: i ? 'off' : 'on', lu: t / 1000}); });
   return out;
 }
+// Made-up history for locks, garage doors, and doors and windows: closed or locked most of the time, opened for a few minutes
+// every few hours, the same on every load. Smoke, CO and leak sensors stay clear. Ends in the state they're in now.
+const AT_REST = {lock: ['locked', 'unlocked'], cover: ['closed', 'open'], binary_sensor: ['off', 'on']};
+function openedWeek(id, s, from, to) {
+  const [rest, act] = AT_REST[id.split('.')[0]], quiet = /smoke|leak|moisture|_co$|carbon|gas/.test(`${id} ${s?.attributes?.device_class || ''}`);
+  let seed = [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32, out = [{s: rest, lu: from / 1000}];
+  const nowAt = Math.min(to, Date.parse(s?.last_changed) || to);
+  if (!quiet) for (let t = from + rnd() * 5 * 36e5; t < nowAt - 40 * 60e3; t += (2 + rnd() * 6) * 36e5) {
+    const len = (1 + rnd() * 18) * 60e3, by = id.startsWith('lock.') && rnd() < 0.4 ? {a: {changed_by: 'Keypad'}} : {};
+    out.push({s: act, lu: t / 1000, ...by}, {s: rest, lu: (t + len) / 1000});
+  }
+  if (s && out[out.length - 1].s !== s.state) out.push({s: s.state, lu: nowAt / 1000});
+  return out;
+}
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 /**
@@ -26,6 +41,8 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   const before = new Map();    // a light's brightness or a fan's speed before it was switched off
   const queue = new Map(Object.entries(START_QUEUE).map(([id, name]) => [id, {name, at: 0}]));
   const todoSubs = new Map();
+  const events = new Map(), live = new Set();   // registry event listeners; every open subscription
+  const track = stop => { const token = {}; live.add(token); return () => { live.delete(token); stop(); }; };
   let stamp = 0;
   const get = id => house.states[id];
   const ids = domain => Object.keys(house.states).filter(id => id.startsWith(`${domain}.`));
@@ -39,6 +56,8 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   }
   const changed = () => { hass.states = house.states; onChange(); };
   const soon = (fn, ms) => later(() => { fn(); changed(); }, ms);
+  const durationOf = v => String(v).split(':').map(Number).reduce((n, x) => n * 60 + x, 0), hmsOf = s => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  const timerEnd = (id, ends) => soon(() => { const a = get(id).attributes; if (get(id).state === 'active' && Date.parse(a.finishes_at) <= clock() + 500) set(id, 'idle', {finishes_at: null, remaining: a.duration}); }, Math.max(0, ends - clock()));
 
   // ── lights and fans ──
   function lightOn(id, d = {}) {
@@ -153,12 +172,29 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   }
 
   const onOff = {turn_on: id => set(id, 'on'), turn_off: id => set(id, 'off'), toggle: id => set(id, get(id).state === 'on' ? 'off' : 'on')};
+  // PG Dash's own update (the demo's update=1): install shows progress, then the new version is installed.
+  function installUpdate(id) {
+    const v = get(id).attributes.latest_version;
+    set(id, 'on', {in_progress: true, update_percentage: 0});
+    for (const [ms, pct] of [[700, 40], [1400, 80]]) soon(() => set(id, 'on', {update_percentage: pct}), ms);
+    soon(() => set(id, 'off', {in_progress: false, update_percentage: null, installed_version: v}), 2200);
+  }
+
   const SERVICES = {
+    update: {install: installUpdate},
     light: {turn_on: lightOn, turn_off: lightOff, toggle: id => (get(id).state === 'on' ? lightOff(id) : lightOn(id))},
     fan: {turn_on: (id, d) => fanOn(id, d.percentage), turn_off: fanOff, toggle: id => (get(id).state === 'on' ? fanOff(id) : fanOn(id)),
       set_percentage: (id, d) => (d.percentage ? fanOn(id, d.percentage) : fanOff(id)), set_preset_mode: (id, d) => { fanOn(id); set(id, 'on', {preset_mode: d.preset_mode}); },
       oscillate: (id, d) => set(id, null, {oscillating: d.oscillating}), set_direction: (id, d) => set(id, null, {direction: d.direction})},
     input_boolean: onOff, switch: onOff,
+    // Timer helpers: start (or resume), pause, cancel, and change (one more minute). One that runs out goes back to idle.
+    timer: {
+      start: (id, d) => { const a = get(id).attributes, left = d.duration ? durationOf(d.duration) : get(id).state === 'paused' ? durationOf(a.remaining) : durationOf(a.duration), ends = clock() + left * 1000;
+        set(id, 'active', {finishes_at: new Date(ends).toISOString(), remaining: a.remaining, ...(d.duration ? {duration: d.duration} : {})}); timerEnd(id, ends); },
+      pause: id => { const a = get(id).attributes, left = Math.max(0, Math.round((Date.parse(a.finishes_at) - clock()) / 1000)); set(id, 'paused', {remaining: hmsOf(left), finishes_at: null}); },
+      cancel: id => set(id, 'idle', {finishes_at: null, remaining: get(id).attributes.duration}),
+      change: (id, d) => { const a = get(id).attributes, ends = Date.parse(a.finishes_at) + durationOf(d.duration) * 1000; set(id, null, {finishes_at: new Date(ends).toISOString()}); timerEnd(id, ends); },
+    },
     script: {turn_on: id => { set(id, 'on'); RUN[id]?.(); soon(() => set(id, 'off'), 1200); }},
     scene: {turn_on: id => { set(id, new Date(clock()).toISOString()); RUN[id]?.(); }},
     climate: {set_hvac_mode: (id, d) => hvacMode(id, d.hvac_mode), set_fan_mode: (id, d) => set(id, null, {fan_mode: d.fan_mode}),
@@ -203,6 +239,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     for (const id of list) {
       const s = get(id);
       if (USED_AT[id]) { out[id] = usedWeek(USED_AT[id], from, to); continue; }
+      if (AT_REST[id.split('.')[0]] && isNaN(Number(s?.state))) { out[id] = openedWeek(id, s, from, to); continue; }
       const v = Number(s?.state), size = s?.attributes.device_class === 'humidity' ? 4 : 2;
       const wave = t => Math.sin((t / 864e5) * 2 * Math.PI) + 0.35 * Math.sin((t / 864e5) * 10 * Math.PI + id.length);
       out[id] = [];
@@ -212,11 +249,28 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   }
 
   const ANSWERS = {
+    'update/release_notes': msg => get(msg.entity_id)?.attributes.demo_notes ?? null,
     'config/area_registry/list': () => house.areas, 'config/floor_registry/list': () => house.floors, 'config/device_registry/list': () => house.devices,
-    'config/entity_registry/list_for_display': () => house.display,
+    'config/entity_registry/list_for_display': () => house.display, 'config/label_registry/list': () => house.labels || [],
     'frontend/get_user_data': () => ({value: null}), 'frontend/set_user_data': () => null,
     'repairs/list_issues': () => ({issues: []}), 'auth/sign_path': msg => ({path: msg.path}),
     'history/history_during_period': history,
+    // Who made each change to a lock or garage door: a person for most, the evening lock-up automation for some locks. A door sensor's logbook names no one.
+    'logbook/get_events': ({entity_ids: list, start_time, end_time}) => list.filter(id => /^(lock|cover)\./.test(id)).flatMap(id => (history({entity_ids: [id], start_time, end_time})[id] || []).slice(1).map((r, i) => ({
+      when: r.lu, state: r.s, entity_id: id, ...(id.startsWith('lock.') && r.s === 'locked' && i % 3 === 1 ? {context_name: 'Evening lock-up', context_domain: 'automation'} : i % 2 ? {} : {context_user_id: i % 4 ? 'user_alex' : 'user_sam'})}))),
+    // Moving a device or an entity to another area (Find a Device and the press-and-hold menu, for admins).
+    'config/device_registry/update': ({device_id, area_id}) => {
+      const d = house.devices.find(x => x.id === device_id);
+      if (!d) throw new Error('Device not found');
+      if (area_id !== undefined) d.area_id = area_id;
+      return {...d};
+    },
+    'config/entity_registry/update': ({entity_id, area_id}) => {
+      const e = house.display.entities.find(x => x.ei === entity_id);
+      if (!e) throw new Error('Entity not found');
+      if (area_id !== undefined) { if (area_id) e.ai = area_id; else delete e.ai; }
+      return {entity_entry: {entity_id, area_id: e.ai || null, device_id: e.di || null}};
+    },
     'media_player/browse_media': () => ({title: 'Library', media_class: 'directory', can_expand: true, can_play: false,
       children: LIBRARY.map(x => ({title: x.title, media_content_id: x.id, media_content_type: 'playlist', media_class: x.cls, can_expand: false, can_play: true, thumbnail: x.art}))}),
   };
@@ -238,13 +292,18 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
         return ANSWERS[msg.type](msg);
       },
       subscribeMessage: async (cb, msg) => {
-        if (msg.type === 'weather/subscribe_forecast') { later(() => cb({forecast: msg.forecast_type === 'daily' ? daily : hourly}), 20); return () => {}; }
-        if (msg.type !== 'todo/item/subscribe') return () => {};
+        if (msg.type === 'weather/subscribe_forecast') { later(() => cb({forecast: msg.forecast_type === 'daily' ? daily : hourly}), 20); return track(() => {}); }
+        if (msg.type !== 'todo/item/subscribe') return track(() => {});
         const subs = todoSubs.get(msg.entity_id) || todoSubs.set(msg.entity_id, new Set()).get(msg.entity_id);
         subs.add(cb);
         later(() => cb({items: todo[msg.entity_id] || []}), 20);
-        return () => subs.delete(cb);
+        return track(() => subs.delete(cb));
       },
+      // Registry events: the demo's registries never change, but fireEvent() lets a test say they did.
+      subscribeEvents: async (cb, type) => { const set = events.get(type) || events.set(type, new Set()).get(type); set.add(cb); return track(() => set.delete(cb)); },
+      fireEvent: type => { for (const cb of events.get(type) || []) cb({event_type: type}); },
+      /** How many subscriptions are open now: a removed card should leave none. */
+      liveSubscriptions: () => live.size,
     },
   };
 

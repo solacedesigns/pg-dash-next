@@ -46,6 +46,8 @@ You need **Home Assistant 2024.4 or newer**, and a browser or display that's rec
 
 ## Set up the dashboard
 
+If you selected **Set up** after installing, only step 3 is left. Otherwise, or after a manual install:
+
 1. Go to **Settings → Dashboards → Add dashboard → New dashboard from scratch**. Name it, for example, *Home Panel*, then open it.
 2. Open **✏️ Edit → ⋮ → Raw configuration editor**, replace everything with the YAML below, and save:
 

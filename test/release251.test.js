@@ -20,7 +20,8 @@ test('Around the house is one card on every kind of Home: secure, lights, music'
   for (const name of ['wide', 'portrait', 'phone']) for (const room of ['den', null]) {
     const h = draw({room}, name);
     assert.equal(times(h, 'Around the house</h'), 1, `${name} ${room}`);
-    for (const k of ['security', 'rooms', 'media']) assert.equal(times(h, `data-key="ph-row-${k}"`), 1, `${name} ${room} ${k}`);
+    for (const k of ['rooms', 'media']) assert.equal(times(h, `data-key="ph-row-${k}"`), 1, `${name} ${room} ${k}`);
+    assert.equal(times(h, 'data-key="st-ok"'), 1, `${name} ${room}: All secure in the title line (2.15.8)`);
     assert.doesNotMatch(h, /<h3>Status/);
   }
   const issues = [1, 2, 3, 4, 5].map(i => ({key: `lock.${i}`, title: `Door ${i}`, detail: 'Unlocked', severity: 'warn'}));
@@ -37,7 +38,7 @@ test('with no Home room the room card keeps the players; fixed layouts and a hid
 
 test('a phone’s old separate card is dropped from what was saved', () => {
   const p = normalizeProfile({...defaultProfile('d'), hidden: {'home-cards': ['card.house', 'card.sc']}, homeLayout: {phone: ['house', 'sc', 'glance', 'status', 'agenda', 'people']}});
-  assert.deepEqual([p.hidden, p.homeLayout], [{'home-cards': ['card.sc']}, {phone: ['sc', 'glance', 'status', 'agenda', 'people']}]);
+  assert.deepEqual([p.hidden, p.homeLayout], [{'home-cards': ['card.sc']}, {phone: ['sc', 'glance', 'status', 'agenda', 'people', 'room']}]);
   assert.deepEqual(normalizeProfile({...defaultProfile('d'), hidden: {'home-cards': ['card.house']}}).hidden, {});
 });
 

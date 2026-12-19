@@ -3,7 +3,7 @@
 // the Media player list ("players"), Security's lists ("doors-out", "cameras"…). Hiding an item in one section
 // leaves it everywhere else (a light hidden from its room can still be a shortcut). Home Assistant is never changed.
 
-export const SECTION_ID = /^[a-z]+(-[a-z]+)*(:[\w-]+)?$/;   // "doors-out", "room:kitchen"
+export const SECTION_ID = /^[a-z]+(-[a-z]+)*(:[\w~-]+)?$/;   // "doors-out", "room:kitchen", "room:pg~s1" (a Custom Home room)
 export const ITEM_ID = /^[a-z_]+\.[\w]+$/;     // entity ids, plus "area.<id>" for rooms
 
 export const HOME_CARDS = 'home-cards';        // Home's own cards, as "card.<id>" (homelayout.js)
@@ -50,4 +50,19 @@ export function cleanSections(v) {
     if (list.length) out[k] = list;
   }
   return out;
+}
+
+/**
+ * Change device on a camera (Security): `to` takes the spot `from` has, in this display's order. If `to` is already in
+ * another spot, the two swap places and nothing is hidden. Otherwise `from` is hidden (it comes back from Hidden Items)
+ * and `to` takes its live view or snapshot setting. `cameras` is every camera. Every other spot stays as it was.
+ */
+export function cameraSwapPatch(p, cameras, from, to) {
+  if (from === to || !cameras.includes(from) || !cameras.includes(to)) return {};
+  const shown = arranged(p, 'cameras', cameras), at = shown.indexOf(from), there = shown.indexOf(to);
+  if (at < 0) return {};
+  if (there >= 0) { shown[at] = to; shown[there] = from; return orderPatch(p, 'cameras', shown); }
+  shown[at] = to;
+  const live = (p.liveCameras || []).filter(id => id !== to), hide = hidePatch({hidden: hidePatch(p, 'cameras', to, false).hidden}, 'cameras', from, true);
+  return {...orderPatch(p, 'cameras', shown), ...hide, liveCameras: (p.liveCameras || []).includes(from) ? [...live, to] : live};
 }

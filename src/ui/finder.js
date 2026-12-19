@@ -1,7 +1,7 @@
 // Settings → Find a Device, and the panels that correct what PG Dash worked out by itself: a room's sensor, and what a door sensor is on.
 import {icon, guessIcon} from './icons.js';
-import {esc, menuIdLine, rowId} from './html.js';
-import {findDevices, whereIs, leftWords, PLACEABLE, SHORTCUTTABLE, kindName, CONTACT_WORDS} from '../core/finder.js';
+import {esc, menuIdLine, rowId, menuSwitch} from './html.js';
+import {findDevices, whereIs, leftWords, PLACEABLE, SHORTCUTTABLE, kindName, CONTACT_WORDS, CONTACT_SECTIONS} from '../core/finder.js';
 import {frequentDevices, USAGE_DAYS} from '../core/usage.js';
 import {floorRooms} from '../core/quick.js';
 import {reading} from './history.js';
@@ -51,9 +51,9 @@ export function foundSheet(ctx, id) {
     domain === 'media_player' ? row('data-act="player-add-open"', 'plus', 'Choose speakers & TVs', 'The full list') : '',
     temp ? row(`data-act="reading-rooms" ${idA} data-k="${cls}"`, cls === 'humidity' ? 'droplet' : 'thermo', `Use it for a room’s ${cls}`, 'Choose the room') : '',
     temp && cls === 'temperature' && p.inside !== id ? row(`data-act="source" data-k="inside" data-v="${esc(id)}"`, 'home', 'Use it for the Inside tile', 'On Home') : '',
-    m.contacts?.some(c => c.id === id) ? row(`data-act="contact-open" ${idA}`, 'door', 'What is it on?', 'A door, a window or something else') : '',
+    m.contacts?.some(c => c.id === id) ? row(`data-act="contact-open" ${idA}`, 'door', 'Move to…', 'Outside doors & windows, Inside doors, or left out') : '',
     PLACEABLE.has(domain) ? row(`data-act="place-open" ${idA}`, 'grid', byHand || (w.state === 'on' && m.entities[id]?.room) ? 'Change its room' : 'Add to a room', byHand ? (m.rooms[p.placed[id]]?.name || 'No room') : 'On this display') : '',
-    SHORTCUTTABLE.has(domain) ? row(`data-act="shortcut-toggle" ${idA}`, p.shortcuts.includes(id) ? 'check' : 'plus', p.shortcuts.includes(id) ? 'Remove from shortcuts' : 'Add to shortcuts', p.shortcuts.includes(id) ? 'On Home now' : 'On this display’s Home') : '',
+    SHORTCUTTABLE.has(domain) ? menuSwitch('shortcut-toggle', 'sparkle', 'On Home’s shortcuts', 'On this display’s Home', p.shortcuts.includes(id), idA) : '',
     m.vehicles?.[id] ? row(`data-act="vehicle-set" ${idA} data-v="house"`, 'home', 'It’s part of the house', 'Not a car') : reg.device_id && (p.vehicleKinds?.[reg.device_id] === 'house' || ['climate', 'lock'].includes(domain)) ? row(`data-act="vehicle-set" ${idA} data-v="car"`, 'eyeoff', 'It’s part of a car', 'Leave it out of the house') : '',
     byHand ? row(`data-act="place-undo" ${idA}`, 'minus', 'Undo adding it', 'Back to automatic') : '',
     known ? row(`data-act="rename" ${idA}`, 'pencil', 'Rename', p.aliases[id] ? 'Renamed · this display only' : 'On this display only') : '',
@@ -65,13 +65,41 @@ export function foundSheet(ctx, id) {
     <div class="sect-t">Details</div><div class="kv">${facts.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('')}</div>`;
 }
 
-/** Which room an added device goes in, or which room's reading a sensor gives (`kind`). */
-export function pickRoomSheet({m, p}, {id, kind = null}) {
+/**
+ * Which room an added device goes in, or which room's reading a sensor gives (`kind`). A move is on this display only; an admin can
+ * also move it in Home Assistant (`s.ha`), which asks first (`s.ask`, the room) and, when its device has other entities, whether to move them too.
+ * `move`: what the move would touch in Home Assistant ({device, others, own}), from `moveInfo()`.
+ */
+export function pickRoomSheet({m, p, admin = false, move = null}, {id, kind = null, ha = false, ask = null, busy = false}) {
   const name = p.aliases[id] || m.entities[id]?.name || m.sensors?.[id]?.name || m.readings?.[id]?.name || id, now = kind ? null : p.placed?.[id] ?? m.entities[id]?.room;
+  if (ask && !kind && m.rooms[ask]) return askMoveSheet(name, m.rooms[ask].name, move, busy);
   const row = r => pickRow(`data-act="${kind ? 'reading-set' : 'place'}" data-id="${esc(id)}" data-room="${esc(r)}" ${kind ? `data-k="${kind}"` : ''} data-key="pr-${esc(r)}"`, kind ? p.roomSensors?.[`${r}|${kind}`] === id : now === r, roomIcon(m.rooms[r].name), m.rooms[r].name, '');
   const floors = floorRooms(m);
-  return `${headOf('grid', kind ? `Whose ${kind} is it?` : 'Which room?', `${name} · on this display only`)}
+  const where = kind ? '' : admin
+    ? `<div class="actions-list place-ha">${menuSwitch('place-ha', 'home', 'Also move it in Home Assistant', 'Changes its room in Home Assistant itself, so every dashboard, automation and voice assistant that uses rooms sees the change', ha, `data-id="${esc(id)}"`)}</div>`
+    : '<p class="set-note place-ha">Moving it in Home Assistant itself needs an administrator. Ask yours to do it.</p>';
+  return `${headOf('grid', kind ? `Whose ${kind} is it?` : 'Which room?', `${name} · ${ha && !kind ? 'in Home Assistant too' : 'on this display only'}`)}${where}
     <div class="players-pick">${floors.length ? floors.map(([, title, rs]) => `<div class="sect-t">${esc(title)}</div>${rs.map(row).join('')}`).join('') : '<div class="empty">Home Assistant has no areas yet. Add some there first.</div>'}</div>`;
+}
+
+/** What moving an entity in Home Assistant touches: its device, the device's other entities that take their room from it, and its own room if it has one. */
+export function moveInfo(id, entities = [], devices = [], states = {}) {
+  const reg = entities.find(e => e.entity_id === id), dev = reg?.device_id ? devices.find(d => d.id === reg.device_id) : null;
+  const others = dev ? entities.filter(e => e.device_id === dev.id && e.entity_id !== id && !e.area_id).map(e => states[e.entity_id]?.attributes?.friendly_name || e.name || e.entity_id) : [];
+  return {device: dev ? {id: dev.id, name: dev.name || dev.rawName || 'its device'} : null, others, own: reg?.area_id || null};
+}
+
+const nameList = (xs, max = 4) => (xs.length > max ? `${xs.slice(0, max).join(', ')} and ${xs.length - max} more` : xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0] || '');
+
+/** The step before a move in Home Assistant: Cancel, or Move (the whole device, or just this one, when the device has others). */
+function askMoveSheet(name, room, move, busy) {
+  const others = move?.others || [], dis = busy ? 'disabled' : '';
+  const btn = (v, label, cls = 'primary') => `<button class="btn ${cls}" data-act="place-ha-do" data-v="${v}" ${dis}>${esc(label)}</button>`;
+  const single = move?.device && !move.own ? 'device' : 'entity';
+  return `${headOf('home', 'Move it in Home Assistant?', `${name} → ${room}`)}
+    <p class="set-note">This changes its room in Home Assistant itself, not just on this display. Every dashboard, automation and voice assistant that uses rooms will see the change.</p>
+    ${others.length ? `<p class="set-note">It’s part of <b>${esc(move.device.name)}</b>, which also has ${others.length === 1 ? 'one other entity' : `${others.length} other entities`}: ${esc(nameList(others))}. Moving the whole device moves ${others.length === 1 ? 'it' : 'them'} too.</p>` : ''}
+    <div class="sheet-actions" data-key="place-ha-ask"><button class="btn" data-act="place-ha-cancel" ${dis}>Cancel</button>${others.length ? `${btn('entity', 'Just this one', '')}${btn('device', 'The whole device')}` : btn(single, busy ? 'Moving…' : 'Move')}</div>`;
 }
 
 /** A room's temperature or humidity: automatic, or one sensor. Those left out say why. */
@@ -90,14 +118,15 @@ export function roomSensorSheet({m, p, units}, {room, kind = 'temperature'}) {
     ${chosen && !m.sensors[chosen] ? '<p class="set-note">The sensor chosen here isn’t in Home Assistant now, so the room is automatic until it’s back.</p>' : ''}`;
 }
 
-const guessWords = c => (c.guess ? CONTACT_WORDS[c.guess][0] : CONTACT_WORDS.none[0]);
+const guessWords = c => (c.labeled ? `${CONTACT_WORDS[c.labeled][0]}, from its label in Home Assistant` : `${c.guess ? CONTACT_WORDS[c.guess][0] : CONTACT_WORDS.none[0]}, judging by its name`);
 
 /** What a door or window sensor is on. The guess comes from its name; a choice here replaces it on this display. */
 export function contactSheet({m, p}, id) {
   const c = m.contacts?.find(x => x.id === id);
   if (!c) return '';
   const set = p.contactKinds?.[id] || '';
-  return `${headOf('door', c.name, 'What this sensor is on, for this display')}
-    <div class="players-pick">${pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v=""`, !set, 'sparkle', 'Automatic', `${guessWords(c)}, judging by its name`)}
-      ${Object.entries(CONTACT_WORDS).map(([k, [name, note, ic]]) => pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v="${k}"`, set === k, ic, name, note, true)).join('')}</div>${p.showIds ? menuIdLine(id) : ''}`;
+  return `${headOf('door', c.name, 'Which Security section it’s in, on this display')}
+    <div class="players-pick">${pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v=""`, !set, 'sparkle', 'Automatic', guessWords(c))}
+      ${Object.entries(CONTACT_WORDS).map(([k, [name, note, ic]]) => pickRow(`data-act="contact-set" data-id="${esc(id)}" data-v="${k}"`, set === k, ic, name, `${k === 'none' ? '' : `In ${CONTACT_SECTIONS[k]} · `}${note}`, true)).join('')}</div>
+    <p class="set-note">To set it for every display, give the sensor a label in Home Assistant named Outside door, Inside door, Window or Not a door. A choice here still wins on this display.</p>${p.showIds ? menuIdLine(id) : ''}`;
 }

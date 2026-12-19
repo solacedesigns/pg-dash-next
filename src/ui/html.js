@@ -38,6 +38,12 @@ export function rgbToHs([r, g, b]) {
   return [Math.round((h * 60 + 360) % 360), Math.round((d / max) * 100)];
 }
 
+/** Sets (or with null, removes) one data attribute, only when it changes: setting the same value again still counts as a change for the browser's observers. */
+export function setData(el, key, value) {
+  if (value == null) { if (key in el.dataset) delete el.dataset[key]; }
+  else if (el.dataset[key] !== String(value)) el.dataset[key] = value;
+}
+
 /** Replaces `parent`'s children with `html`, reusing existing nodes where the structure matches. */
 export function morph(parent, html) {
   const tpl = document.createElement('template');
@@ -77,4 +83,12 @@ export function menuIdLine(id) {
 /** A list row's entity ID, faint at its right end (on its own line on small screens). Empty with Settings → Show entity IDs off. */
 export function rowId(id, show = true) {
   return show && id ? `<small class="row-id">${esc(id)}</small>` : '';
+}
+
+/**
+ * A press-and-hold menu's on/off setting: its name, what on means, and a switch that shows its state, like a row in
+ * Settings. The whole row is the switch. Actions (Rename, Move, Hide, Turn on) stay plain rows.
+ */
+export function menuSwitch(act, ic, label, note, on, attrs = '') {
+  return `<button class="gn gsw" data-act="${act}" ${attrs} role="switch" aria-checked="${on}"><span class="st" style="background:var(--track)">${icon(ic)}</span><span class="gsw-t"><b>${esc(label)}</b><small>${esc(note)}</small></span><span class="switch ${on ? 'on' : ''}"><i></i></span></button>`;
 }

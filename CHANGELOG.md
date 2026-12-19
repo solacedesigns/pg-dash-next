@@ -1,5 +1,193 @@
 # Changelog
 
+## 2.15.14
+
+- **The dock's icons wiggle much more while you move them:** a faster, wider shake, with neighbors swinging the opposite way, so it's obvious they can be moved.
+
+## 2.15.13
+
+- **Move the dock's icons.** Press and hold any page in the dock (or the phone's bar) and its icons start to wiggle. Keep your finger down to drag that icon straight away, or lift it and drag any of them into the order you like. Tap anywhere outside the dock to finish. Nothing can be removed from here; turn pages on and off in **Settings → Pages and Rooms**, which shows the same order.
+- The PG logo, Settings and More stay where they are. Holding does nothing while the interface is locked.
+
+## 2.15.12
+
+- **Cleaner camera tiles on Security.** Each camera shows only its name. The snapshot time and the line under the name are gone.
+- **The LIVE pill is smaller.** A live camera's *LIVE* and red dot sit in a small, darker pill in the top-left corner, no longer in a bar across the whole image. The pill hides while you're moving cameras around.
+
+## 2.15.11
+
+- **Switches for the alarm clock and the timer.** In **Settings → Home Page**, *Alarm clock* and *Timer* each have a switch. While one is on, its options show under it: **Whose alarm** for the alarm clock, and **Starts on** (where the Timer button starts a timer) for the timer. Turn one off and its options go away.
+- **Timer off** takes away the Timer button on Home and in Clock Mode, and running timers don't show on that display. It's on for every display, so nothing changes until you turn it off.
+- **Alarm clock off** works as *Off* did before: Home shows no next alarm. Turning it back on goes to *Automatic*.
+
+## 2.15.10
+
+- **The All secure choice moved to Settings → Home Page** and is now a switch, **Detailed secure status**. Off (the default) is the chip beside *Around the house*'s title; on gives *All secure* a row of its own that says what was checked. A display that picked *Own row* in 2.15.9 keeps it.
+
+## 2.15.9
+
+- **Choose how All secure shows.** **Settings → Security → All secure on Home** switches between the chip beside *Around the house*'s title (**Title line**, as in 2.15.8) and a row of its own (**Own row**), which names what was checked, such as *Doors locked · garage closed*, as before 2.15.8. Each display keeps its own choice, and it travels with an export.
+
+## 2.15.8
+
+- **All secure moves up.** When nothing needs attention, *Around the house* on Home no longer gives *All secure* a row of its own. It's now a small green chip in the card's title line, which still opens Security, and stays there with the card folded. That frees a row for the lights and what's playing. When something needs attention, those lines show as before. On a very narrow card the chip shows only its shield.
+
+## 2.15.7
+
+- **Enhanced animations are on.** The moving sky behind *Outside* on Home and at the top of the forecast is now on by default, and this update turns it on for every display, including ones where it was off. To turn it off again, open **Settings → Climate & Weather → Weather** and switch off **Enhanced animations**. Your choice stays after that. It still holds still when *Animations* is off, on slow displays and in Clock Mode.
+- **Easier to read over the sky.** The small *Outside* label is now full strength while the sky is showing, so a passing cloud no longer hides it.
+- **Phones: no more touching rows.** On a phone's Home, *All secure* in *Around the house* sat right against the lights line under it. They now have the same gap as the other lines.
+- The demo shows Enhanced animations unless you add `fx=0`.
+
+## 2.15.6
+
+- **A phone's page buttons slide.** When a phone has more pages than fit in its bar, the bar now slides sideways to show the rest, instead of putting them under **More**. The buttons and the bar keep their size. A thin line under the buttons shows how much of the row is in view and where you are, and a small red dot at its end says a page out of view needs attention. Opening a page slides its button into view. With the bar on the left or right, it slides up and down the same way.
+- **This is on for every phone, including ones you've already set up.** To go back to the fixed bar with **More**, open **Settings → This Device** and turn off **Scrolling navigation**. Each display keeps its own choice.
+- **Clock Mode on a phone** opens from the new moon button at the top of Home, since More, where it used to be, is gone while the bar slides. With Scrolling navigation off, it's under More as before.
+- The demo takes `nav=more` for the fixed bar and `dock=top|bottom|left|right` for where a phone's bar sits.
+
+## 2.15.5
+
+- **Put a door in the right section.** Pressing and holding a door or window on Security now says **Move to…** and which section it's in, and each choice says where it puts it: *Outside doors & windows*, *Inside doors*, or left out. Before, the same choice was hidden behind *What is it on?*.
+- **Labels in Home Assistant, for every display.** Give a door or window sensor a label named **Outside door**, **Inside door**, **Window** or **Not a door**, and every display puts it there. A choice made on one display still wins there. Without either, PG Dash still goes by the name.
+- **Navigation for a phone on its side.** *Settings → Layout & Default Page* now shows the navigation position for upright and for landscape together. With the layout set to Phone, the phone turned sideways can have its page buttons on the left or right while they stay at the bottom upright. Until you pick one, landscape stays where it was.
+
+## 2.15.4
+
+- **Live view works.** Turning on *Live view* for a camera (press and hold it on Security, or *Settings → Security*) now plays live video in its tile. Before, the tile said *LIVE* but kept showing the snapshot, because PG Dash asked Home Assistant for a card that can't play video. It now uses the camera card Home Assistant streams with. Each camera still has its own setting, and turning it off goes back to the snapshot.
+- **The whole picture in the full player.** Tapping what's playing opens the full player, whose square artwork used to show only part of the picture, the middle of it at full size. It now shows the whole picture, scaled down to fit the square without stretching, with the square's color around it when the picture isn't square. TV shows and films, whose pictures are usually wide, are the ones that gain the most. The Media page's large player does the same.
+- **Short room popups.** With *Settings → Rooms → Room tiles* on **Short**, tapping a room now opens a popup with short tiles too, and its speakers and TVs use the compact player row. Large and Photos keep the popup as it was.
+
+## 2.15.3
+
+- **Every camera on a big screen.** On the wide (computer) layout, a home with more cameras than fit on the Security page now scrolls the cameras inside their card, so the last ones are no longer cut off at the bottom, and arranging can reach them all. The locks and doors beside them stay put. Thanks to GobraKi for the report ([#3](https://github.com/power-geek-tech/pg-dash-next/issues/3)).
+- The demo takes `cams=N` (up to 16) to show a property with many cameras.
+
+## 2.15.2
+
+- **Lighter on busy homes.** A home with thousands of entities, some of them changing every second, used to make PG Dash rebuild everything up to once a second. Now lights, switches, locks, doors, windows, motion, thermostats and media players still show within a second; plain sensor readings, such as power and temperature, show within 5 seconds; and diagnostic or hidden sensors PG Dash doesn't show wait for its regular redraw every 15 seconds. In a 30-minute test with a large, busy made-up home, rebuilds went from about 60 a minute to about 16.
+- **New rooms and devices without the downloads.** PG Dash used to read Home Assistant's whole device and entity lists every 30 minutes on every display, about 1 MB each time on a large home. Now it reads them when Home Assistant says something was added, renamed or moved, 10 seconds after the last change, and every 6 hours to be sure.
+- **Nothing left running when the card goes.** When the dashboard is edited or the card is taken off the page, PG Dash now stops its forecast, to-do and registry subscriptions, and starts them again if the card comes back. Before, the old card kept listening, and stayed in memory, out of sight.
+- For developers: `scripts/soak.mjs`, a long run in the demo that reports rebuilds, memory, subscriptions and console messages.
+
+## 2.15.1
+
+- **Update from the dashboard.** When the Marketplace has a newer PG Dash, administrators see a small *PG Dash 2.15.1 is ready* chip in Home's clock card, or under the greeting on a phone. Tap it to read what's new. **Update now** asks once, then has Home Assistant install it: the chip says *Installing…* while it does, and every display reloads onto the new version at a quiet moment. If Home Assistant refuses, it says why. **Later** hides the chip on that display until the next version. People who aren't administrators never see it, and *Settings → About → Update notice on Home* turns it off for a display.
+
+## 2.15.0
+
+- **A Custom Home room.** The Home room's *None* is now **Custom (no single room)**, with "Pick devices from any room" under it. Choose it in setup, in *Settings → This Device* or from the room card's press-and-hold menu, and give it a name, such as *Garden*, *Doors* or *At a glance*. Home's room card then says *This room* with that name, and **Add devices** fills it with lights, fans, switches, shades, locks, door and window sensors and garage doors from anywhere in the house, with a search and buttons for each kind. *All off*, moving, hiding, renaming and the room's panel work just as in a real room, and *Add a speaker or TV* stays. Locks still ask before unlocking, garage doors only move from their panel, and door sensors only show their state. Phones show it too. Rename it from the card's menu or in Settings. A display with no Home room looks exactly as before until you name it or add a device.
+
+## 2.14.5
+
+- **Drag a thermostat's knob to change the temperature.** On the Climate page, put a finger (or the mouse) on a knob and slide it around the dial, like a Nest. The dial holds its scale while you drag, the new setting shows in the middle and in the setpoint below as you go, and heat and cool can never cross. When you let go, the change waits 0.9 seconds, underlined, in case you want to adjust it, then goes to the thermostat once, just like + and −. If you leave the page, Clock Mode opens or the screen turns off first, it's sent straight away, so a change is never lost. The knobs only grab a finger right on them, so the page still scrolls everywhere else, and + and − are still there. With a keyboard, the arrow keys step a focused knob. An Off or offline thermostat has nothing to drag.
+- **Thermostats fit on phones and Mini.** On the Phone and Mini layouts, each thermostat card now shows its dial and setpoints, with a **More** button for the modes and fan. An Echo Show 5 shows two whole thermostats side by side without scrolling. Each display remembers whether More is open. Larger layouts look as they did.
+- **Temperature steps.** A new choice in *Settings → Climate & Weather*: *Automatic* (the default, as before) follows each thermostat. *Whole degrees (68°)* or *Half degrees (67.5°)* sets how thermostats show their temperature and setting, and how far a tap or drag moves it. A thermostat that only takes whole degrees stays at whole degrees, and the setting says which. It's per display and comes along when you export your settings.
+
+## 2.14.4
+
+- **Weather: Enhanced animations.** A new switch in *Settings → Climate & Weather → Weather*. Turn it on and Home's *Outside* tile, and the top of the forecast, show a moving sky that matches the weather outside: the sun with slowly turning rays, clouds drifting by, rain (heavier when it's pouring), snow, hail, a flash of lightning in a storm, bands of fog, or stars and the moon at night. The temperature, the condition and the high and low stay exactly as they were, and the sky stands in for the tile's small icon. It's drawn with simple shapes, so it costs a slow tablet next to nothing, and it holds still when the display is too slow, when Animations are off, when the device asks for reduced motion, under an open panel and in Clock Mode. It's off by default, so nothing changes until you turn it on, and it comes along when you export a display's settings.
+
+## 2.14.3
+
+- **A new Calendar page.** On tablets and computers, the Calendar page is now a month like Google Calendar's, filling the screen with every event inside its day. All-day events are colored bars, and one that runs over several days is a single bar across them, carrying on into the next week. Timed events show a dot in the calendar's color, the start time and the title, such as *6:30p Dinner with the Parks*. When a day is too full, it says *+2 more*. Today's date is circled, events that already ended are faded, and the calendars you show are along the top beside the month's name. On phones and Mini, the page is a list by day instead, starting with today (even when nothing's planned), with each event's time, place and calendar, and a progress bar while it's happening. Tap a day or *+2 more* to see all of its events, and tap an event for its details: when, where, whose calendar, and the notes from Home Assistant. Each display still shows only the calendars chosen for it. The Calendar page no longer has *Adjust layout*, since it's one month now.
+
+## 2.14.2
+
+- **Choose where each display starts a timer.** A new choice in *Settings → Home Page*: **Timer**. *Automatic* stays the default and works as before: a Kiosk Satellite display uses its own timers, which ring on the display, and anything else uses the first Home Assistant timer helper that's free. You can now pick **This display (Kiosk Satellite)** or a particular timer helper, such as *Kitchen Timer*, so the kitchen tablet always starts the kitchen's timer. If the one you picked is already running, PG Dash uses another free helper instead, so a timer always starts. Each display keeps its own choice, and it comes along when you export your settings.
+
+## 2.14.1
+
+- **Set up in one tap after installing.** The first time an admin opens Home Assistant after installing PG Dash, it asks *Set up PG Dash?* Select **Set up** and it creates a *PG Dash* dashboard with everything already in place, puts it at the top of your sidebar (untick that if you'd rather not), and opens it. **No thanks** means it never asks again. It only asks once, only admins, and never where PG Dash is already in use, so updating changes nothing for anyone who has it set up.
+- **Timers.** Start, see and cancel timers right in PG Dash. Running timers show on Home's clock card (on a phone, just under the greeting) with the time left counting down, a progress bar, and Pause or Resume, **+1** for one more minute, and Cancel. In Clock Mode they're a pill under the time. **Timer** opens a popup with 1, 5, 10, 15 and 30 minutes and an hour, or a length of your own, then Start. On a Kiosk Satellite display the timers are the kiosk's own, so they ring on the display, can have a name, and include the ones you set by voice. Anywhere else, PG Dash uses Home Assistant's Timer helpers: it starts one that's free and shows every one that's running. *Timer* can also be one of Clock Mode's quick actions. A display with neither shows nothing new.
+- **Flat: Color by kind.** A new choice in *Settings → Appearance* for the Flat theme: **Color**. *Neutral* is the look Flat has always had, and stays the default. *By kind* gives each page and kind of device a color of its own, so you can tell them apart at a glance: in the navigation, Media is violet, Security green, Calendar pink, Climate orange, Rooms amber and Tasks teal, and the page you're on takes its color. Fans are teal, switches sky blue, scenes purple and scripts indigo, on their tiles and shortcuts; a player card has a violet edge, and room icons are amber. The color stays on icons and thin edges, never as a background, so Flat stays calm and flat. Both dark and light mode have their own shades.
+- **Security: tap a lock, door or window for its history.** On the Security page, tap a lock, garage door, door, window, or smoke, CO or leak sensor anywhere except its button, and a popup shows its last 24 hours, 3 days or 7 days. At the top, a summary such as *Opened 6 times · longest 14 min*. Under it, a timeline bar: green while closed or locked, red while open or unlocked (amber for an inside door), gray while offline. Then each change, newest first, such as *Unlocked 6:10 PM · unlocked for 3 min · by Sam*. Who or what made a change comes from Home Assistant's logbook (a person, or the automation or script), or the lock's own report, such as *Keypad*, when there is one. The popup ends with a link to Home Assistant's own *History & details*. A tap on a row never locks, unlocks, opens or closes anything: the Lock, Unlock, Open and Close buttons work as before and still ask first. Press and hold still opens the menu.
+- **Speakers and TVs on Home: a power button and the full player.** While a speaker or TV is on, its card on Home and in a room's panel has a power button that turns it off, if Home Assistant can (a Sonos speaker can't, so it doesn't get one). Tap the card's picture or the name of what's playing to open the full player for that device, with the same controls as the Media page: seek, shuffle, repeat, source, sound mode, *Group* and *Browse*. The play, skip and Browse buttons beside it work as before, so they never open it by accident. Close it from a room's panel and you're back in the room.
+- **Rooms: shorter tiles, or your room photos.** A new choice in *Settings → Rooms*: **Room tiles**. *Large* is the square tile every room has had, and stays the default, so nothing changes until you pick something else. *Short* makes each room one row, about half as tall, with the same icon, name, what's on and temperature, so more rooms fit on screen. *Photos* shows the picture you've set for an area in Home Assistant (*Settings → Areas*) behind that room's name, on a large tile; rooms without a photo get the short tile. A photo tile is as tall as two short ones, so a floor stays a neat grid instead of a ragged row. On phones and Mini it works the same way. The choice comes along when you export a display's settings.
+
+## 2.14.0
+
+A minor release that brings together everything from 2.13.0 to 2.13.19.
+
+- **Live camera views on Security.** Press and hold a camera and choose **Show live view** to watch its stream directly on the dashboard. Choose **Show snapshot** to switch back. Each camera’s choice is saved for this display.
+- **The light, fan and shade popups end with the entity ID too.** Press and hold a light or fan in a room and its popup now has the same small, faint ID at the bottom as every other menu, and a tap copies it. So does a door or window sensor's *What is it on?* popup, and a sensor's history graph.
+- **Lists of devices show each one's entity ID** at the right end of its row, in the same faint text, or on its own line under the name on phones and small screens. That's choosing a room's temperature or humidity sensor, *Volume from*, *Play together*, choosing speakers and TVs for Home, the lights in *Add shortcuts*, Find a Device's results, the Outside and Inside sources, hidden items and the sensors in a room's panel. These IDs are for reading; to copy one, use the device's own menu. **Settings → This Device → Show entity IDs in menus** turns them all off.
+- **Thermostats always get a proper name.** On some Home Assistant setups a thermostat's card showed just "Thermostat" (its room name was taken out and nothing was left) or its raw ID. It now keeps its full Home Assistant name, then falls back to the device's name, then a readable version of its ID. Names you set yourself still win, and thermostats that already had good names look the same.
+- **Security shows every camera.** The page used to stop at five, even if Home Assistant had more. Now all of them show. With five or fewer, nothing looks different. With more, they go in an even grid of two across, and the page scrolls.
+- **TV bridge screens no longer show as cameras.** Some TV bridges publish a picture of the TV's screen as a camera (its ID ends in `_screen`). Those aren't security cameras, so Security leaves them out. A camera you've renamed yourself still shows.
+- **Displays stop going back to an old version.** If PG Dash is set up twice in Home Assistant's resources (say an old `/local/pg-dash-next.js` beside the Marketplace's copy), whichever loads first wins, so the version on screen changed from one load to the next. Alerts now names the extra copy so you can remove it. And when Home Assistant has a newer PG Dash installed than the one a display is running, the display refreshes its stored copies and reloads by itself at a quiet moment, then says "Updated to …". If that doesn't help, Alerts says so instead of reloading again.
+- **Mini: the two temperatures say which is which.** On the Mini layout, the strip beside the clock now has a small *Outside* above the outdoor temperature and *Inside* above the indoor one, matching the labels on every other layout. The strip stays the same height, so nothing else moves. Phones already had these labels.
+- **Settings → Pages & Rooms no longer repeats itself.** The Quick Setup card used to come first, with a row for pages, rooms and devices that opened the same page and room switches shown right below it. The card now sits at the bottom, and its first row is just **Devices**: it says how many are on, and **Adjust** opens only the devices, grouped by room and kind. **Preset** stays in the same card and still reviews pages, rooms and devices together. Nothing a display shows changes.
+- **Clock Mode: Tap anywhere to close.** A new switch in *Settings → Clock Mode*, off unless you turn it on. If you have quick actions, the first tap still only shows the buttons, so a tap in the dark never presses anything; the next tap anywhere outside the buttons closes Clock Mode. With no quick actions, a single tap closes it. Taps on the row of buttons at the bottom, including the gaps between them, never close it. The setting comes along when you export a display's settings.
+- **Clock Mode: whose calendar each event is from.** When a display has more than one calendar on, each upcoming event in Clock Mode now has a small dot in its calendar's color and the calendar's short name after the title, such as *Mia* for "Mia's Calendar" or *Family*. On a phone the name sits under the title, so the title keeps its room. With just one calendar on, Clock Mode looks the same as before.
+- **Press-and-hold menus: settings look like settings.** A yes-or-no choice in a menu used to be a button whose words changed (*Show live view*, with "Snapshot is on" under it), so it wasn't clear which was active. Now each is a row with a switch, like the ones in Settings: **Live view** on a camera, **On Home's shortcuts** on a light, fan, switch, scene or script, and **Show on Home** on a speaker or TV. Find a Device uses the same shortcuts switch. Tapping one keeps the menu open, so you see it change. Actions such as Rename, Move, Hide and Turn on are unchanged. A camera's *Live video* is now *Watch live video*, so it isn't confused with the Live view switch.
+- **Cameras: live view or snapshot, in Settings too.** *Settings → Security* has a new **Cameras** card with a **Live view** switch for each camera, the same choice as in its press-and-hold menu. Off shows a snapshot that refreshes every 10 seconds, which is lighter on slower displays. Each camera card now says which it is: *LIVE* with a red dot, or *Snapshot* and the time it was taken.
+- **Cameras: Change camera.** Press and hold a camera on Security and choose **Change camera** to pick which camera fills that spot. The list marks the one there now. Choosing a camera that's already in another spot swaps the two. Choosing one that isn't shown puts it in the spot with the same live view or snapshot setting, and hides the old one on this display (it's in *Settings → Hidden Items*). No other camera moves, and it's per display. With the Interface lock on, it isn't offered.
+- **Light sliders in the accent color, if you like.** A new switch in *Settings → Appearance → Lights*, off unless you turn it on. With it on, light tiles and the brightness slider fill in your theme's accent color, so a room of lights looks tidy and matches the rest of the dashboard. You still see each bulb's real color: the light's icon is drawn in it, and a color bulb's paintbrush button keeps a thicker ring in that color. It works in every theme, in dark and light mode.
+- **Room cards say what matters.** On the Rooms page, each card now leads with an open door, window or garage door, in Security's colors: red for a way into the house, amber for an inside door. Then it says how many lights are on ("3 lights on", without the total), fans on, and now switches on ("1 switch on"), then *Playing* and anything offline. A room with nothing on says *All off*, and a room with nothing to turn on no longer says "No lights". It stays within two lines, folding extras into "+2 more". A switch you've hidden in a room isn't counted, so an always-on plug can be left out.
+- **Phones: Home's cards no longer overlap.** On a phone, the *Around the house* card could sometimes be drawn over by the card below it. The cards on a phone's Home were allowed to shrink, so when the page was given a fixed height (which the Home Assistant app can do), a card could end up shorter than what was in it. Each card now keeps its full height and the page scrolls instead.
+- **Move to another room, from the press-and-hold menu.** Hold a light, switch, fan, shade, scene or sensor and choose *Move to another room*. It opens the same room picker as *Find a Device → Change its room*, and moves it on this display only. If you're a Home Assistant administrator, the picker also has *Also move it in Home Assistant*. With it on, PG Dash asks *Move it in Home Assistant?* before changing the room in Home Assistant itself, where every dashboard, automation and voice assistant will see it. When the device has other entities, it names them and asks whether to move the whole device or just this one. If Home Assistant says no, nothing changes. Everyone else sees a short note that an administrator can do it.
+- **Mini: popups sized for the small screen.** On the Mini layout, popups used to fill nearly the whole screen. Menus, lists and questions such as *Needs attention*, a press-and-hold menu or *Which room?* are now narrower, and panels full of controls, such as a light, fan, shade, room or history, are a little narrower, so the page still shows around them. Their headings are a touch smaller. On the smallest Mini screens, popups use a little less padding and the light and fan sliders are shorter, so more of each popup fits. The weather, browsing media and a person's page still fill the screen.
+- **Tidier press-and-hold menus.** On tablets, computers and Mini displays, a press-and-hold menu is now only as wide as its rows need (about 520 points at most, a bit less on Mini), so a short label and its note no longer sit at opposite ends of a wide box. The rows are a little closer together and slightly less padded, and still easy to tap. On the smallest Mini screens they're tighter again, so one more row fits before scrolling. Phones keep their full-width menu from the bottom of the screen.
+- **Mini: more rooms on the Rooms page.** On the Mini layout, each room card is now one short row: the room's icon, then its name with what's on or open underneath, then its temperature. Cards are about half as tall as before, so a whole floor usually fits without scrolling. They're still as easy to tap, and the other layouts are unchanged.
+- **Mini: Security shows your cameras together.** On the Mini layout, Security showed one large camera and little else until you scrolled. It's now one column you scroll: two cameras side by side across the top, any others three to a row under them, then the security status, locks and garage, and the doors and windows. Three cameras sit three across. One camera on its own is a wide picture of a set height. Cameras keep the order you gave them.
+
+## 2.13.19
+
+- **Mini: Security shows your cameras together.** On the Mini layout, Security showed one large camera and little else until you scrolled. It's now one column you scroll: two cameras side by side across the top, any others three to a row under them, then the security status, locks and garage, and the doors and windows. Three cameras sit three across. One camera on its own is a wide picture of a set height. Cameras keep the order you gave them.
+
+## 2.13.18
+
+- **Mini: more rooms on the Rooms page.** On the Mini layout, each room card is now one short row: the room's icon, then its name with what's on or open underneath, then its temperature. Cards are about half as tall as before, so a whole floor usually fits without scrolling. They're still as easy to tap, and the other layouts are unchanged.
+
+## 2.13.17
+
+- **Tidier press-and-hold menus.** On tablets, computers and Mini displays, a press-and-hold menu is now only as wide as its rows need (about 520 points at most, a bit less on Mini), so a short label and its note no longer sit at opposite ends of a wide box. The rows are a little closer together and slightly less padded, and still easy to tap. On the smallest Mini screens they're tighter again, so one more row fits before scrolling. Phones keep their full-width menu from the bottom of the screen.
+
+## 2.13.16
+
+- **Mini: popups sized for the small screen.** On the Mini layout, popups used to fill nearly the whole screen. Menus, lists and questions such as *Needs attention*, a press-and-hold menu or *Which room?* are now narrower, and panels full of controls, such as a light, fan, shade, room or history, are a little narrower, so the page still shows around them. Their headings are a touch smaller. On the smallest Mini screens, popups use a little less padding and the light and fan sliders are shorter, so more of each popup fits. The weather, browsing media and a person's page still fill the screen.
+
+## 2.13.15
+
+- **Move to another room, from the press-and-hold menu.** Hold a light, switch, fan, shade, scene or sensor and choose *Move to another room*. It opens the same room picker as *Find a Device → Change its room*, and moves it on this display only. If you're a Home Assistant administrator, the picker also has *Also move it in Home Assistant*. With it on, PG Dash asks *Move it in Home Assistant?* before changing the room in Home Assistant itself, where every dashboard, automation and voice assistant will see it. When the device has other entities, it names them and asks whether to move the whole device or just this one. If Home Assistant says no, nothing changes. Everyone else sees a short note that an administrator can do it.
+
+## 2.13.14
+
+- **Phones: Home's cards no longer overlap.** On a phone, the *Around the house* card could sometimes be drawn over by the card below it. The cards on a phone's Home were allowed to shrink, so when the page was given a fixed height (which the Home Assistant app can do), a card could end up shorter than what was in it. Each card now keeps its full height and the page scrolls instead.
+
+## 2.13.13
+
+- **Room cards say what matters.** On the Rooms page, each card now leads with an open door, window or garage door, in Security's colors: red for a way into the house, amber for an inside door. Then it says how many lights are on ("3 lights on", without the total), fans on, and now switches on ("1 switch on"), then *Playing* and anything offline. A room with nothing on says *All off*, and a room with nothing to turn on no longer says "No lights". It stays within two lines, folding extras into "+2 more". A switch you've hidden in a room isn't counted, so an always-on plug can be left out.
+
+## 2.13.12
+
+- **Light sliders in the accent color, if you like.** A new switch in *Settings → Appearance → Lights*, off unless you turn it on. With it on, light tiles and the brightness slider fill in your theme's accent color, so a room of lights looks tidy and matches the rest of the dashboard. You still see each bulb's real color: the light's icon is drawn in it, and a color bulb's paintbrush button keeps a thicker ring in that color. It works in every theme, in dark and light mode.
+
+## 2.13.11
+
+- **Cameras: Change camera.** Press and hold a camera on Security and choose **Change camera** to pick which camera fills that spot. The list marks the one there now. Choosing a camera that's already in another spot swaps the two. Choosing one that isn't shown puts it in the spot with the same live view or snapshot setting, and hides the old one on this display (it's in *Settings → Hidden Items*). No other camera moves, and it's per display. With the Interface lock on, it isn't offered.
+
+## 2.13.10
+
+- **Cameras: live view or snapshot, in Settings too.** *Settings → Security* has a new **Cameras** card with a **Live view** switch for each camera, the same choice as in its press-and-hold menu. Off shows a snapshot that refreshes every 10 seconds, which is lighter on slower displays. Each camera card now says which it is: *LIVE* with a red dot, or *Snapshot* and the time it was taken.
+
+## 2.13.9
+
+- **Press-and-hold menus: settings look like settings.** A yes-or-no choice in a menu used to be a button whose words changed (*Show live view*, with "Snapshot is on" under it), so it wasn't clear which was active. Now each is a row with a switch, like the ones in Settings: **Live view** on a camera, **On Home's shortcuts** on a light, fan, switch, scene or script, and **Show on Home** on a speaker or TV. Find a Device uses the same shortcuts switch. Tapping one keeps the menu open, so you see it change. Actions such as Rename, Move, Hide and Turn on are unchanged. A camera's *Live video* is now *Watch live video*, so it isn't confused with the Live view switch.
+
+## 2.13.8
+
+- **Clock Mode: whose calendar each event is from.** When a display has more than one calendar on, each upcoming event in Clock Mode now has a small dot in its calendar's color and the calendar's short name after the title, such as *Mia* for "Mia's Calendar" or *Family*. On a phone the name sits under the title, so the title keeps its room. With just one calendar on, Clock Mode looks the same as before.
+
+## 2.13.7
+
+- **Clock Mode: Tap anywhere to close.** A new switch in *Settings → Clock Mode*, off unless you turn it on. If you have quick actions, the first tap still only shows the buttons, so a tap in the dark never presses anything; the next tap anywhere outside the buttons closes Clock Mode. With no quick actions, a single tap closes it. Taps on the row of buttons at the bottom, including the gaps between them, never close it. The setting comes along when you export a display's settings.
+
+## 2.13.6
+
+- **Settings → Pages & Rooms no longer repeats itself.** The Quick Setup card used to come first, with a row for pages, rooms and devices that opened the same page and room switches shown right below it. The card now sits at the bottom, and its first row is just **Devices**: it says how many are on, and **Adjust** opens only the devices, grouped by room and kind. **Preset** stays in the same card and still reviews pages, rooms and devices together. Nothing a display shows changes.
+
 ## 2.13.5
 
 - **Mini: the two temperatures say which is which.** On the Mini layout, the strip beside the clock now has a small *Outside* above the outdoor temperature and *Inside* above the indoor one, matching the labels on every other layout. The strip stays the same height, so nothing else moves. Phones already had these labels.

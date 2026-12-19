@@ -2,9 +2,11 @@
 import {icon} from './icons.js';
 import {esc, entityIcon} from './html.js';
 import {clockParts, timeText, whenText} from '../core/time.js';
-import {CLOCK_IDLE, CLOCK_MAX_ACTIONS, LIGHTS_OFF, clockActions} from '../core/clock.js';
+import {CLOCK_IDLE, CLOCK_MAX_ACTIONS, LIGHTS_OFF, TIMER_ACTION, clockActions} from '../core/clock.js';
+import {clockTimers} from './timers.js';
 import {hasService} from '../core/profiles.js';
 import {itemName} from './arrange.js';
+import {calendarMark, severalCalendars} from './calmark.js';
 import {weatherIcon, weatherLabel, alarmFor} from './home.js';
 
 const MAX_EVENTS = 3;
@@ -28,14 +30,23 @@ export function clockFace(ctx) {
   // The same calendars as Home's Up next: the ones on for this display, and none with the Calendar page off.
   const max = ctx.layout.tiny ? 1 : ctx.layout.name === 'mini' ? 2 : MAX_EVENTS;
   const evs = c.events && hasService(p, 'calendar') ? (ctx.events || []).filter(e => e.end > now).slice(0, max) : [];
+  const several = evs.length > 0 && severalCalendars(ctx.m || {}, p);
   return `<div class="ck-time num">${clockParts(now, use24).time}</div>
     ${sub ? `<div class="ck-sub">${sub}</div>` : ''}
-    ${evs.length ? `<div class="ck-events">${evs.map(e => `<div data-key="ck-${esc(e.key)}"><span class="num">${esc(whenText(e, now, use24))}</span><b>${esc(e.title)}</b></div>`).join('')}</div>` : ''}`;
+    ${clockTimers(ctx)}
+    ${evs.length ? `<div class="ck-events">${evs.map(e => clockEvent(e, now, use24, several)).join('')}</div>` : ''}`;
+}
+
+// One event: its time and title, and with several calendars on, whose calendar it's from (a dot and a short name).
+function clockEvent(e, now, use24, several) {
+  const mark = several ? calendarMark(e) : null;
+  return `<div data-key="ck-${esc(e.key)}"><span class="num">${esc(whenText(e, now, use24))}</span>${mark ? mark.dot : ''}<b>${esc(e.title)}</b>${mark ? mark.tag : ''}</div>`;
 }
 
 /** A quick action's name and icon, or null when it isn't available here (no Home room, or the entity is gone). */
 function actionItem({m, p}, id) {
   if (id === LIGHTS_OFF) return m.rooms[p.room]?.lights.length ? {id, name: 'Lights off', icon: icon('power')} : null;
+  if (id === TIMER_ACTION) return p.timersOn === false ? null : {id, name: 'Timer', icon: icon('clock')};
   const e = m.entities[id];
   return e ? {id, e, name: itemName(m, id), icon: entityIcon(e)} : null;
 }
@@ -43,7 +54,7 @@ export function clockActionItems(ctx) { return clockActions(ctx.p.clock).map(id 
 
 /** The buttons along the bottom, shown after a tap: the quick actions, then the way out. */
 export function clockControls(ctx) {
-  return `${clockActionItems(ctx).map(({id, e, name, icon: ic}) => `<button class="${e?.on ? 'on' : ''}" data-act="${id === LIGHTS_OFF ? 'clock-lights-off' : 'run'}" data-id="${esc(id)}" data-key="cka-${esc(id)}" ${e && !e.available ? 'disabled' : ''}>${ic}<span>${esc(name)}</span></button>`).join('')}
+  return `${clockActionItems(ctx).map(({id, e, name, icon: ic}) => `<button class="${e?.on ? 'on' : ''}" data-act="${id === LIGHTS_OFF ? 'clock-lights-off' : id === TIMER_ACTION ? 'clock-timer' : 'run'}" data-id="${esc(id)}" data-key="cka-${esc(id)}" ${e && !e.available ? 'disabled' : ''}>${ic}<span>${esc(name)}</span></button>`).join('')}
     <button class="ck-exit" data-act="clock-exit" data-key="ck-exit">${icon('x')}<span>Exit Clock Mode</span></button>`;
 }
 
@@ -69,7 +80,7 @@ export function clockCard(ctx) {
   const when = c.from === c.to ? 'All day' : `${clockTimeText(c.from, use24)} to ${clockTimeText(c.to, use24)}${c.from > c.to ? ' the next day' : ''}`;
   const calOff = !hasService(p, 'calendar') || !m.calendars.length;
   return `<section class="card" data-key="clock-card">
-        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? 'More, then Clock Mode' : 'the frog icon'} on any page</span></div><button class="chip" data-act="clock">${icon('moon')}Open now</button></div>
+        <div class="set-row inline"><div><b>Open Clock Mode</b><span>Or tap ${ctx.layout.name === 'phone' ? (ctx.p.navScroll ? 'the moon at the top of Home' : 'More, then Clock Mode') : 'the frog icon'} on any page</span></div><button class="chip" data-act="clock">${icon('moon')}Open now</button></div>
         <div class="set-row"><div><b>Use as screensaver</b><span>${saver}</span></div>
           <div class="seg">${CLOCK_IDLE.map(v => `<button data-act="clock-set" data-k="idle" data-v="${v}" aria-pressed="${c.idle === v}">${idleWords(v)}</button>`).join('')}</div></div>
         ${clockSwitch('schedule', c.schedule, 'Schedule', c.schedule ? `${when} · if you close it early, it returns after 5 min without a tap` : 'Off · opens and closes Clock Mode at set times')}
@@ -81,6 +92,7 @@ export function clockCard(ctx) {
         ${clockSwitch('weather', c.weather, 'Weather', 'The temperature and conditions outside')}
         ${clockSwitch('events', c.events, 'Upcoming events', calOff ? 'None to show · the Calendar page is off, or there are no calendars' : 'From the calendars on for this display')}
         <div class="set-row inline"><div><b>Quick actions</b><span>${acts.length ? esc(acts.map(a => a.name).join(' · ')) : 'None'} · tap the clock to show them</span></div><button class="chip" data-act="clock-actions">${icon('plus')}Choose</button></div>
+        ${clockSwitch('tapClose', c.tapClose, 'Tap anywhere to close', !c.tapClose ? 'Off · close it with Exit Clock Mode' : acts.length ? 'The first tap shows the buttons, the next one outside them closes · the buttons never close it' : 'One tap closes it · there are no quick actions to show')}
       </section>
       <section class="card">
         <div class="card-h"><h3>Screen</h3></div>
@@ -92,7 +104,12 @@ export function clockCard(ctx) {
 /** What Home's shortcut picker shows when it's choosing quick actions: its own title and count, and the built-in Lights off first. */
 export function clockPicker(m, p) {
   const chosen = clockActionItems({m, p}).map(a => a.id);
-  return {title: 'Clock Mode quick actions', note: `<b>${chosen.length}</b> of up to ${CLOCK_MAX_ACTIONS}`, lead: lightsOffPick(m, p, chosen)};
+  return {title: 'Clock Mode quick actions', note: `<b>${chosen.length}</b> of up to ${CLOCK_MAX_ACTIONS}`, lead: lightsOffPick(m, p, chosen) + timerPick(chosen)};
+}
+
+function timerPick(chosen) {
+  const on = chosen.includes(TIMER_ACTION);
+  return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${TIMER_ACTION}"><span class="ic">${icon('clock')}</span><span style="min-width:0"><b>Timer</b><small>Leaves Clock Mode and opens the Timer</small></span><span class="st">${on ? icon('check') : ''}</span></button>`;
 }
 
 function lightsOffPick(m, p, chosen) {

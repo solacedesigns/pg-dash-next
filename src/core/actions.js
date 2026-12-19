@@ -1,7 +1,7 @@
 // Every tap on the dashboard becomes one or more Home Assistant service calls, described here as data:
 // {domain, service, data}. Pure functions, so what each control does is unit-tested.
 
-import {convertTemp} from './units.js';
+import {convertTemp, climateGrid} from './units.js';
 
 const call = (domain, service, data) => ({domain, service, data});
 
@@ -60,8 +60,8 @@ export function fanStep(e) { return e.on && e.speeds && e.percentage != null ? M
  * "All off" for a room: every light and fan that is on. Groups are skipped when their members are listed,
  * so nothing is switched twice. Returns the calls plus an undo snapshot.
  */
-export function roomOffCalls(model, roomId, only = null) {
-  const room = model.rooms[roomId];
+/** `room`: a Custom Home room (spaceRoom()) isn't in model.rooms, so it's passed in. */
+export function roomOffCalls(model, roomId, only = null, room = model.rooms[roomId]) {
   if (!room) return {calls: [], undo: []};
   // `only`: the ids this display shows for the room (hidden devices are left alone).
   const ids = [...room.lights, ...room.fans].filter(id => !only || only.includes(id)).map(id => model.entities[id]).filter(e => e?.available && e.on && !e.members);
@@ -128,23 +128,40 @@ export const setpointGap = e => Math.max(e.step, e.unit === 'C' ? 0.5 : 1);
 
 /**
  * One +/− tap on a setpoint. `which` is 'low', 'high' or 'target'. Everything on `e`, and the patch returned for it, is in the
- * thermostat's own unit. On a display showing the other unit a tap moves what's shown by one step there (1 °F or 0.5 °C), to the
- * nearest setting the thermostat has. Stays within its limits, and keeps heat below cool.
+ * thermostat's own unit. The tap moves what's shown by one step there (climateGrid(): the thermostat's step, 1 °F or 0.5 °C on a
+ * display showing the other unit, or the Temperature steps pick), to the nearest setting the thermostat has. Stays within its limits,
+ * and keeps heat below cool.
  */
 export function bumpSetpoint(e, which, delta, gap = setpointGap(e)) {
   const tidy = v => Math.round(v * 1000) / 1000, snap = v => tidy(Math.round(v / e.step) * e.step), clampT = v => Math.min(e.max, Math.max(e.min, v));
   const cur = e[which] ?? e.current ?? (e.unit === 'C' ? 21 : 70);
+  const same = !e.show || e.show === e.unit, to = same ? e.unit : e.show, grid = climateGrid(e);
   let v = snap(cur + delta * e.step);
-  if (e.show && e.show !== e.unit) {
-    const grid = e.show === 'C' ? 0.5 : 1, shown = Math.round(convertTemp(cur, e.unit, e.show) / grid) * grid;
-    const to = snap(convertTemp(shown + delta * grid, e.show, e.unit));
-    v = (to - cur) * delta > 0 ? to : v;   // a coarse thermostat still moves by a step of its own
+  if (!same || grid !== e.step) {
+    const shown = Math.round(convertTemp(cur, e.unit, to) / grid) * grid;
+    const next = snap(convertTemp(shown + delta * grid, to, e.unit));
+    v = (next - cur) * delta > 0 ? next : v;   // a coarse thermostat still moves by a step of its own
+    if (same) gap = Math.max(gap, grid);
   }
   v = clampT(v);
   // Against the other setpoint: stop short of it, and never jump the other way because the two were already closer than this.
   if (which === 'low') { const top = Math.max(e.min, tidy((e.high ?? e.max) - gap)); return {low: v > top ? (delta > 0 ? Math.max(cur, Math.min(v, top)) : v) : v}; }
   if (which === 'high') { const floor = Math.min(e.max, tidy((e.low ?? e.min) + gap)); return {high: v < floor ? (delta < 0 ? Math.min(cur, Math.max(v, floor)) : v) : v}; }
   return {target: v};
+}
+
+/**
+ * A setpoint dragged on the dial to `shown` (in the unit shown): snapped to the step shown, then to a setting the thermostat has,
+ * within its limits. Heat stops short of cool and cool short of heat, by setpointGap(), so the two knobs never cross.
+ */
+export function dragSetpoint(e, which, shown, gap = setpointGap(e)) {
+  const tidy = v => Math.round(v * 1000) / 1000;
+  const same = !e.show || e.show === e.unit, to = same ? e.unit : e.show, grid = climateGrid(e);
+  if (same) gap = Math.max(gap, grid);
+  let v = tidy(Math.round(convertTemp(Math.round(shown / grid) * grid, to, e.unit) / e.step) * e.step);
+  if (which === 'low' && e.high != null) v = Math.min(v, tidy(e.high - gap));
+  if (which === 'high' && e.low != null) v = Math.max(v, tidy(e.low + gap));
+  return {[which]: Math.min(e.max, Math.max(e.min, v))};
 }
 
 export function hvacModeCalls(e, mode) { return [call('climate', 'set_hvac_mode', {entity_id: e.id, hvac_mode: mode})]; }

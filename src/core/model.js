@@ -83,6 +83,15 @@ export function openingName(name) {
     .replace(/\s+/g, ' ').trim().replace(/\b(\w+)( \1\b)+/gi, '$1') || name;
 }
 
+/** Home Assistant labels that say what a door or window sensor is on, for every display: matched by name, any case. */
+export const CONTACT_LABELS = {'outside door': 'outside', 'inside door': 'inside', window: 'window', 'not a door': 'none'};
+
+/** What an entity's labels say it's on (CONTACT_KINDS), or null. `names` maps label id → name. */
+export function labelKind(labelIds, names) {
+  for (const l of labelIds || []) { const k = CONTACT_LABELS[String(names.get(l) ?? l).trim().toLowerCase().replace(/[_-]+/g, ' ')]; if (k) return k; }
+  return null;
+}
+
 /** 'outside' (a way into the house), 'window', 'inside' (room doors, closets) or null (not part of the house). */
 export function openingKind(id, name, deviceClass) {
   if (NOT_HOUSE_OPENING.test(`${id} ${name}`)) return null;
@@ -118,7 +127,7 @@ export function buildModel(ha, opts = {}) {
   const placed = opts.placed || {}, chosenSensors = opts.roomSensors || {}, contactKinds = opts.contactKinds || {}, units = opts.units || {};
   const keep = new Set([...Object.values(chosenSensors), ...(opts.keep || [])]);
   const devices = new Map((ha.devices || []).map(d => [d.id, d]));
-  const registry = new Map((ha.entities || []).map(e => [e.entity_id, e]));
+  const registry = new Map((ha.entities || []).map(e => [e.entity_id, e])), labelNames = new Map((ha.labels || []).map(l => [l.id, l.name]));
   const cars = vehicleDevices(ha.states || {}, ha.entities, opts.vehicleKinds), vehicles = {};
   const unseen = new Set(Object.entries(opts.hiddenSensors || {}).flatMap(([r, ids]) => ids.map(id => `${r}|${id}`)));
   const floors = [...(ha.floors || [])].sort((a, b) => (a.level ?? 99) - (b.level ?? 99));
@@ -126,6 +135,8 @@ export function buildModel(ha, opts = {}) {
   const rooms = {};
   for (const a of ha.areas || []) rooms[a.area_id] = {
     id: a.area_id, name: a.name, floor: a.floor_id || null, icon: a.icon || null,
+    // The photo set in the area's settings in Home Assistant (/api/image/serve/…, which needs no sign-in, or an outside link).
+    picture: typeof a.picture === 'string' && a.picture ? a.picture : null,
     // Renamed areas keep their original id ("office" → "Library"); entity names often still use it.
     names: [...new Set([a.name, idToName(a.area_id), ...(a.aliases || [])])],
     lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {},
@@ -198,7 +209,7 @@ export function buildModel(ha, opts = {}) {
         target: num(a.temperature), low: num(a.target_temp_low), high: num(a.target_temp_high), modes: a.hvac_modes || [],
         fanMode: a.fan_mode || null, fanModes: a.fan_modes || [], preset: a.preset_mode || null,
         // Every temperature here is in Home Assistant's unit (`unit`), as it expects them back. `show` is the unit this display shows.
-        unit: units.ha || 'F', show: units.temp || units.ha || 'F',
+        unit: units.ha || 'F', show: units.temp || units.ha || 'F', pick: units.step || null,
         step: num(a.target_temp_step) || (units.ha === 'C' ? 0.5 : 1), min: num(a.min_temp) ?? (units.ha === 'C' ? 7 : 45), max: num(a.max_temp) ?? (units.ha === 'C' ? 35 : 95),
         humidity: num(a.current_humidity), activity: hvacActivity(s.state, a)};
       room?.climate.push(id);
@@ -252,10 +263,12 @@ export function buildModel(ha, opts = {}) {
         forecast: !!(a.supported_features & 3), hourly: !!(a.supported_features & 2), room: roomId, device: reg.device_id || null});
       continue;
     } else if (domain === 'binary_sensor' && HOUSE_CONTACTS.has(a.device_class)) {
+      // This display's choice wins, then a label in Home Assistant (shared by every display), then the guess from the name.
       const guess = openingKind(id, a.friendly_name || id, a.device_class), set = CONTACT_KINDS.includes(contactKinds[id]) ? contactKinds[id] : null;
-      const kind = set === 'none' ? null : set || guess;
+      const labeled = labelKind(reg.labels, labelNames), pick = set || labeled || guess;
+      const kind = pick === 'none' ? null : pick;
       const label = aliases[id] || openingName(fullName);
-      contacts.push({id, name: label, room: base.room, device: base.device, available: base.available, guess, set, kind});
+      contacts.push({id, name: label, room: base.room, device: base.device, available: base.available, guess, labeled, set, kind});
       if (!kind) continue;
       item = {...base, kind: 'opening', where: kind, set: !!set, name: label, fullName: label, open: s.state === 'on',
         since: Date.parse(s.last_changed || '') || null};

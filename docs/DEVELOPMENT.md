@@ -31,7 +31,7 @@ Commit `dist/pg-dash-next.js` with the sources: the demo uses it, the Marketplac
 ## Principles
 
 - **Nothing household-specific in code.** Rooms, devices and names come from Home Assistant's areas, floors, and device and entity registries. Tests and the demo use fictional houses only.
-- **Everything is per display.** Renaming, moving and hiding are saved in the display's profile and never change Home Assistant.
+- **Everything is per display.** Renaming, moving and hiding are saved in the display's profile and never change Home Assistant. The one exception is *Also move it in Home Assistant* in the room picker (`_moveInHa()` in `src/index.js`): admins only, after asking.
 - **Browser support is in** [Browsers and displays](BROWSERS-AND-DISPLAYS.md), with a short table in the README: Chrome and Android WebView 111, Safari and iOS 16.4. The newest features in use are `color-mix()` (Chrome 111, Safari 16.2), container units and `:has()` (Chrome 105) and the separate `translate` and `scale` properties (Chrome 104). Those minimums come from the features, not from testing on those versions, so don't describe them as tested. Check support before using anything newer, and update both if it raises a minimum. There are no fallbacks for older engines. Settings → About shows each display's browser.
 - **Safety rules are tested:** an unanswering lock is never shown as locked; unlocking, opening, arming and disarming ask first unless that display switched it off (`confirmSecurity`); a tablet's own screen light and front camera are never treated as room devices; dual setpoints keep heat below cool by `setpointGap()`; a garage, gate or door never moves on a tap.
 
@@ -46,6 +46,7 @@ Settings is `src/ui/settings.js`: `SETTINGS_PAGES` lists every section with its 
 ## Adding, correcting and locking
 
 - **Corrections live in the profile:** `placed` (entity → area, or `''` for no room), `roomSensors` (`"<area>|temperature"` → sensor) and `contactKinds` (door sensor → `outside`, `window`, `inside` or `none`). `buildModel()` takes them as options, so the model is rebuilt when one is saved (`MODEL_SETTINGS` in `src/index.js`).
+- **Custom Home room** is `src/core/spaces.js`: `profile.spaces` (a list; Home uses the first), drawn as a virtual room `pg~<id>` that stays out of `m.rooms`. Look a room up with `roomOf()` wherever a space can turn up (the room card, its panel, All off).
 - **Find a Device** is `src/core/finder.js`. `whereIs()` gives each entity's status and what fixes it. If PG Dash starts or stops showing a kind of entity, update it there too.
 - **Units:** the model holds temperatures already converted for this display, except thermostats, which keep Home Assistant's values so commands stay exact. Draw those with `shownClimate()` (`src/core/units.js`).
 - **Interface lock:** an action that changes the dashboard goes in `LOCKED_ACTS` (`src/core/lock.js`). `_act()` in `src/index.js` refuses those while locked, whatever offered them.
@@ -59,6 +60,8 @@ A display's theme is `profile.skin` (`SKINS` in `src/core/profiles.js`), set on 
 To add one: add its id to `SKINS`, its name and small drawing to `SKIN_INFO` in `src/ui/settings.js`, and a stylesheet like `src/ui/starship-styles.js` to the end of `CSS` in `src/ui/styles.js`. Give the shared variables new values first, then repaint what's left. Scope every rule to `.pg[data-skin=<id>]`, and leave sizes and layouts alone.
 
 If something moves behind the cards, add the theme to `MOVING_SKINS` too, which shows Background motion and runs the slow-display check. Movement must stop for every `data-motion` except `on`, under an open panel and in Clock Mode, and the theme must look finished as a still picture. Steampunk does it in CSS with the wallpaper's own elements; Synthwave draws on a canvas (`src/ui/synthwave-scene.js`) that requests no frames while still.
+
+Keep the main file small as themes grow: a theme that's only styles, under about 10 KB gzipped, goes in the main file as above. A theme with pictures, or anything bigger, goes in its own file, loaded only when a display picks it (see `docs/THEME-FILES.md`). Theme files never carry script: motion that needs code lives in the core.
 
 ## Device profile
 
@@ -81,7 +84,7 @@ Resets and imports both go through the store's `replace()`, which dates the new 
 
 The hosted demo is at <https://power-geek-tech.github.io/pg-dash-next/demo/>. `.github/workflows/pages.yml` publishes `demo/` and `dist/` to GitHub Pages from `main`, so it always runs the committed build. A new service call in `src/core/actions.js` needs a handler in `demo/mock-ha.js`. Use made-up names and drawings only; the page's content security policy blocks outside connections.
 
-To run it locally, serve the repository with any static server and open `/demo/`. With no options it opens on first-run setup; any option starts from a finished display. Query options: `setup=0`, `layout=auto|wide|compact|mini|portrait|phone`, `skin=flat|studio|starship|synthwave|steampunk`, `theme=dark|light`, `accent=blue|sky|mint|iris|coral|amber`, `tint=auto|red|green|blue|purple|neutral`, `room=<area id>|none`, `view=<page>`, `bar=0` (hides the demo's own bar).
+To run it locally, serve the repository with any static server and open `/demo/`. With no options it opens on first-run setup; any option starts from a finished display. Query options: `setup=0`, `layout=auto|wide|compact|mini|portrait|phone`, `skin=flat|studio|starship|synthwave|steampunk`, `theme=dark|light`, `accent=blue|sky|mint|iris|coral|amber`, `tint=auto|red|green|blue|purple|neutral`, `room=<area id>|none`, `view=<page>`, `tiles=large|short|photos`, `color=neutral|kind`, `space=1` (a Custom Home room named Doors; use with `room=none`), `cams=N` (N cameras, up to 16), `nav=more` (a phone's fixed bar with More), `dock=top|bottom|left|right` (a phone's bar), `bar=0` (hides the demo's own bar).
 
 The README stays short: what PG Dash is, installing it, and links. Details go in the guide for their subject in `docs/`, listed under *Guides* in the README.
 
@@ -92,6 +95,18 @@ PLAYWRIGHT=/path/to/playwright-core/index.mjs node scripts/screenshots.mjs [name
 ```
 
 It needs a Playwright Chromium (set `CHROMIUM=/path/to/chrome` if it isn't Playwright's default) and converts to WebP when ImageMagick is installed.
+
+## Performance and long runs
+
+A change in Home Assistant rebuilds the model, which reads every entity: on a home with about 3,700 entities that's about 74 ms on a tablet-speed CPU. `src/core/churn.js` decides how soon each change rebuilds: at most once a second for anything switched, opened or locked, and for doors, windows and motion; within 5 s for a plain `sensor.*` reading; and at the next 15-second redraw for a hidden, config or diagnostic sensor the model doesn't keep (`_shows()` in `src/index.js`). The registries reload on Home Assistant's registry events, 10 s after the last one, with a 6-hour fallback (every 30 minutes where those events can't be subscribed to). A card taken off the page stops its subscriptions (`_unwatch()`) and starts them again when it comes back (`_watch()`).
+
+`scripts/soak.mjs` runs the demo for a long time with a busy, large home and reports rebuilds, redraws and page changes per minute, memory, open subscriptions and console messages, then removes and adds the card 50 times. Serve the repository on port 8765 first; the options are at the top of the script.
+
+```sh
+PLAYWRIGHT=/path/to/playwright-core/index.mjs MIN=30 node scripts/soak.mjs
+```
+
+The demo's `connection.liveSubscriptions()` counts open subscriptions, and `connection.fireEvent(type)` sends a registry event.
 
 ## Releasing
 

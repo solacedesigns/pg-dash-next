@@ -24,6 +24,33 @@ export const PHONE_CSS = `
 .pg[data-layout=phone] .navbtn .pill svg.i{width:21px;height:21px}
 .pg[data-layout=phone] .navbtn .dot{top:5px;right:calc(50% - 21px)}
 .pg[data-layout=phone] .navbtn.bell.alerting .pill{color:var(--bad)}
+/* ── scrolling navigation (navScroll): every page in one sliding row, each button a fifth of the bar as before, so the bar keeps its size.
+   The indicator is a 3px pill in the bar's own bottom padding (beside it in a column): its length is how much fits, its place where you are.
+   A page out of view that needs attention puts a red dot at that end. ── */
+.pg[data-layout=phone][data-navscroll] .navscroll{display:flex;flex:1 1 auto;min-width:0;min-height:0;align-self:stretch;overflow:auto;scrollbar-width:none;overscroll-behavior:contain;scroll-snap-type:x mandatory}
+.pg[data-layout=phone][data-navscroll] .navscroll::-webkit-scrollbar{display:none}
+.pg[data-layout=phone][data-navscroll] .navscroll>.navbtn{flex:0 0 20%;scroll-snap-align:start}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .rail{overflow:hidden}
+.pg[data-layout=phone][data-navscroll] .navscroll>.navbtn:first-child{margin-left:auto}
+.pg[data-layout=phone][data-navscroll] .navscroll>.navbtn:last-child{margin-right:auto}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll>.navbtn:first-child{margin:auto 0 0}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll>.navbtn:last-child{margin:0 0 auto}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll{flex-direction:column;gap:8px;scroll-snap-type:y mandatory;padding:0}
+.pg[data-layout=phone][data-navscroll]:not([data-bar]) .navscroll>.navbtn{flex:none}
+.pg[data-layout=phone] .navind{display:none;position:absolute;left:0;right:0;bottom:1px;height:3px;pointer-events:none}
+.pg[data-layout=phone] .navind[data-over]{display:block}
+.pg[data-layout=phone] .navind>b{position:absolute;left:30%;right:30%;top:0;bottom:0}
+.pg[data-layout=phone] .navind>b>s{position:absolute;top:0;bottom:0;left:calc(var(--a,0) * 100%);width:calc(var(--w,1) * 100%);border-radius:2px;background:var(--ink3,var(--ink2));opacity:.55}
+.pg[data-layout=phone] .navind::before,.pg[data-layout=phone] .navind::after{content:'';display:none;position:absolute;top:-1px;width:5px;height:5px;border-radius:50%;background:var(--bad)}
+.pg[data-layout=phone] .navind::before{left:24px}
+.pg[data-layout=phone] .navind::after{right:24px}
+.pg[data-layout=phone] .navind:is([data-flag=start],[data-flag=both])::before,.pg[data-layout=phone] .navind:is([data-flag=end],[data-flag=both])::after{display:block}
+.pg[data-layout=phone]:not([data-bar]) .navind{left:auto;right:2px;top:0;bottom:0;width:3px;height:auto}
+.pg[data-layout=phone][data-dock=left] .navind{right:auto;left:calc(2px + var(--sal))}
+.pg[data-layout=phone]:not([data-bar]) .navind>b{left:0;right:0;top:30%;bottom:30%}
+.pg[data-layout=phone]:not([data-bar]) .navind>b>s{left:0;right:0;width:auto;top:calc(var(--a,0) * 100%);height:calc(var(--w,1) * 100%)}
+.pg[data-layout=phone]:not([data-bar]) .navind::before{left:-1px;top:14px}
+.pg[data-layout=phone]:not([data-bar]) .navind::after{left:-1px;right:auto;top:auto;bottom:14px}
 .pg[data-layout=phone] #toasts{bottom:calc(84px + var(--sab));width:calc(100% - 24px)}
 .pg[data-layout=phone] .toast{max-width:100%}
 .pg[data-layout=phone] .arrange-bar{bottom:calc(84px + var(--sab))}
@@ -49,6 +76,10 @@ export const PHONE_CSS = `
 
 /* ── Home: greeting, glance, attention, then the controls ── */
 .phone-home{display:flex!important;flex-direction:column;gap:var(--gap)}
+/* The page scrolls, so every card keeps its own height. Shrinking (or Shortcuts' flex:1) let a card fall below its content
+   when the column got a set height, and the next card drew over it. */
+.pg[data-layout=phone] .phone-home>*{flex:none!important}
+.pg[data-layout=phone] .phone-home>.upd-chip{align-self:flex-start;margin:0}
 .ph-head{display:flex;align-items:center;gap:12px;padding:4px 6px 2px}
 .ph-hi{flex:1;min-width:0}
 .ph-hi h1{margin:0;font-size:25px;font-weight:650;letter-spacing:-.02em;line-height:1.15}
@@ -57,9 +88,9 @@ export const PHONE_CSS = `
 .ph-tools .vmic{margin:0;width:44px;height:44px}
 .ph-rows{display:flex;flex-direction:column;gap:8px}
 .ph-row{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 12px 8px 8px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);text-align:left;color:inherit;font:inherit}
-.ph-row .ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--track);color:var(--ink2)}
 .ph-row.ph-ok .ic{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
-.status+.ph-rows,.ph-all+.ph-rows{margin-top:8px}
+.ph-row .ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--track);color:var(--ink2)}
+.status+.ph-rows,.ph-all+.ph-rows,.ph-rows+.ph-rows{margin-top:8px}
 .ph-row.lit .ic{background:rgba(var(--glow),.18);color:var(--accent)}
 .ph-row .t{flex:1;min-width:0}
 .ph-row b{display:block;font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -122,6 +153,13 @@ export const PHONE_CSS = `
 .pg[data-layout=phone] .rc .ric{width:36px;height:36px;border-radius:12px}
 .pg[data-layout=phone] .rc b{font-size:15px;padding-top:10px}
 .pg[data-layout=phone] .rc small{font-size:12px;line-height:1.3}
+.pg[data-layout=phone] .rooms:is([data-tiles=short],[data-tiles=photos]){grid-auto-rows:minmax(56px,auto)}
+.pg[data-layout=phone] .rc.short{min-height:56px;padding:8px 11px;column-gap:9px;border-radius:16px}
+.pg[data-layout=phone] .rc.short .ric{width:32px;height:32px;border-radius:10px}
+.pg[data-layout=phone] .rc.short{grid-template-areas:"ic b t" "ic s s"}
+.pg[data-layout=phone] .rc.short b{font-size:14px;padding:0;white-space:normal;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.pg[data-layout=phone] .rc.photo{min-height:0}
+.pg[data-layout=phone] .sh-row{grid-template-columns:auto minmax(0,1fr);row-gap:2px}.pg[data-layout=phone] .sh-row span{grid-column:2;white-space:normal}
 .pg[data-layout=phone] .floor-h{flex-wrap:wrap}
 .pg[data-layout=phone] .tstat .dial{width:min(250px,100%);margin-left:auto;margin-right:auto}
 .pg[data-layout=phone] .cam:first-child{min-height:220px}
@@ -159,4 +197,10 @@ export const PHONE_CSS = `
 .more-list .page-row.warn .ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
 .more-list .page-row.warn small{color:var(--bad)}
 .pg[data-layout=phone][data-motion=static] #sheet-root .sheet{animation:none}
+/* Clock Mode events with whose calendar they're from: the short name goes under the title, so the title keeps the width */
+.pg[data-layout=phone] .ck-events>div{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:0 16px;align-items:baseline}
+.pg[data-layout=phone] .ck-events .cal-dot{margin-right:-8px}
+.pg[data-layout=phone] .ck-events{gap:12px}
+.pg[data-layout=phone] .ck-events>div>b{line-height:1.2}
+.pg[data-layout=phone] .ck-events .cal-tag{grid-column:3;max-width:none;line-height:1.2}
 `;

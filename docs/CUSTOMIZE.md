@@ -8,16 +8,18 @@ Move, rename and hide things, and choose what Home shows. Jump to: [Shortcuts](#
 
 Press and hold any tile, shortcut, room, player, thermostat, lock, door or camera for one menu. It sinks in slightly while you hold it:
 
-- its own actions (toggle, run, unlock, open the camera);
+- its own actions (toggle, run, unlock, watch the camera's live video);
+- its on/off settings for this display, each a row with a switch like the ones in Settings: **On Home's shortcuts** (lights, fans, switches, scenes and scripts), **Show on Home** (speakers and TVs) and **Live view** (a camera on Security). The menu stays open, so you see the switch change;
 - **Rename**, **Move** and **Hide**, saved for this display and this section only;
+- **Move to another room** (lights, switches, fans, shades, scenes and sensors), the same room picker as *Find a Device → Change its room*. It moves it on this display only. A Home Assistant administrator also sees **Also move it in Home Assistant**: with it on, PG Dash asks first, then changes the room in Home Assistant itself, so every dashboard, automation and voice assistant that uses rooms sees it. If the device has other entities, you choose between *the whole device* (they move too, and they're named) and *just this one*. If Home Assistant refuses, nothing changes;
 - **More settings**, which opens Home Assistant's own panel for it;
 - at the very bottom, in small faint text, its Home Assistant entity ID (such as `light.kitchen_island`, or `area: kitchen` for a room), for telling devices apart when troubleshooting. Tap it to copy it. The light, fan and shade popups end with it too. Lists of devices to choose from (a room's sensor, *Volume from*, *Play together*, speakers and TVs, shortcuts, Find a Device, the Outside and Inside sources, hidden items) show each row's ID at its right end, or under its name on small screens. **Settings → This Device → Show entity IDs in menus** turns all of them off.
 
-Home Assistant's own names and areas are never changed. Hidden items come back from the arranging bar or **Settings → Hidden Items**.
+Home Assistant's own names and areas are never changed, except by *Also move it in Home Assistant* above. Hidden items come back from the arranging bar or **Settings → Hidden Items**.
 
 ## Shortcuts
 
-Home has a shortcuts panel for scripts, scenes, lights, switches, toggles and buttons you use every day. Tap **Add +** to pick the first ones from a searchable list. For more, press and hold the panel or any shortcut and choose **Add more shortcuts**, or hold any device and choose **Add to shortcuts**. **Rearrange shortcuts** in the panel's menu lets you drag them into order, remove them or add more.
+Home has a shortcuts panel for scripts, scenes, lights, switches, toggles and buttons you use every day. Tap **Add +** to pick the first ones from a searchable list. For more, press and hold the panel or any shortcut and choose **Add more shortcuts**, or hold any device and switch on **On Home's shortcuts**. **Rearrange shortcuts** in the panel's menu lets you drag them into order, remove them or add more.
 
 ## Layouts
 
@@ -30,6 +32,8 @@ The layout is chosen from the screen's size, so rotation just works. Each displa
 | Mini | Landscape, under 560 tall | 5–8″ smart displays (960 × 480, 853 × 533) |
 | Portrait | Upright, 560 wide or more | Upright 8–10″ tablets (800 × 1280) |
 | Phone | Upright, under 560 wide, or chosen in Settings | Phones, in the Companion app or a browser |
+
+On Mini, popups are sized for the small screen with the page still showing around them: menus, lists and questions are narrow, and panels full of controls (a light, fan, shade, room or history) are wider. The weather, browsing media and a person's page still fill the screen. Under 400 tall (the *tiny* Mini, such as a 5″ display), popups are a little tighter still. Press-and-hold menus are only as wide as their rows on every layout except the phone, where they rise from the bottom. The Rooms page on Mini shows each room as one short row, so more of them fit. Security on Mini is one column: two cameras across the top, the rest three to a row, then the locks and the doors and windows.
 
 ## Arranging Home
 
@@ -51,11 +55,30 @@ Every other page can be rearranged too. Press and hold an open part of the page,
 | **Climate** | Each thermostat, and the list of rooms |
 | **Media** | The large player, and the list of speakers and TVs |
 | **Security** | The cameras, the summary, and each list of locks, doors and sensors |
-| **Calendar** | The month, and the events |
 | **Tasks** | Each to-do list |
 | **Alerts** | Issues in rooms, Home Assistant's own, and devices with no room |
 
+The Calendar page is one month (or one list), so it has nothing to rearrange.
+
 In landscape there are columns to drag between, and an empty one gives its space to the others. On an upright display or a phone, the blocks go in order from top to bottom. Each kind of layout keeps its own arrangement on that display, and **Standard layout** puts everything back.
+
+## Room cards
+
+**Settings → Rooms → Room tiles** picks the card's size. **Large**, the default, is a square tile for every room. **Short** is one row (icon, name, what's on, temperature), about half as tall, so more rooms fit. **Photos** shows the picture from each area's settings in Home Assistant (*Settings → Areas*): a room with one keeps the large tile with its photo behind the name, and every other room gets a short tile. A photo tile is exactly two short tiles tall, so each floor stays a tidy grid. Photos come straight from Home Assistant, which serves area pictures without a sign-in. On Mini, rooms are always one short row and a photo tile spans two. With **Short**, the room's popup is short too: its lights, fans, switches, shades, locks and doors are one-row tiles, and its speakers and TVs use the compact player row. Large and Photos keep the popup's full-size tiles.
+
+Each card on the Rooms page says what's going on in that room, in this order: an open door (red for a way into the house, amber for an inside door), an open window or garage door (red), then how many lights, fans and switches are on, *Playing*, and anything offline. With nothing on or open it says *All off*, and a room with nothing to turn on shows just its name and temperature. If there's too much for two lines, what's open and the lights stay and the rest becomes *+2 more*. Only lights make a card glow, and the page's heading still counts lights only.
+
+Switches count when they're on and shown in the room. To stop an always-on plug (a fridge, the network gear) being counted, press and hold it in the room and choose **Hide**. Scripts, scenes and helpers never count.
+
+## A Custom Home room
+
+A display that isn't in one room, such as a hallway tablet or a phone, can have a room card of its own instead. Choose **Custom (no single room)** as the Home room, in setup, in *Settings → This Device* or from the room card's **Change Home room**, and answer *What should this be called?* (*Garden*, *Doors* or *At a glance*, say).
+
+- **The card looks like a room's:** *This room* on top, with your name under it. Tap **Add devices** to fill it with lights, fans, switches, shades, locks, door and window sensors and garage doors from any room. It has a search, the same one as Find a Device, and buttons to show only one kind. Tap a device again to take it off, or press and hold it on the card and choose *Remove from this card*.
+- **Everything a room card does works here too:** *All off* for its lights and fans, moving, hiding and renaming its tiles, its panel, and *Add a speaker or TV*.
+- **The safety rules still apply.** A tap locks a lock, but unlocking asks first. A garage door only opens or closes from its panel, which asks. Door and window sensors only show whether they're open, and a tap shows their history.
+- **Rename it** from the card's press-and-hold menu or in Settings. Phones show it too, below *Around the house*.
+- Until it has a name or a device, Home looks the way it always did. Every other Home card is unchanged. Choosing a real room later keeps the custom card's name and devices for when you come back to it.
 
 ## Speakers and TVs
 
@@ -63,6 +86,7 @@ In landscape there are columns to drag between, and an empty one gives its space
 
 - **Add** lists every media player in Home Assistant, with a search. Home Assistant often has the same device several times, once for each integration, and PG Dash shows those as one player. Turn on a copy to give it a place of its own, then switch off the other one if you don't want both.
 - **Press and hold a name** for its exact entity ID, and those of its copies.
+- **The full player:** on Home and in a room's panel, tap a player's picture or what's playing to open all its controls in a popup: seek, shuffle and repeat, source, sound mode, grouping and Browse, for that one player. The buttons beside it (play, skip, Browse) still do just what they say. While a player is on and Home Assistant can turn it off, its card has a power button too. Speakers that can't be turned off, such as Sonos, don't get one.
 - **Volume from:** for a TV that plays through a sound bar or speaker, press and hold the TV and choose **Volume from**. Its card then shows and changes that one's volume, with its name beside the slider where there's room. While that one is off, the card goes back to the TV's own volume.
 - **Home's players follow the Home room,** and each room keeps the ones you chose for it. To change the Home room, press and hold the room's card on Home and choose **Change Home room**. The Mini layout has no room for players on Home; they're in the room's panel.
 

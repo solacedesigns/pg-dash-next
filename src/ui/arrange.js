@@ -29,7 +29,7 @@ export function sectionAttr(section) { return `data-section="${esc(section)}"`; 
 export function sectionLabel(m, section) {
   const [kind, arg] = section.split(':');
   if (kind === 'page') return PAGES.find(([id]) => id === arg)?.[1] || 'Page';
-  if (kind === 'room') return m.rooms[arg]?.name || 'Room';
+  if (kind === 'room') return m.rooms[arg]?.name || (arg?.startsWith('pg~') ? 'This room card' : 'Room');
   if (kind === 'scenes') return `${m.rooms[arg]?.name || 'Room'} scenes`;
   if (kind === 'rooms') return `Rooms · ${m.floors.find(f => f.id === arg)?.name || 'Other'}`;
   if (kind === 'sensors') return `${m.rooms[arg]?.name || 'Room'} sensors`;
@@ -49,7 +49,7 @@ export function itemName(m, id) {
 /** The floating bar shown while a section is being arranged. */
 export function arrangeBar(ctx) {
   const s = ctx.arrange;
-  if (!s) return '';
+  if (!s || s === 'dock') return '';   // the dock's icons: no bar, a tap outside the dock ends it
   const from = {'page:climate': 'thermostats', 'page:tasks': 'todos'}[s] || s;   // what a page's blocks are hidden from
   const n = s === 'shortcuts' || s === 'home-media' ? 0 : hiddenIn(ctx.p, from).length, hides = !s.startsWith('page:') || from !== s;
   return `<div class="arrange-bar" role="toolbar" aria-label="Arranging ${esc(sectionLabel(ctx.m, s))}">

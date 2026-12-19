@@ -6,6 +6,8 @@ export const CLOCK_IDLE = [0, 60, 120, 300, 600, 900, 1800];
 export const CLOCK_MAX_ACTIONS = 4;
 /** A built-in quick action: the Home room's lights off. The others are entities, as in Home's shortcuts. */
 export const LIGHTS_OFF = 'pg.lights_off';
+/** The Timer quick action: leaves Clock Mode and opens the Timer popup (ui/timers.js). */
+export const TIMER_ACTION = 'pg.timer';
 /** The schedule waits for this long without a tap before it opens, so it doesn't cover a display someone is using. */
 export const SCHEDULE_QUIET_MS = 60e3;
 /** Closed by hand during the schedule, Clock Mode stays away until the display has been left alone this long. */
@@ -13,7 +15,7 @@ export const SCHEDULE_RESUME_MS = 5 * 60e3;
 
 /** Screensaver and schedule are off until chosen, so a display with its own screensaver keeps it. `actions` null: automatic (Lights off). */
 export function defaultClock() {
-  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, actions: null};
+  return {idle: 0, schedule: false, from: '22:00', to: '06:00', date: true, weather: true, events: true, shift: true, dim: true, tapClose: false, actions: null};
 }
 
 const isTime = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -26,9 +28,20 @@ export function normalizeClock(c) {
   return {
     idle: CLOCK_IDLE.includes(+c.idle) ? +c.idle : d.idle,
     schedule: flag('schedule'), from: isTime(c.from) ? c.from : d.from, to: isTime(c.to) ? c.to : d.to,
-    date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'),
-    actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
+    date: flag('date'), weather: flag('weather'), events: flag('events'), shift: flag('shift'), dim: flag('dim'), tapClose: flag('tapClose'),
+    actions: Array.isArray(c.actions) ? [...new Set(c.actions.filter(x => x === LIGHTS_OFF || x === TIMER_ACTION || (typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x))))].slice(0, CLOCK_MAX_ACTIONS) : null,
   };
+}
+
+/**
+ * What a tap in Clock Mode does: 'close', 'reveal' (bring up the bottom row, pressing nothing) or 'press' (the row is up: the
+ * tap goes to what it landed on). `inRow`: the tap is inside the bottom row, gaps and grayed-out buttons included, which never
+ * closes. `ready`: the row has been up long enough to take a tap. With Tap anywhere to close, a tap outside the row closes once
+ * the row is up, or straight away when the row would only hold Exit (no quick actions).
+ */
+export function clockTap({tapClose, inRow, hasActions, ready}) {
+  if (tapClose && !inRow && (ready || !hasActions)) return 'close';
+  return ready ? 'press' : 'reveal';
 }
 
 /** The quick actions to show: the chosen ones, or Lights off. */

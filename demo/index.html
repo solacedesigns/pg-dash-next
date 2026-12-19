@@ -66,7 +66,7 @@ dialog .end{display:flex;justify-content:flex-end}
 // PG Dash (Next), the real card, running on a made-up house (house.js) and a stand-in for Home Assistant (mock-ha.js).
 // With no options the demo opens on first-run setup, as on a new device. Any option (such as setup=0) starts from a finished display instead.
 // Query options: setup=0 layout=auto|wide|compact|mini|portrait|phone  skin=flat|studio|starship|synthwave|steampunk  theme=dark|light  accent=blue|sky|mint|iris|coral|amber
-//                tint=auto|red|green|blue|purple|neutral  room=<area id>|none  view=<page>  bar=0 (hide the demo's own bar)
+//                tint=auto|red|green|blue|purple|neutral  room=<area id>|none  view=<page>  tiles=large|short|photos  color=neutral|kind  update=1 (the update notice on Home)  space=1 (a Custom Home room named Doors, with room=none)  fx=0 (Enhanced animations off)  sky=<weather condition>  nav=more (a phone's fixed bar with More)  dock=top|bottom|left|right (a phone's bar)  bar=0 (hide the demo's own bar)
 import {demoHouse} from './house.js';
 import {mockHomeAssistant} from './mock-ha.js';
 
@@ -76,8 +76,8 @@ const small = Math.min(innerWidth, innerHeight) < 560;
 document.body.classList.toggle('bare', q.get('bar') === '0');
 
 // This display's settings live in this browser. They last while the tab stays on the same address, so Refresh Dashboard keeps them.
-const options = [...q.keys()].some(k => ['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'bar'].includes(k));
-const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm'].map(k => q.get(k) || '').join()}` : 'new';
+const options = [...q.keys()].some(k => ['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'view', 'alarm', 'tiles', 'color', 'fx', 'sky', 'bar', 'space', 'update', 'cams', 'nav', 'dock'].includes(k));
+const MARK = 'pg-dash:demo', mark = options ? `ready?${['setup', 'layout', 'skin', 'theme', 'accent', 'tint', 'room', 'alarm', 'tiles', 'color', 'fx', 'space', 'nav', 'dock'].map(k => q.get(k) || '').join()}` : 'new';
 if (sessionStorage.getItem(MARK) !== mark) {
   for (const k of Object.keys(localStorage)) if (k.startsWith('pg-dash:')) localStorage.removeItem(k);
   // The finished display: what setup and Settings would have saved on this device.
@@ -85,7 +85,8 @@ if (sessionStorage.getItem(MARK) !== mark) {
     localStorage.setItem('pg-dash:display-id', 'demo');
     localStorage.setItem('pg-dash:displays', JSON.stringify({demo: {
       id: 'demo', name: 'Living Room display', os: 'android', deviceType: small ? 'phone' : 'tablet', deviceSize: small ? null : 'medium', room: q.get('room') === 'none' ? null : q.get('room') || 'living_room', person: 'person.sam',
-      layout: q.get('layout') || 'auto', skin: q.get('skin') || 'flat', theme: q.get('theme') || 'dark', accent: q.get('accent') || 'blue', tint: q.get('tint') || 'auto', alarm: q.get('alarm') || null, idleHome: 0,
+      layout: q.get('layout') || 'auto', skin: q.get('skin') || 'flat', theme: q.get('theme') || 'dark', accent: q.get('accent') || 'blue', tint: q.get('tint') || 'auto', alarm: q.get('alarm') || null, roomTiles: q.get('tiles') || 'large', flatColor: q.get('color') || 'neutral', weatherFx: q.get('fx') !== '0', navScroll: q.get('nav') !== 'more', ...(q.get('dock') ? {dockPhone: q.get('dock')} : {}), idleHome: 0,
+      spaces: q.get('space') === '1' ? [{id: 's1', name: 'Doors', items: ['lock.front_door', 'lock.back_door', 'cover.garage_door', 'binary_sensor.kitchen_window', 'light.porch_light', 'cover.living_room_shades']}] : [],
       roomPlayers: q.get('room') || innerHeight < 900 ? {} : {living_room: ['media_player.living_room_tv', 'media_player.kitchen_speaker']},   // the second one where it fits
       shortcuts: ['script.good_night', 'script.movie_time', 'script.leaving_home', 'scene.dining_room_dinner', 'script.kids_bedtime', 'light.porch_light', 'input_boolean.guest_mode', 'script.wake_up'],
       navV: 2, updatedAt: Date.now()}}));
@@ -93,10 +94,19 @@ if (sessionStorage.getItem(MARK) !== mark) {
   sessionStorage.setItem(MARK, mark);
 }
 
-const home = mockHomeAssistant(demoHouse(new Date()), {dark: q.get('theme') !== 'light', onChange: () => { card.hass = {...home.hass}; }});
+const house = demoHouse(new Date(), {cams: +q.get('cams') || 3});   // cams=N: N cameras, up to 16
+// update=1: the Marketplace has a newer PG Dash than the one installed, so Home shows the update notice.
+if (q.get('update') === '1') house.states['update.pg_dash_next'] = {state: 'on', last_changed: new Date().toISOString(), last_updated: new Date().toISOString(), attributes: {friendly_name: 'PG Dash (Next)', installed_version: 'v2.15.0', latest_version: 'v2.15.1', in_progress: false, supported_features: 23, release_url: null, demo_notes: '## What’s new\n\n- **An update notice on Home.** Administrators see when a newer PG Dash is ready, with *Update now*.\n- **What’s new** shows these notes.\n- `Later` hides it until the next version.'}};
+const home = mockHomeAssistant(house, {dark: q.get('theme') !== 'light', onChange: () => { card.hass = {...home.hass}; }});
+if (q.get('sky') && home.hass.states['weather.home']) home.hass.states['weather.home'] = {...home.hass.states['weather.home'], state: q.get('sky')};   // another condition, to see its sky
 
 // Home Assistant's map card, as a drawing: the demo loads no map and has no real places.
-window.loadCardHelpers = async () => ({createCardElement: () => {
+window.loadCardHelpers = async () => ({createCardElement: cfg => {
+  if (cfg.type === 'picture-entity') {   // a live camera: its picture, as Home Assistant's card would stream it
+    const el = document.createElement('div');
+    el.style.cssText = `height:100%;background:#111 url("${home.hass.states[cfg.entity]?.attributes.entity_picture || ''}") center/cover`;
+    return el;
+  }
   const el = document.createElement('div');
   el.style.cssText = 'height:100%;background:#233041';
   el.innerHTML = `<svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" style="width:100%;height:100%;display:block" role="img" aria-label="Simulated map"><rect width="400" height="240" fill="#26384a"/><path d="M0 178Q110 138 200 186T400 160V240H0Z" fill="#1d4c66"/><rect x="250" y="20" width="96" height="66" rx="8" fill="#2f5a48"/><g stroke="#4c6076" stroke-width="9" fill="none"><path d="M0 104H400M120 0V150M230 0V164M0 46H230M120 72H400"/></g><circle cx="176" cy="104" r="30" fill="#f2b05e" opacity=".25"/><circle cx="176" cy="104" r="9" fill="#f2b05e" stroke="#fff" stroke-width="3"/><text x="200" y="226" fill="#dbe4ee" font-family="system-ui,sans-serif" font-size="11" font-weight="600" text-anchor="middle">Simulated map</text></svg>`;
