@@ -2389,7 +2389,7 @@ const PRESETS = {
 };
 
 function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], sportsTeams: null, sportsPageTeams: null, sportsColumns: 3, nowPlaying: {compact: true, overlay: false, vinylAlignment: 'group', media: false}, roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], sportsTeams: null, sportsPageTeams: null, sportsColumns: 3, nowPlaying: {compact: true, overlay: false, vinylAlignment: 'group', media: false}, roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, sportsOpen: true, nowPlayingOpen: true, nowPlayingIdleOpen: false, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
     navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
 }
 
@@ -2514,6 +2514,9 @@ function normalizeProfile(p, id = p?.id) {
     shortcutsOpen: p.shortcutsOpen !== false,
     houseOpen: p.houseOpen !== false,
     peopleOpen: p.peopleOpen !== false,
+    sportsOpen: p.sportsOpen !== false,
+    nowPlayingOpen: p.nowPlayingOpen !== false,
+    nowPlayingIdleOpen: p.nowPlayingIdleOpen === true,
     // Climate on Phone and Mini: the modes and fan row under More, closed until opened (2.14.5).
     climateOpen: p.climateOpen === true,
     // Where Home's cards sit, for each kind of layout that was rearranged (see homelayout.js).
@@ -2916,6 +2919,8 @@ function sportsMenuSheet(ctx, id) {
 }
 
 function renderHomeCarousel(page, revision, index, paused, ctx) {
+  const phone = ctx.layout?.name === 'phone';
+  const open = !phone || ctx.p.sportsOpen !== false;
   const control = (action, label, glyph) => `<button class="iconbtn sm" data-act="carousel-${action}" aria-label="${label}" title="${label}">${icon(glyph)}</button>`;
   const controls = page.cards.length > 1 ? `<div class="end">
     ${control('prev', 'Previous score', 'chev')}
@@ -2923,11 +2928,11 @@ function renderHomeCarousel(page, revision, index, paused, ctx) {
     ${control('next', 'Next score', 'chev')}
     ${control('pause', paused ? 'Resume rotation' : 'Pause rotation', paused ? 'play' : 'pause')}
   </div>` : '';
-  return `<section class="home-carousel" data-key="home-carousel"${cardHold(ctx, 'sports')} aria-label="${esc(page.title)}">
-    <div class="page-h"><h2>${esc(page.title)}</h2>${controls}</div>
-    <div class="home-carousel-slides" data-key="embedded-carousel-${revision}">
+  return `<section class="home-carousel${phone ? ' card' : ''}${open ? '' : ' folded'}" data-key="home-carousel"${cardHold(ctx, 'sports')} aria-label="${esc(page.title)}">
+    ${phone ? foldHead(ctx.p, 'sportsOpen', esc(page.title), {count: page.cards.length, counted: n => `${n} game${n === 1 ? '' : 's'}`}) : `<div class="page-h"><h2>${esc(page.title)}</h2>${controls}</div>`}
+    ${open ? `<div class="home-carousel-slides" data-key="embedded-carousel-${revision}">
       ${page.cards.map((_, i) => `<div class="card custom-page-card" data-custom-card="${i}" data-keep ${i === index ? '' : 'inert aria-hidden="true"'}></div>`).join('')}
-    </div>
+    </div>` : ''}
   </section>`;
 }
 
@@ -4230,17 +4235,16 @@ const PHONE_CSS = `
 .ph-all svg.i{width:16px;height:16px}
 .phone-home>.card{animation-delay:0s!important}
 /* Embedded widgets share the phone card's surface and use less vertical space. */
-.pg[data-layout=phone] .home-nowplaying{padding:14px;--np-height:0px;--np-scene-height:112px;--np-ratio:auto;--np-art-column:minmax(0,34%);--np-art-width:100%;--np-art-radius:8px;--np-details-padding:4px 0 4px 12px;--np-title-size:16px;--np-artist-size:14px;--np-album-size:12px}
+.pg[data-layout=phone] .home-nowplaying{--np-height:0px;--np-scene-height:112px;--np-ratio:auto;--np-art-column:minmax(0,34%);--np-art-width:100%;--np-art-radius:8px;--np-details-padding:4px 0 4px 12px;--np-title-size:16px;--np-artist-size:14px;--np-album-size:12px}
 .pg[data-layout=phone] .home-nowplaying .custom-page-card{padding:0;border:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
-/* Active tracks need no heading; the Now Playing settings remain in Settings. */
-.pg[data-layout=phone] .home-nowplaying:not(.folded)>.card-h{display:none}
-.pg[data-layout=phone] .home-nowplaying>.card-h .end{display:none}
+.pg[data-layout=phone] .home-nowplaying>.card-h h3{flex:none;white-space:nowrap}
+.pg[data-layout=phone] .home-nowplaying>.card-h .sub{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 
 .pg[data-layout=phone] :is(.home-carousel-slides,[data-embedded-cards=custom-sports]) .custom-page-card{padding:0;--sports-padding:12px 14px;--sports-font:13px;--sports-logo-width:62px;--sports-logo-height:52px;--sports-name-size:1.15em;--sports-date-size:1.1em;--sports-row-gap:6px;--sports-line-margin:7px 0}
 .pg[data-layout=phone] [data-embedded-cards=custom-sports]{grid-template-columns:minmax(0,1fr)}
-.pg[data-layout=phone] .home-carousel{max-width:none;margin:0;padding:0;min-width:0}
-.pg[data-layout=phone] .home-carousel>.page-h{display:none}
+.pg[data-layout=phone] .home-carousel{max-width:none;margin:0;min-width:0}
+.pg[data-layout=phone] .home-carousel-slides .custom-page-card{border:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;--sports-padding:0}
 .pg[data-layout=phone] .home-carousel-slides{touch-action:pan-y}
 /* shortcuts: two columns of slim rows, icon first */
 .phone-home .sc-card .shortcuts{overflow:visible;margin:0;padding:0;gap:8px}
@@ -7326,6 +7330,17 @@ function shortcutsCard(ctx) {
 
 function renderNowPlayingHome(ctx, config, revision) {
   const active = nowPlayingActive(ctx.nowPlaying);
+  if (ctx.layout?.name === 'phone') {
+    // Remember each state separately so expanding an idle card doesn't change
+    // whether the next detected track opens automatically.
+    const key = active ? 'nowPlayingOpen' : 'nowPlayingIdleOpen';
+    const open = active ? ctx.p[key] !== false : ctx.p[key] === true;
+    const sub = open ? '' : active ? ctx.nowPlaying.attributes.media_title : 'Nothing playing';
+    return `<section class="card home-nowplaying${open ? '' : ' folded'}" data-key="home-nowplaying"${cardHold(ctx, 'nowplaying')}>
+      ${foldHead({...ctx.p, [key]: open}, key, 'Now Playing', {sub, keep: true})}
+      ${open ? renderEmbeddedCards([config], 'nowplaying', revision) : ''}
+    </section>`;
+  }
   return `<section class="card home-nowplaying${active ? '' : ' folded'}" data-key="home-nowplaying"${cardHold(ctx, 'nowplaying')}>
     <header class="card-h"><h3>Now Playing</h3>${active ? '' : '<span class="sub">Nothing playing</span>'}<span class="end"><button class="iconbtn sm" data-act="set-open" data-v="nowplaying" aria-label="Now Playing settings">${icon('settings')}</button></span></header>
     <div${active ? '' : ' hidden'}>${renderEmbeddedCards([config], 'nowplaying', revision)}</div>
@@ -7367,7 +7382,10 @@ function arrangeHome(ctx, kind) {
 
 /** The menu for a Home card that was held. */
 function homeCardSheet(ctx, id) {
-  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
+  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, space = id === 'room' && !ctx.m.rooms[p.room];
+  const phone = ctx.layout?.name === 'phone';
+  const foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen',
+    sports: phone ? 'sportsOpen' : null, nowplaying: phone ? (nowPlayingActive(ctx.nowPlaying) ? 'nowPlayingOpen' : 'nowPlayingIdleOpen') : null}[id];
   const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(HOME_CARD_INFO[id][1])}</span><div><h2>${esc(homeCardName(ctx, id))}</h2><span>Card on Home</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list">
@@ -7934,7 +7952,7 @@ const LOCKED_ACTS = new Set(['space-add', 'space-kind', 'space-toggle', 'space-r
   'toggle-page', 'pages-reset', 'show-tap', 'toggle-cal', 'quick-preset', 'quick-adjust', 'quick-open', 'quick-tap', 'device-edit', 'clock-actions', 'clock-set', 'import-open', 'import-do', 'reset-ask', 'reset-next', 'reset-do',
   'find-open', 'place-open', 'place', 'place-ha', 'place-ha-cancel', 'place-ha-do', 'place-undo', 'reading-rooms', 'reading-open', 'reading-set', 'contact-open', 'contact-set', 'vehicle-set', 'volume-from-open', 'volume-from']);
 // Folding a card is part of using Home, and the lock itself has to turn off.
-const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen']);
+const FREE_SETTINGS = new Set(['locked', 'statusOpen', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'sportsOpen', 'nowPlayingOpen', 'nowPlayingIdleOpen']);
 
 /** Does Interface lock hold back this action? `k` is the setting a 'set' action changes. */
 const isLockedAct = (act, k) => LOCKED_ACTS.has(act) || (act === 'set' && !FREE_SETTINGS.has(k));
@@ -10428,7 +10446,7 @@ const aSections = v => isObj(v) && Object.values(v).every(aList);
 const PORTABLE = {
   name: aText, room: orNull(aText), preset: orNull(aText), rooms: v => v === 'all' || aList(v), roomsOff: aList, services: aList, pageOrder: aList, shortcuts: aList, sportsTeams: orNull(aList), sportsPageTeams: orNull(aList), sportsColumns: aNumber, nowPlaying: isObj, homePlayers: orNull(aList), roomPlayers: aSections, mediaAdded: aList, placed: aNames, roomSensors: aNames, contactKinds: aNames, vehicleKinds: aNames, volumeFrom: aNames,
   aliases: aNames, hidden: aSections, order: aSections, liveCameras: aList, alarm: orNull(aText), timer: orNull(aText), weather: orNull(aText), inside: orNull(aText), alarmPanel: orNull(aText),
-  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
+  confirmSecurity: aFlag, showIds: aFlag, statusCard: aFlag, statusOpen: aFlag, statusAuto: aFlag, agendaOpen: aFlag, shortcutsOpen: aFlag, houseOpen: aFlag, peopleOpen: aFlag, sportsOpen: aFlag, nowPlayingOpen: aFlag, nowPlayingIdleOpen: aFlag, climateOpen: aFlag, timersOn: aFlag, homeLayout: isObj, pageLayouts: isObj, person: orNull(aText), calendarsOff: aList, ignored: aList, dock: aText, dockWide: aText, dockPhone: aText, dockPhoneWide: orNull(aText), navScroll: aFlag, defaultPage: aText, idleHome: aNumber,
   unitTemp: aText, timeFormat: aText, unitMeasure: aText, tempStep: aText,
   skin: aText, theme: aText, accent: aText, accentSliders: aFlag, weatherFx: aFlag, flatColor: aText, roomTiles: aText, allSecure: aText, spaces: Array.isArray, updateNotice: aFlag, tint: aText, clock: isObj,
 };
@@ -14155,7 +14173,7 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on \u00b7 turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'weatherFx', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'sportsOpen', 'nowPlayingOpen', 'nowPlayingIdleOpen'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});   // the Alarm clock switch: 'off', or back to Automatic
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true});

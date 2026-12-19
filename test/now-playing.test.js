@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {detectedNowPlaying, nowPlayingActive, nowPlayingWidget, nowPlayingWidgetHass} from '../src/core/now-playing.js';
 import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {homeArrangement} from '../src/core/homelayout.js';
+import {renderNowPlayingHome} from '../src/ui/home.js';
+import {renderHomeCarousel} from '../src/ui/custom-pages.js';
+import {isLockedAct} from '../src/core/lock.js';
 
 const sensor = overrides => ({
   entity_id: 'sensor.now_playing', state: 'Song', attributes: {
@@ -41,6 +44,40 @@ test('Home can collapse on idle and expand for both direct and listener playback
   assert.equal(nowPlayingActive(sensor({playback_state: 'paused'})), false);
   assert.equal(nowPlayingActive(sensor({fallback_stale: 'true'})), false);
   assert.equal(nowPlayingActive(sensor({media_title: ''})), false);
+});
+
+test('phone widgets use native fold buttons and remember playing and idle preferences separately', () => {
+  const base = normalizeProfile({id: 'phone'});
+  const render = (entity, overrides = {}, name = 'phone') => {
+    const p = normalizeProfile({...base, ...overrides});
+    return renderNowPlayingHome({p, nowPlaying: entity, layout: {name}}, nowPlayingWidget(entity.entity_id, p.nowPlaying), '1');
+  };
+  const idle = sensor({playback_state: 'idle'});
+  assert.match(render(sensor()), /aria-label="Collapse Now Playing"/);
+  assert.match(render(idle), /aria-label="Expand Now Playing"/);
+  assert.doesNotMatch(render(idle), /data-custom-card/);
+  const collapsed = render(sensor(), {nowPlayingOpen: false});
+  assert.match(collapsed, /data-k="nowPlayingOpen" data-v="true"/);
+  assert.match(collapsed, />Song<\/span>/);
+  assert.doesNotMatch(collapsed, /data-custom-card/);
+  assert.match(render(idle, {nowPlayingIdleOpen: true}), /data-custom-card/);
+  assert.match(render(sensor(), {nowPlayingIdleOpen: true}), /aria-label="Collapse Now Playing"/);
+  assert.match(render(sensor(), {nowPlayingOpen: false}, 'wide'), /data-custom-card/);
+  for (const key of ['nowPlayingOpen', 'nowPlayingIdleOpen', 'sportsOpen']) assert.equal(isLockedAct('set', key), false);
+});
+
+test('phone Sports folds to a native count header and retains desktop controls', () => {
+  const page = {title: 'Sports', cards: [{}, {}]};
+  const render = (open, name) => renderHomeCarousel(page, '1', 1, false, {layout: {name}, p: normalizeProfile({id: 'display', sportsOpen: open})});
+  const collapsed = render(false, 'phone');
+  assert.match(collapsed, /aria-label="Expand Sports"/);
+  assert.match(collapsed, /aria-label="2 games"/);
+  assert.doesNotMatch(collapsed, /home-carousel-slides/);
+  const expanded = render(true, 'phone');
+  assert.match(expanded, /aria-label="Collapse Sports"/);
+  assert.match(expanded, /home-carousel-slides/);
+  assert.doesNotMatch(expanded, /data-act="carousel-next"/);
+  assert.match(render(false, 'wide'), /data-act="carousel-next"/);
 });
 
 const lanArtwork = 'https://192.0.2.10:8095/imageproxy/cover?size=1024';

@@ -404,6 +404,17 @@ export function shortcutsCard(ctx) {
 
 export function renderNowPlayingHome(ctx, config, revision) {
   const active = nowPlayingActive(ctx.nowPlaying);
+  if (ctx.layout?.name === 'phone') {
+    // Remember each state separately so expanding an idle card doesn't change
+    // whether the next detected track opens automatically.
+    const key = active ? 'nowPlayingOpen' : 'nowPlayingIdleOpen';
+    const open = active ? ctx.p[key] !== false : ctx.p[key] === true;
+    const sub = open ? '' : active ? ctx.nowPlaying.attributes.media_title : 'Nothing playing';
+    return `<section class="card home-nowplaying${open ? '' : ' folded'}" data-key="home-nowplaying"${cardHold(ctx, 'nowplaying')}>
+      ${foldHead({...ctx.p, [key]: open}, key, 'Now Playing', {sub, keep: true})}
+      ${open ? renderEmbeddedCards([config], 'nowplaying', revision) : ''}
+    </section>`;
+  }
   return `<section class="card home-nowplaying${active ? '' : ' folded'}" data-key="home-nowplaying"${cardHold(ctx, 'nowplaying')}>
     <header class="card-h"><h3>Now Playing</h3>${active ? '' : '<span class="sub">Nothing playing</span>'}<span class="end"><button class="iconbtn sm" data-act="set-open" data-v="nowplaying" aria-label="Now Playing settings">${icon('settings')}</button></span></header>
     <div${active ? '' : ' hidden'}>${renderEmbeddedCards([config], 'nowplaying', revision)}</div>
@@ -445,7 +456,10 @@ export function arrangeHome(ctx, kind) {
 
 /** The menu for a Home card that was held. */
 export function homeCardSheet(ctx, id) {
-  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen'}[id], space = id === 'room' && !ctx.m.rooms[p.room];
+  const {p} = ctx, fixed = !homeKind(ctx.layout?.name), n = p.shortcuts.filter(x => ctx.m.entities[x]).length, space = id === 'room' && !ctx.m.rooms[p.room];
+  const phone = ctx.layout?.name === 'phone';
+  const foldable = {status: 'statusOpen', agenda: 'agendaOpen', sc: n ? 'shortcutsOpen' : null, people: 'peopleOpen', room: homeRoomId(ctx) || houseOnHome(ctx) ? null : 'houseOpen',
+    sports: phone ? 'sportsOpen' : null, nowplaying: phone ? (nowPlayingActive(ctx.nowPlaying) ? 'nowPlayingOpen' : 'nowPlayingIdleOpen') : null}[id];
   const row = (attrs, ic, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${label}<span>${sub}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(HOME_CARD_INFO[id][1])}</span><div><h2>${esc(homeCardName(ctx, id))}</h2><span>Card on Home</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list">

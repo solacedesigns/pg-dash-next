@@ -1,7 +1,7 @@
 // Keep Lovelace elements mounted while PG Dash updates the surrounding page.
 import {esc} from './html.js';
 import {icon} from './icons.js';
-import {cardHold} from './cards.js';
+import {cardHold, foldHead} from './cards.js';
 import {itemBits} from './arrange.js';
 import {isHidden} from '../core/arrange.js';
 
@@ -84,6 +84,8 @@ export function sportsMenuSheet(ctx, id) {
 }
 
 export function renderHomeCarousel(page, revision, index, paused, ctx) {
+  const phone = ctx.layout?.name === 'phone';
+  const open = !phone || ctx.p.sportsOpen !== false;
   const control = (action, label, glyph) => `<button class="iconbtn sm" data-act="carousel-${action}" aria-label="${label}" title="${label}">${icon(glyph)}</button>`;
   const controls = page.cards.length > 1 ? `<div class="end">
     ${control('prev', 'Previous score', 'chev')}
@@ -91,11 +93,11 @@ export function renderHomeCarousel(page, revision, index, paused, ctx) {
     ${control('next', 'Next score', 'chev')}
     ${control('pause', paused ? 'Resume rotation' : 'Pause rotation', paused ? 'play' : 'pause')}
   </div>` : '';
-  return `<section class="home-carousel" data-key="home-carousel"${cardHold(ctx, 'sports')} aria-label="${esc(page.title)}">
-    <div class="page-h"><h2>${esc(page.title)}</h2>${controls}</div>
-    <div class="home-carousel-slides" data-key="embedded-carousel-${revision}">
+  return `<section class="home-carousel${phone ? ' card' : ''}${open ? '' : ' folded'}" data-key="home-carousel"${cardHold(ctx, 'sports')} aria-label="${esc(page.title)}">
+    ${phone ? foldHead(ctx.p, 'sportsOpen', esc(page.title), {count: page.cards.length, counted: n => `${n} game${n === 1 ? '' : 's'}`}) : `<div class="page-h"><h2>${esc(page.title)}</h2>${controls}</div>`}
+    ${open ? `<div class="home-carousel-slides" data-key="embedded-carousel-${revision}">
       ${page.cards.map((_, i) => `<div class="card custom-page-card" data-custom-card="${i}" data-keep ${i === index ? '' : 'inert aria-hidden="true"'}></div>`).join('')}
-    </div>
+    </div>` : ''}
   </section>`;
 }
 
