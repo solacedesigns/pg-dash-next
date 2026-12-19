@@ -121,10 +121,18 @@ export async function mountCustomCard(host, config, getHass) {
     if (!host.isConnected) return;
     const card = await helpers.createCardElement(structuredClone(config));
     if (!host.isConnected) return;
+    const nowPlaying = card.localName === 'lh-now-playing-card' && host.parentElement?.dataset.embeddedCards === 'nowplaying';
+    if (nowPlaying) {
+      // PG Dash supplies the widget's states through hass, including artwork fallback.
+      // A second HA context subscription would overwrite that snapshot.
+      card.addEventListener('context-request', event => {
+        if (event.target === card && event.context === 'states') event.stopPropagation();
+      });
+    }
     host.updateHass = hass => { card.hass = hass; };
     host.updateHass(getHass());
     host.appendChild(card);
-    if (card.localName === 'lh-now-playing-card' && host.parentElement?.dataset.embeddedCards === 'nowplaying') {
+    if (nowPlaying) {
       const style = document.createElement('style');
       style.textContent = `
         ha-card {

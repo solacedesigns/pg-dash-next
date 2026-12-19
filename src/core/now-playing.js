@@ -30,3 +30,32 @@ export function nowPlayingWidget(entity, options) {
   return {type: 'custom:lh-now-playing-card', entity, compact: options.compact,
     artwork_overlay: options.overlay, vinyl_alignment: options.vinylAlignment};
 }
+
+/** Give the embedded widget the matching player's artwork when available. */
+export function nowPlayingWidgetHass(hass, entityId) {
+  const entity = hass?.states?.[entityId];
+  if (!nowPlayingActive(entity)) return hass;
+  const a = entity.attributes;
+  const picture = tidyNowPlaying(a.entity_picture);
+  const local = url => url.startsWith('/') && !url.startsWith('//');
+  if (local(picture)) return hass;
+  const normalize = value => tidyNowPlaying(value).toLowerCase();
+  const title = normalize(a.media_title), artist = normalize(a.media_artist), album = normalize(a.media_album);
+  if (!artist) return hass;
+
+  let fallback = '';
+  for (const [id, player] of Object.entries(hass.states)) {
+    if (!id.startsWith('media_player.') || !activeMedia.has(player.state)) continue;
+    const p = player.attributes || {};
+    const playerAlbum = normalize(p.media_album);
+    if (normalize(p.media_title) !== title || normalize(p.media_artist) !== artist) continue;
+    if (album && playerAlbum && album !== playerAlbum) continue;
+    const art = tidyNowPlaying(p.entity_picture);
+    if (!art || art === picture) continue;
+    if (local(art)) { fallback = art; break; }
+    if (!fallback && /^https?:\/\//i.test(art)) fallback = art;
+  }
+  if (!fallback) return hass;
+  // Only change the state snapshot passed to this widget; the live HA state is shared.
+  return {...hass, states: {...hass.states, [entityId]: {...entity, attributes: {...a, entity_picture: fallback}}}};
+}

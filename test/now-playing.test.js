@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {detectedNowPlaying, nowPlayingActive, nowPlayingWidget} from '../src/core/now-playing.js';
+import {detectedNowPlaying, nowPlayingActive, nowPlayingWidget, nowPlayingWidgetHass} from '../src/core/now-playing.js';
 import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {homeArrangement} from '../src/core/homelayout.js';
 
@@ -41,4 +41,40 @@ test('Home can collapse on idle and expand for both direct and listener playback
   assert.equal(nowPlayingActive(sensor({playback_state: 'paused'})), false);
   assert.equal(nowPlayingActive(sensor({fallback_stale: 'true'})), false);
   assert.equal(nowPlayingActive(sensor({media_title: ''})), false);
+});
+
+const lanArtwork = 'https://192.0.2.10:8095/imageproxy/cover?size=1024';
+const playerArtwork = '/api/media_player_proxy/media_player.bathroom?token=test';
+const playingPlayer = (overrides = {}, state = 'playing') => ({state, attributes: {
+  media_title: 'Song', media_artist: 'Artist', media_album: 'Album', entity_picture: playerArtwork, ...overrides,
+}});
+
+test('Home artwork prefers the matching active player proxy over a direct LAN URL', () => {
+  const entity = sensor({entity_picture: lanArtwork});
+  const hass = {states: {'sensor.now_playing': entity,
+    'media_player.remote': playingPlayer({entity_picture: 'https://example.org/cover.jpg'}),
+    'media_player.bathroom': playingPlayer({media_title: ' Song ', media_artist: 'ARTIST'}),
+  }};
+  const result = nowPlayingWidgetHass(hass, entity.entity_id);
+  assert.equal(result.states[entity.entity_id].attributes.entity_picture, playerArtwork);
+  assert.equal(hass.states[entity.entity_id].attributes.entity_picture, lanArtwork);
+  assert.equal(result.states['media_player.bathroom'], hass.states['media_player.bathroom']);
+});
+
+test('Home artwork preserves local covers and rejects stale, inactive or different tracks', () => {
+  for (const [entity, player] of [
+    [sensor(), playingPlayer()],
+    [sensor({entity_picture: lanArtwork, fallback_stale: true}), playingPlayer()],
+    [sensor({entity_picture: lanArtwork, playback_state: 'paused'}), playingPlayer()],
+    [sensor({entity_picture: lanArtwork}), playingPlayer({media_title: 'Other song'})],
+    [sensor({entity_picture: lanArtwork}), playingPlayer({media_artist: 'Other artist'})],
+    [sensor({entity_picture: lanArtwork}), playingPlayer({media_album: 'Other album'})],
+    [sensor({entity_picture: lanArtwork}), playingPlayer({}, 'paused')],
+  ]) {
+    const hass = {states: {[entity.entity_id]: entity, 'media_player.bathroom': player}};
+    assert.equal(nowPlayingWidgetHass(hass, entity.entity_id), hass);
+  }
+  const entity = sensor({entity_picture: ''});
+  const hass = {states: {[entity.entity_id]: entity, 'media_player.bathroom': playingPlayer()}};
+  assert.equal(nowPlayingWidgetHass(hass, entity.entity_id).states[entity.entity_id].attributes.entity_picture, playerArtwork);
 });

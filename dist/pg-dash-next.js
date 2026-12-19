@@ -37,6 +37,35 @@ function nowPlayingWidget(entity, options) {
     artwork_overlay: options.overlay, vinyl_alignment: options.vinylAlignment};
 }
 
+/** Give the embedded widget the matching player's artwork when available. */
+function nowPlayingWidgetHass(hass, entityId) {
+  const entity = hass?.states?.[entityId];
+  if (!nowPlayingActive(entity)) return hass;
+  const a = entity.attributes;
+  const picture = tidyNowPlaying(a.entity_picture);
+  const local = url => url.startsWith('/') && !url.startsWith('//');
+  if (local(picture)) return hass;
+  const normalize = value => tidyNowPlaying(value).toLowerCase();
+  const title = normalize(a.media_title), artist = normalize(a.media_artist), album = normalize(a.media_album);
+  if (!artist) return hass;
+
+  let fallback = '';
+  for (const [id, player] of Object.entries(hass.states)) {
+    if (!id.startsWith('media_player.') || !activeMedia.has(player.state)) continue;
+    const p = player.attributes || {};
+    const playerAlbum = normalize(p.media_album);
+    if (normalize(p.media_title) !== title || normalize(p.media_artist) !== artist) continue;
+    if (album && playerAlbum && album !== playerAlbum) continue;
+    const art = tidyNowPlaying(p.entity_picture);
+    if (!art || art === picture) continue;
+    if (local(art)) { fallback = art; break; }
+    if (!fallback && /^https?:\/\//i.test(art)) fallback = art;
+  }
+  if (!fallback) return hass;
+  // Only change the state snapshot passed to this widget; the live HA state is shared.
+  return {...hass, states: {...hass.states, [entityId]: {...entity, attributes: {...a, entity_picture: fallback}}}};
+}
+
 // \u2500\u2500 src/ui/icons.js
 // Line icons (24\u00d724, stroke) shared with the design demo, plus name \u2192 icon guesses for tiles and shortcuts.
 const ICON_PATHS = {
@@ -2924,10 +2953,18 @@ async function mountCustomCard(host, config, getHass) {
     if (!host.isConnected) return;
     const card = await helpers.createCardElement(structuredClone(config));
     if (!host.isConnected) return;
+    const nowPlaying = card.localName === 'lh-now-playing-card' && host.parentElement?.dataset.embeddedCards === 'nowplaying';
+    if (nowPlaying) {
+      // PG Dash supplies the widget's states through hass, including artwork fallback.
+      // A second HA context subscription would overwrite that snapshot.
+      card.addEventListener('context-request', event => {
+        if (event.target === card && event.context === 'states') event.stopPropagation();
+      });
+    }
     host.updateHass = hass => { card.hass = hass; };
     host.updateHass(getHass());
     host.appendChild(card);
-    if (card.localName === 'lh-now-playing-card' && host.parentElement?.dataset.embeddedCards === 'nowplaying') {
+    if (nowPlaying) {
       const style = document.createElement('style');
       style.textContent = `
         ha-card {
@@ -12909,7 +12946,8 @@ class PgDash extends HTMLElement {
         : this._embeddedRevision(id === 'carousel' ? this._homeCarouselId : id, id === 'carousel');
       const grid = this.shadowRoot.querySelector(`[data-key="embedded-${id}-${revision}"]`);
       for (const host of grid?.children || []) {
-        mountCustomCard(host, cards[Number(host.dataset.customCard)], () => this._hass);
+        const getHass = id === 'nowplaying' ? () => nowPlayingWidgetHass(this._hass, widget.entity) : () => this._hass;
+        mountCustomCard(host, cards[Number(host.dataset.customCard)], getHass);
       }
     }
   }

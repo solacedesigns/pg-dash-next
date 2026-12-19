@@ -1,4 +1,4 @@
-import {detectedNowPlaying, nowPlayingWidget} from './core/now-playing.js';
+import {detectedNowPlaying, nowPlayingWidget, nowPlayingWidgetHass} from './core/now-playing.js';
 // PG Dash (Next) custom card: `type: custom:pg-dash-solace`, meant for a panel view on a wall display or a phone.
 // Home is this display's own room; Rooms, Climate, Media, Security, Calendar and Tasks are the same on every display.
 import {parseCustomPages, renderCustomPage, renderEmbeddedCards, renderHomeCarousel, mountCustomCard, sportsCards, sportsTeamIds, sportsTeamOptions, sportsMenuSheet, visibleSportsCards} from './ui/custom-pages.js';
@@ -1150,7 +1150,8 @@ class PgDash extends HTMLElement {
         : this._embeddedRevision(id === 'carousel' ? this._homeCarouselId : id, id === 'carousel');
       const grid = this.shadowRoot.querySelector(`[data-key="embedded-${id}-${revision}"]`);
       for (const host of grid?.children || []) {
-        mountCustomCard(host, cards[Number(host.dataset.customCard)], () => this._hass);
+        const getHass = id === 'nowplaying' ? () => nowPlayingWidgetHass(this._hass, widget.entity) : () => this._hass;
+        mountCustomCard(host, cards[Number(host.dataset.customCard)], getHass);
       }
     }
   }
