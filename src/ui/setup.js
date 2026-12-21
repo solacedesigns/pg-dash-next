@@ -1,10 +1,10 @@
-// Device setup: one question per screen (system, device type, tablet size or screen resolution, Home room), then Quick Setup on a new display. Shown on
+// Device setup: one question per screen (new or synced with another display, system, device type, tablet size or screen resolution, Home room), then Quick Setup on a new display. Shown on
 // its first run, once (without Quick Setup) on displays set up before device profiles existed, and from Settings. Nothing is saved until the end.
 import {icon} from './icons.js';
 import {esc} from './html.js';
 import {presetChoices, quickReview} from './quick.js';
 import {PRESETS} from '../core/profiles.js';
-import {OS_NAMES, TYPE_NAMES, typesFor, sizesFor, setupSteps, setupAnswered, setupIsLast, setupDone} from '../core/device.js';
+import {OS_NAMES, TYPE_NAMES, agoWords, leftoversFor, typesFor, sizesFor, setupSteps, setupAnswered, setupIsLast, setupDone} from '../core/device.js';
 import {spaceNameInput} from './spaces.js';
 
 const OS_CHOICES = [['ios', 'tabletup', 'iPhone and iPad'], ['android', 'android', 'Phones, tablets, Fire tablets, converted smart displays'], ['computer', 'monitor', 'Windows, Mac, Linux, ChromeOS']];
@@ -31,6 +31,11 @@ const choice = (value, picked, art, label, range, note, tag = '') => `<button cl
     ${art}<b>${esc(label)}</b>${range ? `<span class="rng">${esc(range)}</span>` : ''}<small>${esc(note)}</small>${tag ? `<i class="tag">${esc(tag)}</i>` : ''}</button>`;
 
 const QUESTIONS = {
+  start: () => ['Set up this display', 'Start a new display, or share the settings of one you’ve already set up.'],
+  name: s => ['What should this device be called?', s.start === 'sync' ? 'So you can tell your synced devices apart, such as Sam’s phone or Office Mac.' : 'Such as Kitchen tablet or Sam’s phone. It tells your displays apart, and you can change it in Settings.'],
+  syncWith: s => ['Which display should this sync with?', `Pages, rooms, theme and shortcuts will be the same on both, and a change on either one shows on the other. Next, choose what kind of device this is.${s.user ? ` Only displays set up while signed in to Home Assistant as ${esc(s.user)} are listed.` : ''}${s.edit ? ' This device’s own settings are replaced by that display’s; Stop syncing in Settings brings them back.' : ''}`],
+  leftover: s => { const one = leftoversFor(s).length === 1;
+    return [`This device has ${one ? 'a display' : 'displays'} of its own saved`, `${one ? 'It was' : 'They were'} set up on this device before. Once it syncs, ${one ? 'it isn’t' : 'they aren’t'} used here any more. The display you’re syncing with isn’t changed either way.`]; },
   os: () => ['What does this device run?', 'For a converted device, choose what it runs now.'],
   deviceType: () => ['What kind of device is it?', ''],
   deviceSize: s => (s.os === 'ios' ? ['Which iPad is it?', 'Choose the closest screen size.'] : s.os === 'computer' ? ['What’s the screen’s resolution?', 'The screen’s own resolution, not the window’s size. Choose the closest one.'] : ['How big is the screen?', 'Measured corner to corner. Choose the closest one.']),
@@ -45,6 +50,16 @@ const TAG = 'Detected';
 function body(s, m, seen, p) {
   if (s.step === 'preset') return presetChoices(s, m, s.quick ? p?.room : s.room, s.quick ? p?.preset : null);
   if (s.step === 'review') return s.draft ? quickReview(s, m) : '';
+  if (s.step === 'start') return `<div class="dchoices">${choice('new', s.start === 'new', icon('plus'), 'New display', '', 'Set up this screen on its own, with its own pages, rooms and look.')}${choice('sync', s.start === 'sync', icon('refresh'), 'Sync with another', '', 'Share the settings of a display you’ve already set up. A change on one shows on the other. You’ll still choose what kind of device this is.')}</div>`;
+  if (s.step === 'name') return `<label class="space-name"><input class="field" data-setup-name value="${esc(s.deviceName || '')}" maxlength="60" placeholder="Kitchen tablet" autocomplete="off" aria-label="Device name"></label>`;
+  if (s.step === 'syncWith') return `<div class="dchoices">${s.others.map(o => `<div class="dchoice-wrap">${choice(o.id, s.syncWith === o.id, icon('monitor'), o.name, o.used ? `Last used ${agoWords(o.used)}` : o.at ? `Last changed ${agoWords(o.at)}` : '', [o.words || 'Set up display', o.room && m.rooms[o.room]?.name].filter(Boolean).join(' · '), o.twin ? 'Looks like this one' : '')}
+    <button class="chip ghost sync-del${s.delAsk === o.id ? ' ask' : ''}" data-act="sync-del" data-v="${esc(o.id)}">${s.delAsk === o.id ? 'Tap again to delete' : 'Delete'}</button></div>`).join('')}</div>
+    ${s.delAsk ? '<p class="fix">Deleting a display removes its settings for good. A device still using it starts setup again.</p>' : ''}`;
+  if (s.step === 'leftover') {
+    const list = leftoversFor(s), one = list.length === 1;
+    return `<p class="fix">${list.map(o => `<b>${esc(o.name)}</b> · ${esc([o.words, o.used ? `last used ${agoWords(o.used)}` : o.at && `last changed ${agoWords(o.at)}`].filter(Boolean).join(' · '))}`).join('<br>')}</p>
+    <div class="dchoices">${choice('delete', s.leftover === 'delete', icon('trash'), one ? 'Delete it' : 'Delete them', '', `Removes ${one ? 'its' : 'their'} settings for good, so the list of displays stays tidy.`)}${choice('keep', s.leftover === 'keep', icon('archive'), one ? 'Keep it' : 'Keep them', '', `${one ? 'It stays' : 'They stay'} in the list of displays to sync with, and you can delete ${one ? 'it' : 'them'} there later.`)}</div>`;
+  }
   const type = seen.os === s.os ? seen.deviceType : null, size = type === s.deviceType ? seen.deviceSize : null;
   if (s.step === 'os') return `<div class="dchoices">${OS_CHOICES.map(([id, ic, note]) => choice(id, s.os === id, icon(ic), OS_NAMES[id], '', note, seen.os === id ? TAG : '')).join('')}</div>`;
   if (s.step === 'deviceType') return `<div class="dchoices">${typesFor(s.os).map(id => choice(id, s.deviceType === id, icon(TYPE_ICONS[id]), TYPE_NAMES[id], '', TYPE_NOTES[s.os][id], type === id ? TAG : '')).join('')}</div>`;
@@ -64,10 +79,10 @@ export function renderSetup(s, {m, p = null, detected = {}}) {
   const ready = last ? setupDone(s) : setupAnswered(s, s.step);
   const leave = s.edit ? ['setup-cancel', 'Cancel'] : s.upgrade ? ['setup-later', 'Later'] : null;
   return `<div class="setup view" data-key="setup-${s.step}"><section class="card">
-    <div class="eyebrow">${s.quick ? 'Quick Setup' : s.edit ? 'This device' : 'Device setup'}${steps.length > 1 ? ` · Step ${i + 1}` : ''}</div><h1>${title}</h1>
+    <div class="eyebrow">${s.quick ? 'Quick Setup' : s.edit && s.start === 'sync' ? 'Sync with another' : s.edit ? 'This device' : 'Device setup'}${steps.length > 1 ? ` · Step ${i + 1}` : ''}</div><h1>${title}</h1>
     <p>${s.upgrade && s.step === 'os' ? 'New in this version: a few questions about this device. Your current settings stay as they are. ' : ''}${hint}</p>
     ${body(s, m, detected, p)}
     <div class="setup-nav">${i ? `<button class="chip" data-act="setup-back">${icon('back')}Back</button>` : ''}${leave ? `<button class="chip" data-act="${leave[0]}">${leave[1]}</button>` : ''}
-      <button class="chip accent go" data-act="${last ? 'setup-finish' : 'setup-next'}" ${ready ? '' : 'disabled'}>${last ? (s.edit ? 'Save' : 'Finish') : 'Next'}</button></div>
+      <button class="chip accent go" data-act="${last ? 'setup-finish' : 'setup-next'}" ${ready ? '' : 'disabled'}>${last ? (s.start === 'sync' ? 'Sync' : s.edit ? 'Save' : 'Finish') : 'Next'}</button></div>
   </section></div>`;
 }

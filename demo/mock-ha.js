@@ -182,12 +182,17 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
 
   const SERVICES = {
     update: {install: installUpdate},
+    // Check now in Settings → About: with update=check the Marketplace "finds" the newer version (demo_next) a moment later.
+    homeassistant: {update_entity: id => { const n = get(id).attributes.demo_next; if (n) soon(() => set(id, 'on', {latest_version: n, demo_next: null}), 800); }},
     light: {turn_on: lightOn, turn_off: lightOff, toggle: id => (get(id).state === 'on' ? lightOff(id) : lightOn(id))},
     fan: {turn_on: (id, d) => fanOn(id, d.percentage), turn_off: fanOff, toggle: id => (get(id).state === 'on' ? fanOff(id) : fanOn(id)),
       set_percentage: (id, d) => (d.percentage ? fanOn(id, d.percentage) : fanOff(id)), set_preset_mode: (id, d) => { fanOn(id); set(id, 'on', {preset_mode: d.preset_mode}); },
       oscillate: (id, d) => set(id, null, {oscillating: d.oscillating}), set_direction: (id, d) => set(id, null, {direction: d.direction})},
     input_boolean: onOff, switch: onOff,
     // Timer helpers: start (or resume), pause, cancel, and change (one more minute). One that runs out goes back to idle.
+    input_select: {select_option: (id, d) => set(id, String(d.option))},   // what an automation does to a helper (punch list 54)
+    select: {select_option: (id, d) => set(id, String(d.option))},   // a PTZ camera's patrol
+    input_text: {set_value: (id, d) => set(id, String(d.value ?? ''))},
     timer: {
       start: (id, d) => { const a = get(id).attributes, left = d.duration ? durationOf(d.duration) : get(id).state === 'paused' ? durationOf(a.remaining) : durationOf(a.duration), ends = clock() + left * 1000;
         set(id, 'active', {finishes_at: new Date(ends).toISOString(), remaining: a.remaining, ...(d.duration ? {duration: d.duration} : {})}); timerEnd(id, ends); },
@@ -197,6 +202,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     },
     script: {turn_on: id => { set(id, 'on'); RUN[id]?.(); soon(() => set(id, 'off'), 1200); }},
     scene: {turn_on: id => { set(id, new Date(clock()).toISOString()); RUN[id]?.(); }},
+    button: {press: id => set(id, new Date(clock()).toISOString())},
     climate: {set_hvac_mode: (id, d) => hvacMode(id, d.hvac_mode), set_fan_mode: (id, d) => set(id, null, {fan_mode: d.fan_mode}),
       set_temperature: (id, d) => runHvac(id, null, d.target_temp_low != null ? {target_temp_low: d.target_temp_low, target_temp_high: d.target_temp_high} : {temperature: d.temperature})},
     lock: {lock: id => { set(id, 'locking'); soon(() => set(id, 'locked'), 900); }, unlock: id => { set(id, 'unlocking'); soon(() => set(id, 'unlocked'), 900); }},
@@ -222,6 +228,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
 
   async function callService(domain, service, data = {}) {
     const run = SERVICES[domain]?.[service];
+    if (domain === 'unifiprotect' && service === 'ptz_goto_preset') return;   // the drawing can't turn; Home Assistant answers the same
     if (!run) throw new Error(`the demo house has no ${domain}.${service}`);
     for (const id of [].concat(data.entity_id || [])) if (get(id)) run(id, data);
     changed();
@@ -240,21 +247,26 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       const s = get(id);
       if (USED_AT[id]) { out[id] = usedWeek(USED_AT[id], from, to); continue; }
       if (AT_REST[id.split('.')[0]] && isNaN(Number(s?.state))) { out[id] = openedWeek(id, s, from, to); continue; }
-      const v = Number(s?.state), size = s?.attributes.device_class === 'humidity' ? 4 : 2;
+      const v = Number(s?.state), power = s?.attributes.device_class === 'power', size = s?.attributes.device_class === 'humidity' ? 4 : power ? Math.abs(v) * 0.45 : 2;
       const wave = t => Math.sin((t / 864e5) * 2 * Math.PI) + 0.35 * Math.sin((t / 864e5) * 10 * Math.PI + id.length);
       out[id] = [];
-      for (let t = from; t <= to; t += 20 * 60e3) out[id].push({s: (v + (wave(t) - wave(to)) * size).toFixed(1), lu: t / 1000});
+      for (let t = from; t <= to; t += (power ? 5 : 20) * 60e3) out[id].push({s: (power ? Math.max(0, v + (wave(t * 6) - wave(to * 6)) * size) : v + (wave(t) - wave(to)) * size).toFixed(power ? 2 : 1), lu: t / 1000});
     }
     return out;
   }
 
   const ANSWERS = {
+    // Check now: the Marketplace's Refresh information. With update=check it "finds" the newer version (demo_next).
+    'marketplace/repositories/list': () => [{id: '1', full_name: 'power-geek-tech/pg-dash-next', file_name: 'pg-dash-next.js', installed: true}],
+    'marketplace/repository/refresh': () => { const id = 'update.pg_dash_next', n = get(id)?.attributes.demo_next; if (n) { set(id, 'on', {latest_version: n, demo_next: null}); changed(); } return null; },
     'update/release_notes': msg => get(msg.entity_id)?.attributes.demo_notes ?? null,
     'config/area_registry/list': () => house.areas, 'config/floor_registry/list': () => house.floors, 'config/device_registry/list': () => house.devices,
     'config/entity_registry/list_for_display': () => house.display, 'config/label_registry/list': () => house.labels || [],
     'frontend/get_user_data': () => ({value: null}), 'frontend/set_user_data': () => null,
     'repairs/list_issues': () => ({issues: []}), 'auth/sign_path': msg => ({path: msg.path}),
     'history/history_during_period': history,
+    // The Energy dashboard's settings: the grid's and the solar panels' power sensors (in two of the shapes Home Assistant has used).
+    'energy/get_prefs': () => ({energy_sources: [{type: 'grid', flow_from: [{stat_energy_from: 'sensor.grid_energy'}], power: [{stat_rate: 'sensor.house_grid_power'}]}, {type: 'solar', stat_energy_from: 'sensor.solar_energy', stat_rate: 'sensor.solar_power'}], device_consumption: []}),
     // Who made each change to a lock or garage door: a person for most, the evening lock-up automation for some locks. A door sensor's logbook names no one.
     'logbook/get_events': ({entity_ids: list, start_time, end_time}) => list.filter(id => /^(lock|cover)\./.test(id)).flatMap(id => (history({entity_ids: [id], start_time, end_time})[id] || []).slice(1).map((r, i) => ({
       when: r.lu, state: r.s, entity_id: id, ...(id.startsWith('lock.') && r.s === 'locked' && i % 3 === 1 ? {context_name: 'Evening lock-up', context_domain: 'automation'} : i % 2 ? {} : {context_user_id: i % 4 ? 'user_alex' : 'user_sam'})}))),
@@ -275,10 +287,19 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       children: LIBRARY.map(x => ({title: x.title, media_content_id: x.id, media_content_type: 'playlist', media_class: x.cls, can_expand: false, can_play: true, thumbnail: x.art}))}),
   };
 
+  const uploads = new Map([['demophoto', 'clock-photo.svg']]);   // ckphoto=1: Clock Mode's background photo, as if uploaded
   const hass = {
     config: {unit_system: {temperature: '°F', length: 'mi', wind_speed: 'mph', pressure: 'psi', accumulated_precipitation: 'in'}, time_zone: 'America/New_York'},
     states: house.states, themes: {darkMode: dark}, locale: {time_format: '12', language: 'en'}, language: 'en',
-    user: {is_admin: true, name: 'Sam Rivera'}, hassUrl: u => u, callService,
+    user: {is_admin: true, name: 'Sam Rivera'}, callService,
+    // Uploaded pictures (Settings → Birthdays) stay in this page: /api/image/serve/<id>/… is drawn from the file itself.
+    hassUrl: u => (uploads.get(String(u).split('/')[4]) || u),
+    fetchWithAuth: async (path, init = {}) => {
+      if (path !== '/api/image/upload' || init.method !== 'POST') return new Response('', {status: 404});
+      const id = `demo${uploads.size + 1}`, file = init.body.get('file');
+      uploads.set(id, await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(file); }));   // the demo page allows data: pictures only
+      return new Response(JSON.stringify({id, filesize: 1}), {status: 200, headers: {'content-type': 'application/json'}});
+    },
     callApi: async (method, path) => {
       const m = path.match(/^calendars\/([^?]+)\?(.*)/);
       if (!m) return [];

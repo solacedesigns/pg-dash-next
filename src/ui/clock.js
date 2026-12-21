@@ -2,7 +2,7 @@
 import {icon} from './icons.js';
 import {esc, entityIcon} from './html.js';
 import {clockParts, timeText, whenText} from '../core/time.js';
-import {CLOCK_IDLE, CLOCK_MAX_ACTIONS, LIGHTS_OFF, TIMER_ACTION, clockActions} from '../core/clock.js';
+import {CLOCK_IDLE, CLOCK_MAX_ACTIONS, LIGHTS_OFF, TIMER_ACTION, clockActions, tapCloses} from '../core/clock.js';
 import {clockTimers} from './timers.js';
 import {hasService} from '../core/profiles.js';
 import {itemName} from './arrange.js';
@@ -52,10 +52,12 @@ function actionItem({m, p}, id) {
 }
 export function clockActionItems(ctx) { return clockActions(ctx.p.clock).map(id => actionItem(ctx, id)).filter(Boolean); }
 
-/** The buttons along the bottom, shown after a tap: the quick actions, then the way out. */
+/** The buttons along the bottom, shown after a tap: the quick actions, then the way out (with Tap anywhere to close, a hint instead of Exit). */
 export function clockControls(ctx) {
+  const out = tapCloses(ctx.p.clock) ? '<div class="ck-hint">Tap anywhere again to exit Clock Mode</div>'
+    : `<button class="ck-exit" data-act="clock-exit" data-key="ck-exit">${icon('x')}<span>Exit Clock Mode</span></button>`;
   return `${clockActionItems(ctx).map(({id, e, name, icon: ic}) => `<button class="${e?.on ? 'on' : ''}" data-act="${id === LIGHTS_OFF ? 'clock-lights-off' : id === TIMER_ACTION ? 'clock-timer' : 'run'}" data-id="${esc(id)}" data-key="cka-${esc(id)}" ${e && !e.available ? 'disabled' : ''}>${ic}<span>${esc(name)}</span></button>`).join('')}
-    <button class="ck-exit" data-act="clock-exit" data-key="ck-exit">${icon('x')}<span>Exit Clock Mode</span></button>`;
+    ${out}`;
 }
 
 // ── Settings ──
@@ -74,7 +76,7 @@ function timeSelect(k, value, label, use24) {
 function clockTimeText(t, use24) { return timeText(new Date(2000, 0, 1, +t.slice(0, 2), +t.slice(3)), use24); }
 
 export function clockCard(ctx) {
-  const {m, p, kiosk, use24, motion} = ctx, c = p.clock, acts = clockActionItems(ctx);
+  const {m, p, kiosk, use24, motion} = ctx, c = p.clock, acts = clockActionItems(ctx), tc = tapCloses(c);
   const saver = c.idle ? `Opens after ${idleWords(c.idle)} without a tap${kiosk ? ' · Kiosk Satellite’s screensaver waits while PG Dash is open' : ''}`
     : kiosk ? 'Off · Kiosk Satellite’s own screensaver runs as set there' : 'Off · for displays without a screensaver of their own';
   const when = c.from === c.to ? 'All day' : `${clockTimeText(c.from, use24)} to ${clockTimeText(c.to, use24)}${c.from > c.to ? ' the next day' : ''}`;
@@ -92,13 +94,32 @@ export function clockCard(ctx) {
         ${clockSwitch('weather', c.weather, 'Weather', 'The temperature and conditions outside')}
         ${clockSwitch('events', c.events, 'Upcoming events', calOff ? 'None to show · the Calendar page is off, or there are no calendars' : 'From the calendars on for this display')}
         <div class="set-row inline"><div><b>Quick actions</b><span>${acts.length ? esc(acts.map(a => a.name).join(' · ')) : 'None'} · tap the clock to show them</span></div><button class="chip" data-act="clock-actions">${icon('plus')}Choose</button></div>
-        ${clockSwitch('tapClose', c.tapClose, 'Tap anywhere to close', !c.tapClose ? 'Off · close it with Exit Clock Mode' : acts.length ? 'The first tap shows the buttons, the next one outside them closes · the buttons never close it' : 'One tap closes it · there are no quick actions to show')}
+        ${clockSwitch('tapClose', tc, 'Tap anywhere to close', !tc ? 'Off · close it with Exit Clock Mode, under the buttons' : acts.length ? 'The first tap shows the buttons, the next one outside them closes · the buttons never close it' : 'One tap closes it · there are no quick actions to show')}
       </section>
       <section class="card">
         <div class="card-h"><h3>Screen</h3></div>
         ${kiosk ? clockSwitch('dim', c.dim, 'Dim the screen', c.dim ? 'To its lowest level · a tap brightens it for a moment' : 'Off · the screen keeps its brightness') : ''}
-        ${clockSwitch('shift', c.shift, 'Reduce burn-in', !c.shift ? 'Off · everything stays in one place' : ['off', 'static'].includes(motion?.mode) ? 'Moves the clock a little every minute, without animation' : 'Glides the clock to a new spot every minute')}
+        ${photoRows(c)}
+        ${clockSwitch('shift', c.shift, 'Reduce burn-in', burnInWords(c, motion))}
+        ${c.shift && c.photo ? `<div class="set-row"><div><b>What moves</b><span>${{text: 'The clock only · the photo stays still', photo: 'The photo only · it shifts a few pixels every 5 minutes, too little to notice', both: 'The clock, and the photo by a few pixels every 5 minutes'}[c.shiftWhat]}</span></div>
+          <div class="seg">${[['text', 'Clock'], ['photo', 'Photo'], ['both', 'Both']].map(([v, n]) => `<button data-act="clock-set" data-k="shiftWhat" data-v="${v}" aria-pressed="${c.shiftWhat === v}">${n}</button>`).join('')}</div></div>` : ''}
       </section>`;
+}
+
+function burnInWords(c, motion) {
+  if (!c.shift) return 'Off · everything stays in one place';
+  if (c.photo && c.shiftWhat === 'photo') return 'Shifts the photo a few pixels every 5 minutes';
+  return ['off', 'static'].includes(motion?.mode) ? 'Moves the clock a little every minute, without animation' : 'Glides the clock to a new spot every minute';
+}
+
+// Your own photo behind the clock (issue 2): Upload until one is set, then Clear background and how it shows.
+function photoRows(c) {
+  const up = `<label class="chip">${icon('upload')}Upload a background photo<input type="file" accept="image/*" data-clock-photo hidden></label>`;
+  if (!c.photo) return `<div class="set-row"><div><b>Background photo</b><span>Off · a photo from this device behind the clock, instead of black</span></div>${up}</div>`;
+  const looks = [['clear', 'None'], ['weak', 'Weak'], ['medium', 'Medium'], ['strong', 'Strong']];
+  return `<div class="set-row"><div><b>Background photo</b><span>Your own photo, behind the clock · a soft shadow keeps the text readable, and it dims at night</span></div><button class="chip" data-act="clock-photo-clear">Clear background</button></div>
+        <div class="set-row"><div><b>Photo blur</b><span>${{clear: 'None · the photo as it is', weak: 'A light blur · the photo still easy to make out', medium: 'A medium blur · softer, and the time stands out more', strong: 'A strong blur · only colors and shapes, so the time stands out most'}[c.photoLook]}</span></div>
+          <div class="seg">${looks.map(([v, n]) => `<button data-act="clock-set" data-k="photoLook" data-v="${v}" aria-pressed="${c.photoLook === v}">${n}</button>`).join('')}</div></div>`;
 }
 
 /** What Home's shortcut picker shows when it's choosing quick actions: its own title and count, and the built-in Lights off first. */

@@ -1,5 +1,407 @@
 # Changelog
 
+## 2.47.0
+
+- **Calendars never share a color by chance.** Each calendar gets its own color in order of name, so up to eight are always different. Before, two calendars could land on the same one. **Settings → Calendar → Colors** lets you pick a calendar's color yourself, from eight, and every display follows. *Automatic* puts it back.
+- **Mini's timers fit.** On Mini's one-row clock card, each running timer is now a small chip with its countdown, like the alerts chip, instead of a row too wide for the card. Tap it for the Timer popup. A ringing timer's chip is *Dismiss*.
+- **The Timer popup lists the running timers,** with Pause, +1 min and Cancel, above the choices for a new one, on every layout.
+- **Play together:** speaker names are plain text again, lined up on the left. They were drawn as pills. Entity IDs line up under the name on Mini.
+
+## 2.46.2
+
+- **Up next is never cut in half on a wide Home.** When the first column leaves it less room than one event needs (a running timer makes the clock card taller), it shows just the next event on one line, instead of an event with its second line cut off.
+
+## 2.46.1
+
+- A maintenance release with no changes of its own, for trying 2.46.0's update steps: the display you install from should reload right away, and Settings → About should show *Refresh now* on any display still running 2.46.0.
+
+## 2.46.0
+
+- **The display you install from reloads right away.** After *Update now* → *Install*, that display reloads onto the new version as soon as Home Assistant has it, instead of waiting for a quiet moment. Other displays still reload at their next quiet moment.
+- **Refresh now in Software update.** When Home Assistant has a newer version installed than the one this display is running, Settings → About shows *PG Dash X is installed*, with a **Refresh now** button that blinks until the page is on the new version. The About entry says *refresh for X* too. Refresh now (and Refresh Dashboard) now refreshes every copy PG Dash loads from, not just the one that's running.
+
+## 2.45.3
+
+- **Sports has its own place in Settings**, under Pages & features, beside Vehicles. Its settings used to sit at the bottom of Home Page, easy to miss. The entry says how many teams you follow, or *Needs TeamTracker*. It now has a **Sports card on Home** switch too, with the teams, *Show games* and *Team logos* as before.
+
+## 2.45.2
+
+- **Check now finds a new release straight away.** It now does what the Marketplace's *Refresh information* does for PG Dash, so a release published minutes ago shows as ready in a second or two. Before, it only reread what Home Assistant already knew.
+
+## 2.45.1
+
+- **Software update** in Settings → About: *checked … ago* now counts hours and days, instead of saying *earlier today* for any check over an hour old.
+
+## 2.45.0
+
+- **Check for updates in Settings → About.** A new **Software update** card, first in About, says whether PG Dash is up to date or a newer version is ready, and which version you have. For administrators:
+  - **Check now** asks the Marketplace to look again; a moment later PG Dash says what it found.
+  - **Update now**, when a newer version is ready, shows what's new, then installs it. Every display reloads onto it at a quiet moment, as with the notice on Home. It works here even if you switched the Home notice off or chose *Later*.
+  - **Open in Home Assistant** opens Home Assistant's own update window for PG Dash.
+
+  The *Update notice on Home* switch moved into this card. Settings shows *2.x.y is ready* beside About when there's an update. If PG Dash wasn't installed from the Marketplace, the card says so, since there's nothing to check.
+
+## 2.44.0
+
+- **PTZ cameras: positions and patrols in the live view**, for cameras in Home Assistant through UniFi Protect. A camera that can turn gets three things beside its video (below it on phones and upright screens):
+  - **Positions.** **Home** is always there. Tap **Add position** and type a position's name exactly as it's saved in the UniFi Protect app: Home Assistant can move the camera to a saved position but can't list them, so each display keeps the names it's given. Tap a position to turn the camera there. It's lit for a moment while the camera moves, but Home Assistant doesn't report where the camera is pointing, so PG Dash never says it has arrived. A wrong name gets Home Assistant's own error.
+  - **Patrols**, straight from UniFi Protect. The one running is lit and says *patrolling*; tap it to stop.
+  - **Follow people**, Protect's person tracking, as a switch.
+  
+  Each position and patrol has the usual press-and-hold menu: go there or start it, **Rename**, **Move** (drag them into your order) and **Hide**, with **Hidden** to bring them back. A position you added can be removed instead. Rename and order are for this display only and never change UniFi Protect. With Interface lock on, positions and patrols still work, but nothing can be added, renamed, moved or hidden.
+
+## 2.43.0
+
+- **Tapping a camera opens PG Dash's own live view** instead of Home Assistant's pop-up. It looks like the camera on Security, only larger, with the camera's name and a badge in the corner. The badge goes by what's really happening, never a guess: **Live** (red) only while new frames are arriving; **Connecting** (blue) while the video starts; **Reconnecting** (amber) when the video stops coming through; **Snapshot** (purple) when live video doesn't arrive at all, with the latest picture shown instead; **No connection** (orange) when this display has lost Home Assistant; and **Offline** (gray) when Home Assistant can't reach the camera. *Try again* restarts the video, and *Open in Home Assistant* still opens Home Assistant's own pop-up.
+
+## 2.42.0
+
+- **Speakers & TVs is a card of its own on Home.** This display's speakers and TVs leave the room card for a card you move, collapse and hide like the others. It starts below the room. Its title line says what's playing, **+** adds another, and with two or more playing there's **Pause all**. Hold it to choose the speakers and TVs or put them in order; hide it and they go back in the room card. Phones, Compact and Mini keep them where they were. A display set up before this update stays as it was until you switch the card on in **Settings → Home Page → Cards on Home**.
+- **A camera on Home.** Choose one in **Settings → Home Page → Camera on Home**, or switch on **Show on Home** in a camera's press-and-hold menu on Security. It shows a snapshot every 10 seconds, or the live picture where *Live view* is on (the same setting as on Security), and a tap opens the live video. *Main view on Security* follows whichever camera is first there. Hold the card to switch Live view or change the camera. It's off until you choose one.
+- **Sports scores on Home**, for homes with the [TeamTracker](https://github.com/vasqued2/ha-teamtracker) integration. PG Dash only reads TeamTracker's sensors: it installs nothing and gets no scores of its own, and works the same without it. A game that's on comes first, with a red dot, the score and the clock; then the next game (when, and the channel) and the latest results. Collapsed, the card keeps a live score in view. **Settings → Home Page → Sports scores** chooses the teams, **Show games** *Always* or only on *Game days*, and **Team logos**. A display set up before this update starts with the card hidden.
+- **Home's columns scroll when they're full.** On a wide screen, a column with more cards than fit now scrolls instead of drawing one card over another.
+
+## 2.41.3
+
+- **Clock Mode: the three blurs really differ now.** In 2.41.2, Weak, Medium and Strong all looked about the same, and all very blurred: the blurred copy was made small and stretched to fit the screen, and the stretching blurred it a lot on its own. It's now made at about the screen's size, so **Weak** just softens the photo, which is still plainly itself; **Medium** is clearly blurred, with the shapes still there; and **Strong** leaves mostly colors and soft shapes, though less than the old blur did.
+
+## 2.41.2
+
+- **Clock Mode: three strengths of blur.** **Photo look** is now **Photo blur**, with **None**, **Weak**, **Medium** and **Strong**. Strong is the blur 2.41.0 had, and a photo that was set to Blurred stays Strong; Medium is a quarter softer and Weak half as strong, so the photo stays easier to make out.
+
+## 2.41.1
+
+- **Clock Mode: Reduce burn-in moves the photo too.** With a background photo set and **Reduce burn-in** on, **What moves** chooses **Clock**, **Photo** or **Both** (the default). The photo shifts by a few pixels every 5 minutes, never more than 4 in any direction, too little to notice but enough that no pixel stays lit the same way all night. The clock still moves every minute, as before. Without a photo nothing changes.
+
+## 2.41.0
+
+- **Clock Mode: a background photo of your own.** **Settings → Clock Mode → Screen → Background photo** has **Upload a background photo**: pick a picture from this device and it fills the screen behind the clock instead of black. Once a photo is set, the button becomes **Clear background**, as on Flat, and **Photo look** chooses **Clear** (the photo as it is) or **Blurred** (soft, so the time stands out more). Every word on the clock gets a soft dark halo that hugs the letters, not a box, so the photo still shows around them and the text stays easy to read on a bright sky. At night the photo dims with the text. The blurred copy is made once when Clock Mode opens, so even a weak tablet isn't slowed down. The photo is uploaded to Home Assistant and shrunk to fit first; uploading needs a Home Assistant administrator. Thanks for the idea (#2).
+
+## 2.40.0
+
+- **Sync with another: tidy up this device's old displays.** When a device you set up before syncs with another display, Setup now asks one last question: *This device has a display of its own saved*. It lists the display or displays this device used before, then offers **Delete them** to remove their settings for good, so the list of displays to sync with stays tidy, or **Keep them**, so they stay in the list and you can delete them later. A display that another device still syncs with isn't offered, and the display you're syncing with is never changed. Thanks to @dalmax61 for the idea (#12).
+- **Flat: a background photo of your own.** **Settings → Appearance → Flat → Background photo** has **Upload a background photo**: pick a picture from this device and it fills the screen behind the cards. The cards, accent and mode don't change. Once a photo is set, the button becomes **Clear background**. The photo is uploaded to Home Assistant and shrunk to fit first, so even a weak tablet draws it easily. It's kept on this display, so synced devices show it too, and it shows on Flat only, not on the themes drawn over Flat. Uploading needs a Home Assistant administrator, the same as car and birthday photos.
+
+## 2.39.1
+
+- **Themes load again.** jsDelivr, where the downloadable themes come from, had a failed copy of 2.39.0 stuck in its cache, so every theme but Flat, Studio, Starship, Synthwave and Steampunk said *Couldn’t load the theme*. If jsDelivr does that again, PG Dash now gets the theme straight from GitHub.
+
+## 2.39.0
+
+- **Clock Mode: Tap anywhere to close is now on for every display.** It's the default from now on, and this update switches it on for displays that had it off. The first tap still only shows the buttons, so a tap in the dark never presses anything; the **Exit Clock Mode** button gives way to a line under the buttons, *Tap anywhere again to exit Clock Mode*, and the next tap outside them closes it. With no quick actions, one tap closes it. Prefer the button? Turn off **Settings → Clock Mode → Tap anywhere to close** and **Exit Clock Mode** comes back.
+
+## 2.38.1
+
+- **Shades and Energy collapse, like Home's other cards.** Tap the chevron in the title row, or press and hold the card and choose *Collapse*. Collapsed, Shades still says how many are open and keeps its Open and Close buttons, and Energy shows the power in use now. Each display remembers its own choice, and it travels in a settings export.
+
+## 2.38.0
+
+- **See how much power the house is using, on Home.** A new **Energy** card shows the power in use right now and a small graph of the last six hours, with its peak. If Home Assistant's Energy dashboard knows your grid, solar panels or batteries, the card adds them up and shows what each one gives. Tap the number for Home Assistant's own panel. It starts above Shortcuts on a wide screen and above Family on portrait screens and phones, and you can move or hide it like the other cards. In **Settings → Home Page → Energy**, choose *Automatic* (the Energy dashboard's power sensors) or any power sensor, such as a whole-house meter or a smart plug. It's light on older tablets: one plain line, redrawn every five minutes. New displays start with it on; a display you set up before this update keeps its Home as it was until you turn it on.
+
+## 2.37.0
+
+- **Shortcuts on the Climate page.** In **Settings → Climate & Weather**, **Add Shortcut** puts a light, switch, fan or shade on the Climate page, so the ceiling fan or the shades on a sunny window are right beside the thermostat. They're small buttons in a card of their own, under the rooms: a tap turns one on or off, or opens or closes a shade, and each one shows its room. Up to eight. Press and hold one to remove it or move it. Garage doors and gates can't be added. Nothing changes on the Climate page until you add one.
+
+## 2.36.0
+
+- **Shades are a card of their own on Home.** The Home room's shades, blinds and drapes now sit on their own card, apart from the lights, so you can put them where you like: it starts above Shortcuts, and you move or hide it like Home's other cards (press and hold it and choose *Move*). It takes the name you gave the Shades page, so it might say *Blinds* or *Drapes*. With two or more there are buttons to open or close them all at once. Hide the card and they go back with the lights. The Compact and Mini layouts keep them with the lights, as before.
+
+## 2.35.1
+
+- **See which displays are still in use.** In the list of displays to sync with, each one now says when it was last used (*Last used today*, *Last used 5 months ago*), from any of its devices, so a display set up long ago and forgotten stands out. A display that hasn't been opened since this update shows when it last changed instead. A screen that stays open all day keeps its date up to date by itself.
+- **Delete a display you don't use any more.** Each display in that list has a **Delete** button; tap it, then *Tap again to delete*. It's removed for good, and an old copy saved on another device can't bring it back. A device that was still using it starts setup again.
+
+## 2.35.0
+
+- **Open a page from an automation.** A display can now follow a helper: choose an `input_select` or `input_text` in **Settings → Layout & Default Page → Follow a helper**, and when an automation sets it to a page's name, such as *security* or *Climate*, the display opens that page by itself, closing Clock Mode if it's showing. Only a change counts, so people can still leave the page, and **Return to Default Page** brings the display back as usual. You can also add `?page=security` to the dashboard's address, so a kiosk browser can load a display straight onto a page. Details and an example automation are in the Clock and kiosk guide.
+
+## 2.34.3
+
+- **Fixed:** on some Android tablets, **Import Dashboard Settings → Choose file** offered only the camera apps, so a saved settings file couldn't be picked. The picker now asks for text and settings files, which brings up Files instead. If a device still can't open the file, the sheet now says to copy the file's text on another device and use **Paste text**.
+
+## 2.34.2
+
+- **Fixed: syncing could put both displays back to older settings.** When the device you were syncing had an old copy of the other display saved, syncing sent that old copy back to Home Assistant as if it were new, so both screens went back to it. Syncing now reads the display from Home Assistant first and never changes its settings, only adds this device to it.
+- **Stop syncing gives back what you had.** Syncing from **Settings → Device** replaces this device's settings with the other display's. It now keeps a copy of them on the device first, and **Stop syncing** brings them back.
+- **Clearer list of displays to sync with.** Each one now shows its room and when it last changed (*Last changed 3 months ago*), so an old copy of a display stands out, and a display this device already syncs with isn't offered. The list is read fresh from Home Assistant, and it says which Home Assistant user's displays it shows: only displays set up while signed in as the same user can sync.
+
+## 2.34.1
+
+- **Fixed:** a synced device showed the name of the device it synced with. The name you give it in setup is now its own: **Settings → Device → Name** shows it, and changing it there renames only this device. A device synced in 2.34.0 gets the name it was given back. The separate *Device name* row is gone, since Name is now that.
+
+## 2.34.0
+
+- **Name the device first.** Setting up a new display now asks *What should this device be called?* right after **New display** or **Sync with another** (or first, when there's no other display yet), such as *Kitchen tablet* or *Sam’s phone*. A new display takes that name. A synced device keeps it as its own, so Settings can tell the devices apart: **Settings → Device → Device profile** lists them by name, and a synced device has a **Device name** of its own under the display's **Name**. Sync with another from Settings asks for it too.
+
+## 2.33.0
+
+- **Sync a display that's already set up, from Settings.** **Settings → Device → Device profile** now says *Not synced* on a display that shares its settings with no other device, with a **Sync with another** button. It opens the same list a new display gets (a display that looks like this device at the top), then the device questions, and **Sync**. This device's own settings are replaced by those of the display it syncs with, so export them first to keep a copy. It keeps the Dashboard Tutorial as done. Once synced, the row lists the other devices and offers **Stop syncing**, so a display syncs and stops syncing from the same place.
+
+## 2.32.0
+
+From a user's report (issue 12):
+
+- **Sync a display across devices.** Setting up a new display now starts with a choice: **New display** sets this screen up on its own, as before; **Sync with another** shares the settings of a display you've already set up. Choose which one (a display that looks like this device is at the top, marked *Looks like this one*), then what kind of device this is, and the Dashboard Tutorial follows. From then on the devices share one display: its pages, rooms, theme, shortcuts and everything else, and a change on one shows on the others within moments, without a reload. It works from any browser, any address (at home, Tailscale, Nabu Casa) and any device, such as a Mac and a wall tablet.
+- **Each device keeps what's its own.** Its system, type and size, and, for a device of another kind (a computer synced with a tablet), its zoom, layout and where the navigation sits. Devices of the same kind share those too. Each one also has the tutorial for itself.
+- **Settings → Device → Device profile** lists the other devices a display is on. On a synced device, **Stop syncing** keeps a copy of the settings as a display of its own; the others go on as they were. A factory reset on a synced device does the same, then starts that device again, and leaves the display it shared alone.
+- This replaces 2.31.0's *Is this the … display?* card: the same phone at another address now finds its display at the top of the Sync with another list.
+
+## 2.31.0
+
+From a phone user's list (issue 11):
+
+- **Clock Mode has its own icon on a phone,** a screen with a clock in it, instead of the moon, which looked like a dark mode switch.
+- **On a phone, a tap anywhere closes Clock Mode,** as it can on a computer. **Settings → Clock Mode → Tap anywhere to close** still turns it on or off for any display.
+- **The same phone away from home finds its settings again.** When the Home Assistant app switched to its outside address (Nabu Casa, or your own), PG Dash took the phone for a new display, because a browser keeps each address's saved data apart. Setup now asks **Is this the … display?** when the phone looks like one already set up, and **Yes, use its settings** picks them up. (A browser can't see a device's MAC address; it goes by the browser and screen.)
+- **Fold Security's lists.** Tap *Locks & garage*, *Outside doors & windows*, *Inside doors* or *Smoke, CO & leaks* to fold it to its title, which still says how many there are and what's open. To put the alarm and locks above the cameras, hold an open part of the page and choose **Adjust layout**.
+- **Fixed:** on a phone, a light shortcut's color button covered the light's name. It now sits beside it.
+- **Template sensors count as a room's temperature and humidity,** also without a device class (by unit: °F, °C or K, or % with *humid* in the name), and a sensor named *weather*, *outdoor* or *outside* counts when you put it in the room yourself, as with a helper.
+
+## 2.30.0
+
+- **The Vehicles cards look the way they first did,** open and simple, without a box around each part. Everything you can tap still works: fuel or battery and range, the odometer, the lock, climate, tires, the place and the photo.
+- **Choose what each car's card shows.** Press and hold a part of the card, such as the odometer, and choose **Move to Details** to take it off that car's card. To add something, open **Details**, press and hold any reading or control (say, the tailgate) and switch on **On the car’s card**. Each car keeps its own choices, on this display only. **Settings → Vehicles → On each card** still decides for every car at once.
+- A tap or hold on a part of the card no longer makes it sink in.
+
+## 2.29.0
+
+- **Fixed:** on a phone, a car's Details was wider than the screen, so you had to scroll left and right to see the values. Long names now wrap onto a second line and the value stays in view on the right. The entity ID is gone from these rows; it's still in each row's own popup and menu.
+- **Fixed:** a row in Details no longer sinks in when you tap it or hold it.
+- **Press and hold a reading or control in Details** for the same kind of menu as everywhere else: open it, Rename, Move, Hide, and a switch for whether it waits behind *Show more* or *More controls* or shows straight away. All on this display only; anything hidden comes back from *Hidden* at the bottom of Details.
+
+## 2.28.1
+
+- **Fixed:** opening the dashboard, especially in the Home Assistant app, briefly showed a greenish screen before your theme appeared. It now opens in your display's own theme and mode from the first moment; a new display opens in Flat, in your device's light or dark mode.
+
+## 2.28.0
+
+- **A cleaner, more polished Vehicles page.** The cards have a calmer look: larger numbers for fuel or battery and range, the stats as tiles, and the model's name in small capitals under the car's.
+- **Every part of a car's card does something when you tap it.** Fuel, battery, the odometer and the lock open their history, with a graph for numbers and a list of changes for the lock and doors. Climate opens the car's climate controls. Tires open a view from above with each tire's pressure. Tap the photo for Details.
+- **Where the car is, on a map.** Tap the place in the card's top right corner to see the car on a map, the same way you see a person.
+- **Hold a car's card for its menu,** as with a thermostat: Lock or Unlock, Remote start, Climate, Show on the map and Details, then Rename, Change photo, Move, Hide and Vehicle settings.
+- **The car's climate shows more.** You see the cabin and outside temperatures, the temperature it's set to with − and +, its modes, and switches for the defrosters and seat and steering wheel heaters the car reports.
+- **Details shows real information.** Readings people care about come first: fuel, range, odometer, oil life, tire pressure, the 12-volt battery and the outside temperature. Each one opens its history. Firmware, versions and other things you rarely need are under *Show more*. Controls work right in the popup (switches, *Press*, Lock and Unlock). Ones you rarely touch, like force refresh and software updates, are under *More controls*.
+- **New in Settings → Vehicles:** show or hide each car on this display, arrange the cars' order, choose which tiles each card shows (Odometer, Locks & doors, Climate, Tires, Last updated), and set when fuel or battery turns red (10, 15, 20 or 25%).
+- **Fixed:** a room sensor's history graph went blank while a timer was running.
+
+## 2.27.0
+
+- **A page for shades, blinds and drapes.** Every room's window coverings in one place, with *Open* and *Close* for each room. Garage doors, gates and doors stay on Security. Households call them different things, so in **Settings → Shades** you pick the page's name: *Shades*, *Blinds*, *Covers* or *Drapes*. The navigation's name and icon change to match. The page shows in the navigation only when Home Assistant has some.
+- **Choose which way a shade's tile is dragged.** In the same settings, *Swipe direction*: *Left and right* (right opens, left closes, as before) or *Up and down* (up opens, down closes). It applies on the new page and on Home. A shade that can't stop part way opens or closes with a swipe in that direction, and a tap still works.
+- **Shades are on Home by themselves.** A room's shades and blinds now come onto Home in that room's card, the way lights do, and Find a Device lists them in their room. Hide, rename, move or rearrange one by holding it, as with a light.
+- **Hide the *Add a speaker or TV* box.** In a room with no speaker or TV, hold the box and choose *Hide this box*. The room's lights and shades get its space. Turn it back on in **Settings → Home Page**.
+
+## 2.26.2
+
+- **The navigation scrolls when the pages don't fit.** With Vehicles added, a tablet's navigation could run off the screen, so the buttons at the end couldn't be reached. Now the buttons keep their size and the navigation scrolls instead. A column at the side scrolls up and down, and a bar slides sideways (it stays centered when everything fits). The current page's button scrolls into view, and when you rearrange the icons, dragging one to the end scrolls the rest into view. Phones work as before.
+
+## 2.26.1
+
+- **Smaller Vehicles cards that scroll.** Each card is about a third shorter, with a smaller photo, name, icons and buttons, and keeps its own height instead of filling the screen. When the cars don't fit, the page scrolls, so nothing at the bottom of a card is out of reach.
+- **Upload a photo of a car.** A car whose integration has no picture (Kia's has none) shows *Add a photo* on its drawing, and Details has a Photo row to upload or change one. It's saved in Home Assistant and shows on every display; *Use the car's own* goes back to the integration's picture. Uploading needs an administrator, as other photos in PG Dash do.
+- **Reads real cars better.** A car's 12-volt battery is no longer shown as if it drove the car, a window or mirror heater isn't an open window, and *Start hazard lights* isn't taken for remote start. A low-fuel warning shows when the car gives no fuel level, the tires show from a status sensor's own pressures or a tire warning, doors summed up in one sensor count, and makers' names are shortened ("Kia USA TELLURIDE" is "Kia Telluride", "Ford Motor Company" is "Ford").
+
+## 2.26.0
+
+- **A Vehicles page.** A card for each car, laid out like a thermostat card on Climate, with the car's photo where the dial would be (from Home Assistant when its integration has one, otherwise a drawn car). Under it: fuel or battery with the range (a hybrid shows both, an EV says when it's charging or plugged in), the odometer, the locks, any door or trunk left open, the cabin's climate and the tires, with where the car is and when it last reported. Lock, Unlock, Start, Climate and Details sit at the bottom, and only the ones the car provides show. Unlocking and remote start ask first, as the house's locks do. Details lists everything else the car reports, and a tap opens Home Assistant's own panel for it. The page is in the navigation only while Home Assistant has a car, and it's switched on once for displays that show Security. Settings has a Vehicles section that lists each car and what PG Dash reads from it.
+
+## 2.25.15
+
+- **Hyperspace's stars twinkle at random.** They used to twinkle in two big sets, so half of them flared together on a steady beat. Now most stars shine steadily at their own brightness, and the rest twinkle in twelve small groups spread across the sky. Each group has its own random timing: how long it rests, how fast it flares, how bright it gets and how long it holds, with now and then a quick second flicker, and no two keep time. It's no more work for a tablet than before.
+
+## 2.25.14
+
+- **Hyperspace is full of stars.** About 1,400 more fill the open sky, never on a ship, a fire or the planet, and they twinkle brighter and livelier, dipping low and flaring to full. They go into the same two layers as before, so a tablet does no more work.
+- **Nothing on Command Center's heroes blinks any more.** The glow from the console lights behind them spilled onto Blue's shoulder, Yellow's shoulder and arm, and Pink's shoulder, and the picture was darkened there so the lights could look off, which showed as a dark patch on Pink's arm. Each hero is now left out of every glow, and shown exactly as in the original picture.
+
+## 2.25.13
+
+- **Data Rain no longer redraws the whole screen 32 times a second.** Its code now slides down a symbol at a time instead, exactly as before but far lighter on a tablet.
+- **Studio is much lighter on the graphics chip.** Its drifting colors were large blurred, blended blobs, and every card's frosted glass had to be blurred again on every frame as they moved. The blobs are now soft gradients, and the cards, tiles, logo and side rail, which sit over that soft background where frosting hardly shows, are no longer frosted. Settings and the other panels that open over the cards keep their frosted glass. It looks the same.
+- **The playing-music bars** move by scaling instead of changing height, so they no longer make the page lay itself out again many times a second.
+
+## 2.25.12
+
+- **Kaiju Alert, Command Center and Hyperspace are much lighter on the graphics chip**, as Dead End ’77 became in 2.25.10, so they run smoothly on low-powered tablets instead of risking flicker. Each glow covers only its own patch of the picture and nothing is blended. The searchlights, Kaiju Alert's alert label, Command Center's rings and the liquid in its tube no longer redraw themselves on every frame. They look the same.
+
+## 2.25.11
+
+- **Dead End ’77's train no longer shows double.** 2.25.10 faded the far end of the moving train to see-through, so the still train in the picture showed through it. That end fades to dark again, as before, and the moving train is cut off cleanly where it starts. The red light on top of the tower now glows steadily.
+- **Settings → Appearance no longer tags each theme** with *Dark* or *Light & dark* after its name.
+
+## 2.25.10
+
+- **Dead End ’77 no longer flickers on tablets.** Each of its glows (the neon, windows, lamps, fire and door) was a full-size copy of the picture, wider than the screen, blended over everything beneath it, and the train redrew itself in 3D every frame. Together they could use up a tablet's graphics memory, so parts of the screen, the settings among them, disappeared and came back. Each glow now covers only its own patch, nothing is blended, and the train slides along without redrawing. It looks the same.
+
+## 2.25.9
+
+- **The picture themes work on phones.** Kaiju Alert, Command Center, Hyperspace and Dead End ’77 are far wider than a phone's screen, which showed only a narrow slice. Now, on a phone or any tall screen, each rests on its best part (the creature, the tube, the cruiser, the BAR sign) and drifts slowly across the whole picture and back, about every minute and a half, with its fires, lights, lasers, train and the rest moving along with it. With Animation off, it stays on its best part.
+
+## 2.25.8
+
+- **Data Rain pours down much faster** now, many times its old speed, and each stream of code fades away to nothing behind its bright head.
+- **The navigation matches the picture themes:** Kaiju Alert's is ash and alarm orange with a red-edged bar, Command Center's buttons each take a hero's color, Hyperspace's glows cockpit cyan, and Dead End ’77's has street-lamp amber labels with the page you're on lit like the neon sign. Kaiju Alert also gets the soft shade behind a side navigation.
+- **Beach House, Mountain Lodge and Ski Chalet are under *Everyday*** in Settings → Appearance, with Flat and Studio. **Dead End ’77 is last in Inspired**, after Kaiju Alert, and the themes' one-line descriptions in Settings → Appearance match how they look now.
+
+## 2.25.7
+
+- **Sakura City is now called Dead End ’77**, after its run-down street at night. A display already using it keeps it, under the new name.
+- Its elevated train runs twice as fast.
+
+## 2.25.6
+
+- **Sakura City's elevated train now rolls by**, car after car without end, along the track in the picture and at its own angle, coming out of the haze at the far end. With Animation off, it stands still.
+
+## 2.25.5
+
+- **Sakura City is now a wet city street at night:** brick walk-ups with fire escapes, a red neon BAR sign, an elevated train and a skyline under dark cloud. The neon buzzes and stutters (its R more than the rest), rain falls, a fire in a barrel flickers with smoke and embers rising off it, a smoker's cigarette glows as he draws on it and trails a curl of smoke, the street lamps hum while the one over a door is dying, windows in the skyline go dark and light again, the tower's beacon blinks and the cloud drifts by. With Animation off, it all holds still.
+- Sakura City is now always dark, since its picture is a night scene, and its setting is *Rain* in place of *Petals*. A soft shade behind the navigation keeps its labels easy to read.
+
+## 2.25.4
+
+- **Hyperspace has a new background:** a space battle over a planet, with a ringed station, a great cruiser, a burning warship and fighters everywhere. Red and green lasers now fire from the ships' guns at random: each bolt leaves the muzzle, flies out and fades away into space. The stars twinkle, engines and thrusters flicker like big candle flames, and smoke drifts up from the fires and thins away. With Animation off, it all holds still and no lasers show.
+- A soft shade behind the navigation keeps its labels easy to read over the picture.
+
+## 2.25.3
+
+- **Command Center has a new background:** six heroes in their colors, seen from behind, facing a tall glowing tube in a command room. Liquid rises inside the tube in streaks of light and bubbles while the tube glows brighter and dimmer. The orange rings on the pillars glow, their light spilling onto the pillars, and flare in a double beat. The blue light strips shimmer, light runs up and down the lamp columns, and the console buttons blink on and off at random. With Animation off, it all holds still.
+- A soft shade behind the navigation keeps its labels easy to read over the picture.
+
+## 2.25.2
+
+- **Kaiju Alert has a new background:** a city burning at night, a giant creature rising over it and helicopters overhead. It moves where the picture does: the creature's spines swell with light and its eye and open jaws burn brighter, the fires flicker, two helicopter searchlights sweep over the city and their red beacons blink, dark smoke drifts across the sky, embers rise and ash falls. The alert bar along the bottom now has a pulsing *Emergency Alert* label and a scrolling ticker of notices. With Animation off, it all holds still.
+- The picture fills any screen shape, kept centered on the creature.
+
+## 2.25.1
+
+- **Halloween is spookier, and sillier.** Ghosts appear out of nowhere, wobble about (one turns a loop-the-loop) and vanish in a puff. Another hangs down from the top of the screen to peek. Skeletons stroll along the bottom: one stops for a little hop, the other tips its top hat. Bats flap past, a jack-o'-lantern pops up to grin and wink, and now and then lightning flashes across the sky. They come and go at odd times, never in step, and pass in front of the cards without getting in the way of a tap. With Animation off, they all stay away and the picture is as before.
+- **Starship, Synthwave and Steampunk** are now listed under *Inspired* in Settings → Appearance, so *Everyday* has Flat and Studio.
+
+## 2.25.0
+
+- **One Animation switch for the whole display**, in *Settings → This Device*. On, everything moves as it was drawn to: the theme's background and effects, the weather sky, panels, cards and players. Off, nothing moves and nothing blurs, for older or slower displays. A device set to reduce motion in its own settings still holds still.
+- **Gone, because Animation covers them:** *Background motion* (Auto, On, Off), the slow-display check, each theme's own effect settings (Christmas's lights and snow, Winter's snowfall, Spring's petals and so on), and *Enhanced animations* under Climate & Weather. Every theme now runs all of its effects, Christmas's snow included, and the weather sky is always there, moving or still by Animation.
+- A display that had *Background motion* set to *Off* starts with Animation off, which is the closest match. Turn it back on in This Device if you like.
+- **Appearance:** Seasonal and Inspired fold away unless they hold the theme you're using, and each shows how many themes it has. **Preview** beside a theme shows it for 10 seconds without choosing it, with *Use it* to keep it. The Theme schedule's description is shorter while it's off.
+
+## 2.24.2
+
+- **Settings → Appearance is easier to look through.** The themes are now a list, each with a small picture, its name and a line about it, grouped as Everyday, Seasonal and Inspired. Before, they were large cards two to a row, with a lot of scrolling to see them all.
+- Tap a theme to choose it, and it opens right there with its own settings: Mode, Color, Accent, Background, and things like Christmas's lights or Winter's snow. They used to sit in separate cards further down.
+- Theme schedule, Birthdays, Lights and Motion are under a **General** heading below the themes.
+
+## 2.24.1
+
+- **Picking a theme works while the theme schedule is on.** Before, if the schedule was showing a theme today (Christmas in December, say), choosing another theme in Settings → Appearance seemed to do nothing. Now your pick shows straight away, and the schedule takes over again when its own choice changes, such as on January 1 when the Christmas rule ends.
+- While your pick is showing, the Theme schedule card says so and offers **Back to the schedule**.
+
+## 2.24.0
+
+- **Auto follows the sun.** In Settings → Appearance, a Mode of *Auto* now turns light at sunrise and dark at sunset, by Home Assistant's sun. It works in every theme with a light and a dark mode: Flat, Studio, the seasonal themes, Sakura City and Beach House. Before, Auto followed Home Assistant's own dark mode, and it still does on a Home Assistant without the sun.
+- A display already on Auto starts following the sun after this update. Choose Dark or Light to keep one look all day.
+
+## 2.23.0
+
+- **Eight new themes, each inspired by a familiar look and with colors of its own.** Choose one in Settings → Appearance, or put one in your theme schedule.
+  - **Data Rain:** green on black, with columns of glowing code falling behind the cards, like a 90s cyber-thriller.
+  - **Sakura City:** an anime-style evening, with a city skyline under a big moon, cherry trees in bloom, a blossoming branch and drifting petals. In light mode it's a pastel spring day.
+  - **Beach House:** a wide sea under the sun or the moon, a dune with beach grass, a cottage on stilts and a lighthouse, with waves rolling in and the odd gull.
+  - **Mountain Lodge:** warm timber colors and snow-capped ranges at dusk, a lodge with glowing windows on the ridge, and mist drifting through the valley.
+  - **Ski Chalet:** indoors and cozy, with a log wall, a window onto the slopes at night with a chairlift and snow falling outside, and a stone fireplace with a flickering fire.
+  - **Hyperspace:** deep space for space-opera fans, with nebulae, the edge of a planet, and stars flying past as if you're at speed. *Jump* turns them into long streaks.
+  - **Command Center:** the bold colors of 90s team-hero TV, with a glowing viewing portal, bands of hero colors and consoles whose buttons blink.
+  - **Kaiju Alert:** a disaster-film city under an ash-gray sky, with an evacuation-map grid, power lines, a distant creature glowing in the haze, falling ash and an emergency alert bar along the bottom.
+- Sakura City and Beach House follow your Mode (light or dark). The other six are always dark. None of them uses the accent color, because each has its own.
+- Each theme has its own settings for its motion, such as the petals, the fire, the stars or the alert bar. Like every moving theme, they hold still with Background motion off, under a popup and in Clock Mode.
+- All the art is original and drawn for PG Dash. The themes use no names, characters or pictures from the films and shows that inspired them.
+- Like the seasonal themes, each one is downloaded only when a display first shows it.
+
+## 2.22.3
+
+- **More Christmas in the Christmas theme.** Behind the cards there's now a snowy hillside with decorated trees, snowmen, a pile of presents, Santa waving beside his sack of toys and a reindeer, under a moon and stars. Santa's sleigh and his reindeer sit in front of the moon, and with Background motion on they fly across the sky now and then. The scene fades out under a navigation on the side, so its labels stay readable.
+- Background motion off, an open popup and Clock Mode now also stop the seasonal themes' lights, snow, fog and the like, which kept moving before.
+
+## 2.22.2
+
+- **Christmas lights that come alive.** The bulbs now light and go dark like a real string: *Twinkle* runs a show that chases along the string, takes turns between two sets, fades in a slow wave and sparkles, and a new *Chase* setting only chases. *Steady* keeps them all lit.
+- **Lights all around the screen.** The string now runs along every edge, including the one the navigation is on.
+
+## 2.22.1
+
+- **Seasonal decorations in front.** In the Christmas, Spring, Fall and Halloween themes, what trims the edge of the screen (the string of lights, the blossoming branches, the fallen leaves and the pumpkins) now sits in front of the cards instead of hiding behind them. They never take a tap, so everything under them still works, and they stay under popups. Spring's branches are smaller, so they only trim the corner.
+- **See the season through the cards.** While a seasonal theme shows, the cards and tiles are a little see-through, so the falling snow, leaves and petals show behind them. Popups stay solid.
+- On a birthday, the bunting, streamers and balloons stay on top of a seasonal theme's decorations.
+
+## 2.22.0
+
+- **New weather skies.** The moving sky behind *Outside* on Home, and at the top of the forecast, is redrawn to look like a TV forecast: full, sunlit clouds that drift at different depths, a bright sun with soft shafts of light, rain with near and far drops that splash at the bottom, branching lightning that lights up the clouds, soft falling snow, hailstones that bounce, fog rolling through a tree line, gusts of wind, and a detailed moon with twinkling stars. Every kind of weather has its own night version.
+- **Easier to read.** The words on the sky are white in every theme, dark or light, and clouds thin out as they pass behind them.
+- It still follows the same rules: it moves only while *Animations* is on and the display is fast enough, and holds still under an open panel on Home and in Clock Mode. A still sky is a finished picture. Scrolled out of view, it rests.
+- It's on wherever **Enhanced animations** was on. To go back to the plain tile, open **Settings → Climate & Weather → Weather** and switch it off.
+
+## 2.21.1
+
+Fixes for the issues reported on GitHub (thank you!):
+
+- **Home's room card with several speakers and TVs** ([#8](https://github.com/power-geek-tech/pg-dash-next/issues/8)): the players no longer cover the devices. The devices and the players now share the card's height, and each scrolls on its own when there are more than fit. The card's header also counts switches that are on (*All off* still turns off only lights and fans).
+- **Phones: the page slid under Home Assistant's header** ([#7](https://github.com/power-geek-tech/pg-dash-next/issues/7)) and stayed there. Changing pages now puts it back in place.
+- **Phones: the greeting has your name** ([#7](https://github.com/power-geek-tech/pg-dash-next/issues/7)). With no person chosen for the display, a phone greets the person linked to the Home Assistant user signed in on it. Other displays are unchanged.
+- **Phones: moving the dock's icons** ([#6](https://github.com/power-geek-tech/pg-dash-next/issues/6)). With *Scrolling navigation*, a move wasn't saved, so the icons jumped back; now it is. Drag an icon to either end of the bar to scroll it, and tap **Done** (in place of Settings or More) when you've finished. A tap anywhere else still ends it, and keeps your order.
+- **Settings → Appearance → Birthdays** ([#5](https://github.com/power-geek-tech/pg-dash-next/issues/5)): *Add someone* and *Show it now* no longer run together over the description.
+- **Settings → Find a Device** ([#4](https://github.com/power-geek-tech/pg-dash-next/issues/4)): in Frequently Used, a long entity ID no longer runs into the next device. Browsing everything without searching is on the roadmap.
+
+## 2.21.0
+
+- **A theme for every season, built in.** **Settings → Appearance → Theme schedule** now has a switch, **Change the theme by date**, and comes with a rule for each season: **Winter** from Jan 1 to Mar 19, **Spring** from Mar 20, **Summer** from Jun 21, **Fall** from Sep 22 to Nov 30 with **Halloween** for all of October, and **Christmas** for December. Turn it on and the display changes theme by itself at midnight.
+- The rules are yours to change: edit their dates or themes, reorder them, remove them, or add your own. If you remove them all, **Use the seasonal rules** brings them back.
+- **Off** means no rule applies, and neither does a helper the schedule follows, so the theme you chose shows every day.
+- **New displays start with it off.** Displays that update get the seasonal rules too, switched off, so nothing changes until you turn it on. A display that already had its own rules or a helper keeps them, with the schedule on, as before.
+
+## 2.20.0
+
+- **Four more seasonal themes**, completing the set: **Spring**, **Summer**, **Fall** and **Halloween**, in **Settings → Appearance**. Like Christmas and Winter, each is Flat underneath, so it keeps your light or dark mode, accent and color choice, and all the decoration stays behind the cards.
+  - **Spring:** blossoming branches reaching in from the top corners, a soft green meadow, and petals drifting down. **Petals**: *Gentle*, *Many* or *Off*.
+  - **Summer:** a meadow with long grass and a big shade tree. In light mode a warm sun glows in the corner with faint, slowly turning rays; in dark mode it's a summer night with stars and fireflies glowing on and off. **Sun shimmer** and **Fireflies**, each *On* or *Off*.
+  - **Fall:** wooded ridges in rust and amber, fallen leaves along the bottom, and leaves in three colors swaying down. **Falling leaves**: *Gentle*, *Many* or *Off*.
+  - **Halloween:** a moonlit night with an old house on the hill (its windows lit), bare trees and leaning gravestones, little carved pumpkins whose glow flickers, low drifting fog and the odd bat crossing the sky. **Fog** and **Bats**, each *On* or *Off*.
+- **A year of themes:** with a theme schedule you can run Spring, Summer, Fall, Halloween, Christmas and Winter by date, and the display changes at midnight by itself.
+- Each loads from a file of its own the first time it shows. Displays that update keep their theme.
+
+## 2.19.0
+
+- **A Winter theme.** Choose **Winter** in **Settings → Appearance**. Like Christmas, it's Flat underneath, so it keeps your light or dark mode, accent and color choice. In dark mode it's a clear winter night: deep blue sky, a soft moon glow and stars, with snowy peaks, rolling hills and a line of pines along the bottom of the screen. In light mode it's a pale winter morning. The pines leave room for a navigation bar on the side.
+- **Snowfall**, under **Appearance → Winter** while it's chosen: *Gentle* (the default), *Heavy* or *Off*. The snow falls behind the cards, never over them, and follows the same motion rules as every theme.
+- **Schedule them together:** Christmas from Dec 1 to Dec 31, then Winter from Dec 1 to a date you choose. The rule on top wins, so Winter takes over on January 1.
+- Like Christmas, Winter loads from a file of its own the first time it shows. Displays that update keep their theme.
+
+## 2.18.0
+
+- **A Christmas theme.** Choose **Christmas** in **Settings → Appearance**. It's Flat underneath, so it keeps your light or dark mode, accent and color choice, with deep pine and berry tones behind the cards, a line of distant fir trees along the bottom, and a string of colored lights around the edge of the screen that twinkles gently. The lights leave out the edge your navigation sits on.
+- **Its own settings**, under **Appearance → Christmas** while it's chosen: **Lights** (*Twinkle*, *Steady* or *Off*) and **Snow** (*Off* by default, or *On* for flakes drifting down behind the cards). It moves only while background motion is on, and holds still under a panel, in Clock Mode, with Animations off, or when the device asks for reduced motion.
+- **Schedule it:** add a rule in **Theme schedule** for Christmas from Dec 1 to Dec 31, and the display changes back by itself after.
+- **The theme comes in its own file,** so PG Dash stays quick to load on every display. The display fetches it the first time the theme shows, from beside PG Dash or else from jsDelivr, a public file host that serves PG Dash's own release files, and the browser keeps it. While it loads, or if it can't, the display shows Flat and says so, with **Retry**.
+- Each theme's settings belong to the display and are part of **Export Dashboard Settings**. Displays that update keep their theme, so nothing changes until you choose Christmas.
+- The small test file 2.16.1 added beside PG Dash is gone.
+
+## 2.17.0
+
+- **Birthday decorations.** On someone's birthday, a display dresses up over whatever theme it shows: a string of cloth pennants spelling HAPPY BIRTHDAY across the top, curled foil streamers and a bunch of balloons in the corners, and a burst of confetti when Home opens or the display wakes. Home's clock card says *Happy Birthday, Mia!* with their photo and *Turns 8 today*, and Clock Mode says *Happy Birthday, Mia* at the top. Everything stays at the edges and lets taps through, so every control works as usual.
+- **Set it up in Settings → Appearance → Birthdays.** Add a person from Home Assistant, which uses their name and picture, or type a name (a pet works too) and upload a photo, which goes to Home Assistant like a person's picture. Give the date, the birth year if you'd like the age shown, and how long to celebrate: *the day*, *5 days* (2 either side) or *the week* (3 either side). *Show it now* shows it for a minute.
+- **A birthdays calendar works too:** choose one, and an all-day event such as *Mia's birthday* is celebrated that day. A year in brackets, such as *(2018)*, gives the age.
+- The balloons and pennants sway gently only while animations are on, and hold still under a panel and in Clock Mode. Two or three birthdays on the same day share the greeting.
+- Each display has its own list, and it's part of **Export Dashboard Settings**. Displays that update have nobody listed, so nothing changes until you add someone.
+
+## 2.16.1
+
+- **Nothing changes on your displays.** This release adds a small test file beside PG Dash, to check that the Marketplace installs it. Later themes with pictures will come in files like it, so the main file stays small.
+
+## 2.16.0
+
+- **Theme schedule.** In **Settings → Appearance → Theme schedule**, choose a theme for the dates you pick, such as Synthwave from Dec 1 to Dec 31. Add as many rules as you like and put them in order: the first rule that holds today wins, and outside every rule the display shows its usual theme. A range can run past New Year (Dec 15 to Jan 5), and either end can be a weekday of a month, such as the fourth Thursday of November for Thanksgiving.
+- **The theme changes at midnight where your home is**, by Home Assistant's time zone, with no reload.
+- **Follow a helper:** choose an `input_select` whose options are theme names (Flat, Studio, Starship, Synthwave or Steampunk), and automations can choose the theme. While the helper names a theme, it comes ahead of the rules; any other option, such as *Automatic*, leaves it to them.
+- Each display has its own schedule, and it's part of **Export Dashboard Settings**. Displays that update have no rules, so nothing changes until you add one.
+
 ## 2.15.14
 
 - **The dock's icons wiggle much more while you move them:** a faster, wider shake, with neighbors swinging the opposite way, so it's obvious they can be moved.

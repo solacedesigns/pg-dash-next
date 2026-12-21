@@ -8,12 +8,26 @@ export const CLOCK_CSS = `
 [data-bar] .rail .logo{display:grid;width:44px;height:44px;margin:0 4px 0 2px;align-self:center;border-radius:14px;background:none;border-color:transparent;box-shadow:none}
 [data-bar] .rail .logo:active{background:var(--tile-press)}
 /* The dashboard stays as it was underneath, but isn't drawn (or reachable) while the clock covers it. */
-.pg[data-clock] :is(.ambient,.app,#sheet-root,#arrange-root){visibility:hidden}
+.pg[data-clock] :is(.ambient,.th-front,.app,#sheet-root,#arrange-root){visibility:hidden}
 .pg[data-clock] .blob{animation-play-state:paused}
 .clockm{position:absolute;inset:0;z-index:58;display:flex;flex-direction:column;overflow:hidden;background:#000;color:#ff9f5a;--ck-hi:.9;--ck-lo:.74;cursor:pointer;animation:fade .6s both;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 .clockm.dim{--ck-hi:.58;--ck-lo:.5}   /* at night and during the schedule, where the backlight itself can't be lowered */
 .clockm.dim.reveal{--ck-hi:.9;--ck-lo:.74}
 .ck-time,.ck-sub,.ck-events{transition:opacity .4s}
+/* Your own photo (issue 2): one still picture under the text (z-index -1 in .clockm's stacking context), a little darker than
+   it is, and darker still at night. The blurred look is made once on a small canvas (index.js), never a CSS filter. Every word
+   gets a dark halo, a soft shadow that hugs the letters rather than a box, so the photo still shows between them. */
+.ck-photo{position:absolute;inset:-6px;z-index:-1;background:var(--ck-photo) center/cover no-repeat;opacity:.82;transition:opacity .6s}
+.clockm:not([data-photo]) .ck-photo{display:none}
+.clockm.dim .ck-photo{opacity:.42}
+.clockm.dim.reveal .ck-photo{opacity:.82}
+.clockm[data-photo]{--ck-hi:1;--ck-lo:.94}
+.clockm.dim[data-photo]{--ck-hi:.72;--ck-lo:.64}
+.clockm.dim.reveal[data-photo]{--ck-hi:1;--ck-lo:.94}
+.clockm[data-photo] .ck-time{text-shadow:0 0 .012em rgba(0,0,0,.75),0 0 .05em rgba(0,0,0,.55),0 0 .14em rgba(0,0,0,.4)}
+.clockm[data-photo] :is(.ck-sub,.ck-events,.ck-tm,.ck-bday,.ck-hint){text-shadow:0 0 2px rgba(0,0,0,.9),0 0 6px rgba(0,0,0,.8),0 0 14px rgba(0,0,0,.6),0 0 30px rgba(0,0,0,.4)}
+.clockm[data-photo] :is(.ck-sub,.ck-events,.ck-tm) svg.i{filter:drop-shadow(0 0 2px rgba(0,0,0,.9)) drop-shadow(0 0 8px rgba(0,0,0,.6))}
+.clockm[data-photo] .ck-tm{background:rgba(0,0,0,.28)}
 .ck-stage{flex:1;min-height:0;display:grid;place-items:center;padding:0 14px}
 .ck-block{max-width:90%;text-align:center;transition:transform 4s ease-in-out}
 .ck-time{font-size:min(300px,calc(var(--ch) * 38),calc(var(--cw) * 33));font-weight:200;letter-spacing:-.055em;line-height:1;opacity:var(--ck-hi)}
@@ -40,6 +54,7 @@ export const CLOCK_CSS = `
 .ck-ctl button:disabled{opacity:.4}
 .ck-ctl .ck-exit{background:#ff9f5a;border-color:transparent;color:#1a0d05}
 .ck-ctl .ck-exit:active{background:#e08745}
+.ck-hint{flex-basis:100%;text-align:center;font-size:13px;color:#ff9f5a;opacity:.7}
 .pg[data-layout=mini] .ck-ctl{flex-wrap:nowrap;gap:8px;padding:4px 10px 10px}
 .pg[data-layout=mini] .ck-ctl button{height:44px;padding:0 14px;font-size:13.5px;min-width:0}
 .pg[data-layout=mini] .ck-ctl .ck-exit{flex:none}

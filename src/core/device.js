@@ -160,12 +160,69 @@ export function isConfigured(profile) {
   return bare(profile) !== bare(defaultProfile('x'));
 }
 
+/**
+ * What tells this device apart at any address: its browser with the version numbers left out, and its screen. A browser keeps
+ * what a site stores apart for each address, so a phone that opens Home Assistant at home and then away (a Nabu Casa or other
+ * outside address) is a stranger to itself; Home Assistant keeps the profiles for its user, so this finds it again.
+ */
+export function deviceMark({ua = globalThis.navigator?.userAgent, scr = globalThis.screen, dpr = globalThis.devicePixelRatio} = {}) {
+  if (!ua || !(scr?.width > 0)) return null;
+  return `${String(ua).replace(/[\d._]+/g, '#').slice(0, 500)}|${scr.width}x${scr.height}@${+(dpr || 1).toFixed(2)}`;
+}
+
+/** The set-up displays opened before on what looks like this device, other than this one. Newest first. */
+export function twinsOf(displays, id, mark) {
+  if (!mark) return [];
+  const seenOn = p => p.seen === mark || Object.values(p.devices || {}).some(e => !e.gone && e.seen === mark);   // or one of its synced devices
+  return Object.values(displays || {}).filter(p => p && p.id !== id && seenOn(p) && hasDevice(p)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+/** What a display is on, in a few words: "Android tablet", "iPhone", "Computer". */
+export function deviceLabel(p) {
+  if (p?.os === 'computer') return 'Computer';
+  const type = p?.deviceType ? TYPE_NAMES[p.deviceType].toLowerCase() : '';
+  return p?.os === 'ios' ? (p.deviceType === 'tablet' ? 'iPad' : p.deviceType === 'phone' ? 'iPhone' : 'iPhone or iPad') : p?.os ? `Android ${type}`.trim() : '';
+}
+
+/** "today", "yesterday", "3 days ago", "5 weeks ago", "8 months ago", or '' with no date. */
+export function agoWords(at, now = Date.now()) {
+  if (!(+at > 0)) return '';
+  const days = Math.floor((now - at) / 864e5);
+  return days < 1 ? 'today' : days < 2 ? 'yesterday' : days < 14 ? `${days} days ago` : days < 61 ? `${Math.round(days / 7)} weeks ago` : `${Math.round(days / 30.4)} months ago`;
+}
+
+/**
+ * The displays a new one can sync with (Setup's first step): the set-up ones other than `id`, newest first, those that look like
+ * this device (twinsOf) on top. A display this browser is already a synced device of (`bid`) isn't offered.
+ * → [{id, name, words, room, at, used, twin}]: `room` is its Home room's id, `at` when it last changed and `used` when any of its
+ * devices last had it open (null before 2.35.1), so an old copy can be told apart.
+ */
+export function syncChoices(displays, id, mark, bid = null) {
+  const twins = new Set(twinsOf(displays, id, mark).map(p => p.id)), mine = p => !!bid && !!p.devices?.[bid] && !p.devices[bid].gone;
+  return Object.values(displays || {}).filter(p => p && p.id !== id && hasDevice(p) && !mine(p))
+    .sort((a, b) => twins.has(b.id) - twins.has(a.id) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 12)
+    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), room: p.room || null, at: +p.updatedAt || 0, used: Math.max(+p.usedAt || 0, ...Object.values(p.devices || {}).map(e => (!e.gone && +e.usedAt) || 0)) || null, twin: twins.has(p.id)}));
+}
+
+/**
+ * Settings saved before for this device (issue 12): set-up displays it was seen on, other than `id`, that no other device
+ * syncs with, so Sync with another can offer to delete them. → [{id, name, words, at, used}]
+ */
+export function leftovers(displays, id, mark) {
+  return twinsOf(displays, id, mark).filter(p => Object.values(p.devices || {}).every(e => e.gone))
+    .map(p => ({id: p.id, name: p.name, words: deviceLabel(p), at: +p.updatedAt || null, used: +p.usedAt || null}));
+}
+/** The leftovers Sync with another asks about: not the display it syncs with. */
+export const leftoversFor = s => (s.mine || []).filter(o => o.id !== s.syncWith);
+
 /** Starts setup, with what's already known filled in. `rooms` is the model's rooms; `phone` says the phone layout is showing. */
-export function startSetup(profile, {rooms = {}, edit = false, phone = false} = {}) {
+export function startSetup(profile, {rooms = {}, edit = false, phone = false, others = []} = {}) {
   const upgrade = !edit && isConfigured(profile);
   // A phone without a Home room already chose None; on any other display it's an open question.
   const room = profile.room && rooms[profile.room] ? profile.room : upgrade && phone && !profile.room ? '' : undefined;
-  return {edit, upgrade, step: 'os', os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
+  // `others` (syncChoices): with any, a new display is asked first whether it's new or synced with one of them (`start`, `syncWith`).
+  const ask = !edit && !upgrade && others.length > 0;
+  return {edit, upgrade, step: ask ? 'start' : !edit && !upgrade ? 'name' : 'os', others: ask ? others : [], start: ask ? null : 'new', syncWith: null, deviceName: profile.deviceName || '', os: profile.os, deviceType: profile.deviceType, deviceSize: profile.deviceSize, room, preset: null, draft: null};
 }
 /** Quick Setup from Settings. Adjusting starts from the display's own settings; nothing is suggested over them. */
 export function startQuick(profile, quick = 'preset') {
@@ -174,9 +231,12 @@ export function startQuick(profile, quick = 'preset') {
 
 export function setupSteps(s) {
   if (s.quick) return s.quick === 'adjust' ? ['review'] : ['preset', 'review'];
-  return ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : []), ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
+  const named = s.upgrade || (s.edit && s.start !== 'sync') ? [] : ['name'];   // a new display, or syncing from Settings, is named first
+  const first = !s.others?.length ? named : s.edit ? [...named, 'syncWith'] : ['start', ...named, ...(s.start === 'sync' ? ['syncWith'] : [])], device = ['os', ...(typesFor(s.os).length === 1 ? [] : ['deviceType']), ...(isSized(s.deviceType) ? ['deviceSize'] : [])];   // from Settings (edit): straight to the list
+  if (s.start === 'sync') return [...first, ...device, ...(leftoversFor(s).length ? ['leftover'] : [])];   // the rest is the display it syncs with
+  return [...first, ...device, ...(s.edit ? [] : ['room']), ...(s.edit || s.upgrade ? [] : ['preset', 'review'])];
 }
-export const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : !!s[step]);
+export const setupAnswered = (s, step) => (step === 'room' ? s.room !== undefined : step === 'review' ? !!s.draft : step === 'name' ? !!s.deviceName?.trim() : !!s[step]);
 export const setupDone = s => setupSteps(s).every(step => setupAnswered(s, step));
 export const setupIsLast = s => setupSteps(s).indexOf(s.step) === setupSteps(s).length - 1;
 
@@ -201,5 +261,6 @@ export function setupPick(s, value) {
 
 /** What finishing saves: only the answers. Everything else in the display's profile is left alone. */
 export function setupPatch(s) {
-  return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null})};
+  const deviceName = s.deviceName?.trim() || null;
+  return {os: s.os, deviceType: s.deviceType, deviceSize: s.deviceSize, ...(s.edit ? {} : {room: s.room || null, ...(deviceName ? {deviceName, name: deviceName} : {})})};
 }

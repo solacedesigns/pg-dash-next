@@ -3,33 +3,64 @@
 // manage them) with a local copy on the device, so a cleared cache or a dropped connection never
 // leaves a kid's tablet unconfigured. Each device remembers which profile is its own.
 import {cleanSections, ITEM_ID} from './arrange.js';
+import {cleanPresets} from './ptz.js';
+import {CAL_PALETTE} from './calcolors.js';
 import {ISSUE_KEY} from './health.js';
 import {normalizeHomeLayout} from './homelayout.js';
 import {normalizePageLayouts} from './pagelayout.js';
-import {defaultClock, normalizeClock} from './clock.js';
+import {defaultClock, normalizeClock, isUploadedPhoto} from './clock.js';
 import {CONTACT_KINDS} from './model.js';
 import {VEHICLE_KINDS} from './vehicles.js';
+import {cleanCarFold, cleanCarCard} from './cars.js';
 import {TEMP_UNITS, TIME_FORMATS, MEASURES, TEMP_STEPS} from './units.js';
 import {normalizeSpaces} from './spaces.js';
+import {normalizeSchedule, defaultRules, shownSkin, modeNow} from './schedule.js';
+import {phaseOf} from './time.js';
+import {normalizeBirthdays} from './birthday.js';
+import {normalizeThemeOpts, OVER_FLAT_SKINS} from './themefile.js';
 
-export const SERVICES = ['rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts'];
+/** How many shortcuts the Climate page holds: a light, switch, fan or shade each. */
+export const CLIMATE_SC_MAX = 8;
+export const SERVICES = ['rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts'];
 /** A phone's separate Around the house card became part of `card.status`; one hidden from before would only be counted, never shown. */
+/**
+ * Speakers & TVs, Camera and Sports scores joined Home's cards in 2.42.0 (homeV 1). A display saved before then starts with
+ * all three hidden, once, so its Home looks as it did: its speakers and TVs stay in the room card. A new display hides only
+ * the camera, until one is chosen. After that, their choice stands.
+ */
+function withNewCards(hidden, v) {
+  if (v >= 1) return hidden;
+  const cards = hidden['home-cards'] || [];
+  return {...hidden, 'home-cards': [...new Set([...cards, 'card.media', 'card.camera', 'card.sports'])]};
+}
 function withoutOldCards({'home-cards': cards = [], ...rest}) {
   const left = cards.filter(id => id !== 'card.house');
   return left.length ? {...rest, 'home-cards': left} : rest;
 }
 /** Navigation pages: [id, label, icon]. Home and Settings are always shown; the rest are SERVICES a display can turn off. */
-export const PAGES = [['home', 'Home', 'home'], ['rooms', 'Rooms', 'grid'], ['climate', 'Climate', 'thermo'], ['media', 'Media', 'music'],
-  ['security', 'Security', 'shield'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['alerts', 'Alerts', 'bell']];
+export const PAGES = [['home', 'Home', 'home'], ['rooms', 'Rooms', 'grid'], ['climate', 'Climate', 'thermo'], ['covers', 'Shades', 'shade'], ['media', 'Media', 'music'],
+  ['security', 'Security', 'shield'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['vehicles', 'Vehicles', 'car'], ['alerts', 'Alerts', 'bell']];
+/** What a display calls its page of window coverings (`coversName`): its label and icon, in the navigation and everywhere else. */
+export const COVER_NAMES = {shades: ['Shades', 'shade'], blinds: ['Blinds', 'blinds'], covers: ['Covers', 'covers'], drapes: ['Drapes', 'drapes']};
+/** A page's [id, label, icon] on this display: only the coverings page goes by the display's own name for it. */
+export function pageEntry(k, profile) {
+  if (k === 'covers') return ['covers', ...(COVER_NAMES[profile?.coversName] || COVER_NAMES.shades)];
+  return PAGES.find(([id]) => id === k);
+}
 /** Return-to-Default-Page choices in seconds after the last tap; 0 turns it off. */
 export const IDLE_CHOICES = [0, 30, 60, 120, 300, 600];
 export const DEFAULT_IDLE_HOME = 120;   // matches the tablet's Kiosk Satellite screensaver timeout
 export const PROFILE_KEY = 'pg_dash_displays';
+/** Security's lists that fold (security.js). */
+export const SEC_FOLDS = ['locks', 'doors-out', 'doors-in', 'safety'];
 export const MAX_HOME_PLAYERS = 4, MAX_ADDED_PLAYERS = 100;
 const DEVICE_KEY = 'pg-dash:display-id';
 const LOCAL_KEY = 'pg-dash:displays';
 const HOUSE_KEY = 'pg-dash:household';
-const OWN_KEY = 'pg-dash:own';   // this display's profile again, where only it writes (see `recover`)
+const OWN_KEY = 'pg-dash:own';
+/** What this device had before it synced from Settings, kept on this device only, so Stop syncing can bring it back. */
+const BEFORE_SYNC_KEY = 'pg-dash:before-sync';
+const BROWSER_KEY = 'pg-dash:browser';   // this browser, among the devices synced with one display (syncView)   // this display's profile again, where only it writes (see `recover`)
 
 /** Quick Setup's presets: the pages and rooms each suggests (see quick.js). `rooms: 'home'` is the Home room only; `mediaIfAny` leaves Media out when that room has no speaker or TV. */
 export const PRESETS = {
@@ -40,8 +71,11 @@ export const PRESETS = {
 };
 
 export function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], sportsTeams: null, sportsPageTeams: null, sportsColumns: 3, nowPlaying: {compact: true, overlay: false, vinylAlignment: 'group', media: false}, roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {}, order: {}, liveCameras: [], alarm: null, timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, sportsOpen: true, nowPlayingOpen: true, nowPlayingIdleOpen: false, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 2, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, flatColor: 'neutral', roomTiles: 'large', allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), updatedAt: 0};
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], sportsTeams: null, sportsPageTeams: null, sportsColumns: 3, nowPlaying: {compact: true, overlay: false, vinylAlignment: 'group', media: false}, nowPlayingOpen: true, nowPlayingIdleOpen: false, climateShortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], sportsWhen: 'always', sportsLogos: true, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
+    nowPlaying: {compact: p.nowPlaying?.compact !== false, overlay: p.nowPlaying?.overlay === true, vinylAlignment: p.nowPlaying?.vinylAlignment === 'sleeve' ? 'sleeve' : 'group', media: p.nowPlaying?.media === true},
+    sportsTeams: teams(p.sportsTeams), sportsPageTeams: teams(p.sportsPageTeams), sportsColumns: Number.isInteger(p.sportsColumns) && p.sportsColumns >= 1 && p.sportsColumns <= 6 ? p.sportsColumns : 3,
+    nowPlayingOpen: p.nowPlayingOpen !== false, nowPlayingIdleOpen: p.nowPlayingIdleOpen === true,
+    navV: 4, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -108,19 +142,15 @@ export function normalizeProfile(p, id = p?.id) {
     rooms: p.rooms === 'all' ? 'all' : (list(p.rooms) || 'all'),
     roomsOff: (list(p.roomsOff) || []).slice(0, 300),
     // Alerts joined the pages in Section 8 (navV 2). Displays saved before then get it switched on once; after that, their choice stands.
-    services: (list(p.services) || d.services).filter(s => SERVICES.includes(s)).concat(Array.isArray(p.services) && !(p.navV >= 2) ? ['alerts'] : [])
+    // Vehicles joined in 2.26 (navV 3): on for displays saved before then that show Security (a car unlocks), once. It's only in the navigation while the house has a car.
+    services: (list(p.services) || d.services).filter(s => SERVICES.includes(s)).concat(Array.isArray(p.services) && !(p.navV >= 2) ? ['alerts'] : [], Array.isArray(p.services) && !(p.navV >= 3) && p.services.includes('security') ? ['vehicles'] : [],
+      // The shades page joined in 2.27 (navV 4): on once for displays saved before then. It's only in the navigation while the house has shades.
+      Array.isArray(p.services) && !(p.navV >= 4) ? ['covers'] : [])
       .filter((s, i, a) => a.indexOf(s) === i).sort((x, y) => SERVICES.indexOf(x) - SERVICES.indexOf(y)),
-    navV: 2,
-    nowPlaying: {
-      compact: p.nowPlaying?.compact !== false,
-      overlay: p.nowPlaying?.overlay === true,
-      vinylAlignment: p.nowPlaying?.vinylAlignment === 'sleeve' ? 'sleeve' : 'group',
-      media: p.nowPlaying?.media === true,
-    },
-    sportsTeams: teams(p.sportsTeams),
-    sportsPageTeams: teams(p.sportsPageTeams),
-    sportsColumns: Number.isInteger(p.sportsColumns) && p.sportsColumns >= 1 && p.sportsColumns <= 6 ? p.sportsColumns : d.sportsColumns,
+    navV: 4,
+    homeV: 1,
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
+    climateShortcuts: [...new Set((list(p.climateShortcuts) || []).filter(s => /^(light|switch|fan|cover)\.[\w]+$/.test(s)))].slice(0, CLIMATE_SC_MAX),   // the Climate page's own (2.37.0)
     // Speakers and TVs on Home, in order, for each Home room this display has had (players.js). A room not in here is automatic.
     roomPlayers: cleanRoomPlayers(p.roomPlayers, p.homePlayers, str(p.room, null)),
     // Players added by hand in Settings → Media: ones PG Dash wouldn't show by itself, or folds into another.
@@ -137,9 +167,12 @@ export function normalizeProfile(p, id = p?.id) {
     aliases: Object.fromEntries(Object.entries(p.aliases && typeof p.aliases === 'object' ? p.aliases : {})
       .filter(([k, v]) => ITEM_ID.test(k) && typeof v === 'string' && v.trim()).slice(0, 300).map(([k, v]) => [k, v.trim().slice(0, 60)])),
     // What this display hides and how it orders each section (see arrange.js).
-    hidden: withoutOldCards(cleanSections(p.hidden)),
+    hidden: withNewCards(withoutOldCards(cleanSections(p.hidden)), p.homeV),
     order: cleanSections(p.order),
     // Whose next alarm Home shows: a sensor, null (automatic) or 'off' (Home shows no alarm row).
+    // Home's Energy card (2.38.0, src/core/energy.js): 'auto' (the Energy dashboard's power sensors), a power sensor, or null (no card).
+    // A new display starts on 'auto'; one saved before 2.38.0 has no such field, so its Home stays as it was.
+    energy: p.energy === 'auto' || (typeof p.energy === 'string' && /^sensor\.[\w]+$/.test(p.energy)) ? p.energy : null,
     alarm: p.alarm === 'off' || (typeof p.alarm === 'string' && /^sensor\.[\w]+$/.test(p.alarm)) ? p.alarm : null,
     // Where this display starts a timer: null (automatic), 'kiosk' (Kiosk Satellite's own) or a timer.* helper.
     // Timers on this display (2.15.11): off hides the Timer buttons and the countdowns on Home and in Clock Mode.
@@ -149,6 +182,8 @@ export function normalizeProfile(p, id = p?.id) {
     weather: typeof p.weather === 'string' && /^weather\.[\w]+$/.test(p.weather) ? p.weather : null,
     inside: typeof p.inside === 'string' && /^(climate|sensor)\.[\w]+$/.test(p.inside) ? p.inside : null,
     liveCameras: (list(p.liveCameras) || []).filter(id => /^camera\.\w+$/.test(id)).slice(0, 300),
+    // A PTZ camera's saved positions by name, as UniFi Protect knows them (ptz.js); Home is always there.
+    ptzPresets: cleanPresets(p.ptzPresets),
     // The alarm panel Security shows (arm/disarm). null: none. Off unless chosen in Settings, since many
     // installs have an alarm_control_panel that isn't a real alarm system.
     alarmPanel: typeof p.alarmPanel === 'string' && /^alarm_control_panel\.[\w]+$/.test(p.alarmPanel) ? p.alarmPanel : null,
@@ -165,9 +200,18 @@ export function normalizeProfile(p, id = p?.id) {
     shortcutsOpen: p.shortcutsOpen !== false,
     houseOpen: p.houseOpen !== false,
     peopleOpen: p.peopleOpen !== false,
+    energyOpen: p.energyOpen !== false,
+    shadesOpen: p.shadesOpen !== false,
+    mediaOpen: p.mediaOpen !== false,
+    cameraOpen: p.cameraOpen !== false,
     sportsOpen: p.sportsOpen !== false,
-    nowPlayingOpen: p.nowPlayingOpen !== false,
-    nowPlayingIdleOpen: p.nowPlayingIdleOpen === true,
+    // The camera on Home (2.42.0): one of Home Assistant's cameras, or null for the first one Security shows.
+    homeCamera: typeof p.homeCamera === 'string' && /^camera\.\w+$/.test(p.homeCamera) ? p.homeCamera : null,
+    // Sports scores (2.42.0, src/core/sports.js): TeamTracker sensors left off Home, whether it shows every game or only
+    // game days ('gameday': the card is gone the rest of the week), and the teams' logos (off: their colors and short names).
+    sportsOff: (list(p.sportsOff) || []).filter(s => /^sensor\.\w+$/.test(s)).slice(0, 60),
+    sportsWhen: p.sportsWhen === 'gameday' ? 'gameday' : 'always',
+    sportsLogos: p.sportsLogos !== false,
     // Climate on Phone and Mini: the modes and fan row under More, closed until opened (2.14.5).
     climateOpen: p.climateOpen === true,
     // Where Home's cards sit, for each kind of layout that was rearranged (see homelayout.js).
@@ -175,6 +219,8 @@ export function normalizeProfile(p, id = p?.id) {
     pageLayouts: normalizePageLayouts(p.pageLayouts),
     // The Home Assistant person this display belongs to (personalizes the greeting).
     person: typeof p.person === 'string' && /^person\.[\w]+$/.test(p.person) ? p.person : null,
+    // The device it was last opened on (deviceMark in device.js), so the same phone at another address can find it again.
+    seen: typeof p.seen === 'string' && p.seen.length <= 600 ? p.seen : null,
     // Calendars this display leaves out (Calendar page and Home's Up next). New calendars show until switched off.
     calendarsOff: (list(p.calendarsOff) || []).filter(s => /^calendar\.[\w]+$/.test(s)).slice(0, 100),
     // Alerts this display ignores: `${type}|${deviceId}` (see health.js). Kept until restored, even while the issue is clear.
@@ -190,6 +236,8 @@ export function normalizeProfile(p, id = p?.id) {
     pageOrder: cleanPageOrder(p.pageOrder),
     // The page this display opens on and returns to. Kept while that page is switched off; startPage() says what applies.
     defaultPage: PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
+    // An input_select or input_text an automation sets to a page's name, so this display opens it (punch list 54).
+    pageHelper: typeof p.pageHelper === 'string' && /^input_(select|text)\.\w+$/.test(p.pageHelper) ? p.pageHelper : null,
     idleHome: IDLE_CHOICES.includes(+p.idleHome) ? +p.idleHome : DEFAULT_IDLE_HOME,
     zoom: Number.isFinite(+p.zoom) ? Math.min(140, Math.max(70, Math.round(+p.zoom))) : 100,
     // Regional formats (units.js). 'auto' follows Home Assistant.
@@ -202,6 +250,14 @@ export function normalizeProfile(p, id = p?.id) {
     learned: typeof p.learned === 'boolean' ? p.learned : !!(p.os || p.room || p.updatedAt > 0),
     // The theme (SKINS). Mode (saved as `theme`, its name since the first release) and accent belong to Flat and Studio, tint to Studio; another theme leaves them as they were.
     skin: SKINS.includes(p.skin) ? p.skin : 'flat',
+    // Each theme's own settings (2.18: Christmas's lights and snow), kept when another theme is chosen (themefile.js THEME_OPTS).
+    themeOpts: normalizeThemeOpts(p.themeOpts),
+    // Theme schedule (2.16): rules of a date range and a theme, top wins, and an input_select that can name the theme (schedule.js). `skin` stays the display's own.
+    themeSchedule: normalizeSchedule(p.themeSchedule, SKINS),
+    // A theme picked while the schedule chose another (2.24.1): {over: the theme the schedule showed}. The pick shows until the schedule's own choice changes.
+    themeHold: p.themeHold && SKINS.includes(p.themeHold.over) ? {over: p.themeHold.over} : null,
+    // Birthdays (2.17): people to celebrate with the birthday overlay, and a calendar of birthdays (birthday.js). Empty until someone is added.
+    birthdays: normalizeBirthdays(p.birthdays),
     theme: ['auto', 'dark', 'light'].includes(p.theme) ? p.theme : 'auto',
     accent: str(p.accent, d.accent),
     // Background tint for the flat theme: 'auto' follows the time of day, the rest are fixed colors (both modes).
@@ -209,7 +265,10 @@ export function normalizeProfile(p, id = p?.id) {
     // Background motion: 'auto' moves unless the device asks for reduced motion or the display is too slow; 'on' always moves; 'off' holds the background still.
     motion: ['auto', 'on', 'off'].includes(p.motion) ? p.motion : 'auto',
     // Animations off: low-power mode for older or slower displays. Everything is static: no animation, transition or blur.
-    animations: p.animations !== false,
+    // One Animation switch since 2.25.0. A display saved before then with Background motion off (no motionV) starts with Animation off,
+    // the nearest to holding still; Background motion and the theme effects' own settings are kept but nothing reads them.
+    animations: p.animations !== false && (p.motionV >= 1 || p.motion !== 'off'),
+    motionV: 1,
     // Light sliders and tiles fill in the accent color; the bulb's own color stays on its icon and color button.
     accentSliders: p.accentSliders === true,
     // Enhanced animations: an animated sky behind Home's Outside tile and the forecast (src/ui/wxsky.js). Off by default (2.14.4).
@@ -221,22 +280,97 @@ export function normalizeProfile(p, id = p?.id) {
     updateLater: typeof p.updateLater === 'string' && /^v?\d+(\.\d+){0,3}([-+][\w.]+)?$/.test(p.updateLater) ? p.updateLater : null,
     // Flat's color: neutral (one accent, as before 2.14.1) or by kind (each page and kind of device has a hue of its own).
     flatColor: p.flatColor === 'kind' ? 'kind' : 'neutral',
+    // Flat's own background photo (2.40.0): uploaded to Home Assistant, only its address kept. Null: Flat's plain background.
+    flatPhoto: isUploadedPhoto(p.flatPhoto) ? p.flatPhoto : null,
     // Rooms page tiles: large (as before 2.14.1), short (about half as tall), or photos (rooms with a Home Assistant photo stay large and show it).
     roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
+    coversName: Object.hasOwn(COVER_NAMES, p.coversName) ? p.coversName : 'shades',
+    coverSwipe: p.coverSwipe === 'updown' ? 'updown' : 'across',   // how a finger moves a shade's tile: left to right, or up and down
+    carLow: [10, 15, 20, 25].includes(+p.carLow) ? +p.carLow : 15,   // Vehicles: fuel or battery under this percent shows red
+    carHide: Array.isArray(p.carHide) ? [...new Set(p.carHide.filter(k => ['odometer', 'lock', 'climate', 'tires', 'updated'].includes(k)))] : [],   // Vehicles: stat tiles left off each card
+    carFold: cleanCarFold(p.carFold),
+    // Security's lists folded to their title on this display (issue 11).
+    secFold: Array.isArray(p.secFold) ? [...new Set(p.secFold.filter(k => SEC_FOLDS.includes(k)))] : [],
+    carCard: cleanCarCard(p.carCard),   // Vehicles: per car, standard parts moved to Details and readings added to the card   // Vehicles Details: rows moved behind, or out from behind, Show more and More controls
+    mediaAdd: p.mediaAdd !== false,   // Home's "Add a speaker or TV" box, for a room with none; held, it can be hidden
     // All secure on Home's Around the house: a chip in the title line (2.15.8) or its own row, as before 2.15.8.
     allSecure: p.allSecure === 'row' ? 'row' : 'chip',
     // Clock Mode: screensaver, schedule, what it shows, its quick actions and burn-in reduction (see clock.js).
     clock: normalizeClock(p.clock),
+    // Other devices synced with this display (Setup's Sync with another, item 50): each one's own device answers (cleanDevices).
+    devices: cleanDevices(p.devices),
+    // What this device is called (Setup's name step), e.g. Sam’s phone: each synced device has its own, so Settings can list them.
+    usedAt: Number.isFinite(+p.usedAt) && +p.usedAt > 0 ? +p.usedAt : null,   // when this device last had it open (store.touch)
+    deviceName: typeof p.deviceName === 'string' && p.deviceName.trim() ? p.deviceName.trim().slice(0, 60) : null,
     updatedAt: Number.isFinite(+p.updatedAt) ? +p.updatedAt : 0,
   };
 }
 
+// ── Synced displays (punch list 50) ─────────────────────────────────────
+// A display can be open on several devices: Setup's "Sync with another" links a browser to a display already set up, and from
+// then on they share one profile in Home Assistant. Each linked browser has an entry in `profile.devices`, under its own random
+// id (BROWSER_KEY), with what belongs to that device alone. The first device keeps its answers at the top of the profile.
+/** A device of another kind (system, type or size) keeps these of its own; one of the same kind shares them with the display. */
+export const KIND_FIELDS = ['os', 'deviceType', 'deviceSize', 'zoom', 'layout', 'dock', 'dockWide', 'dockPhone', 'dockPhoneWide'];
+/** Always each device's own: where it was last opened (deviceMark), when (usedAt), whether it has had the Dashboard Tutorial, and its name (so each one is told apart). */
+export const OWN_FIELDS = ['seen', 'usedAt', 'learned', 'deviceName', 'name'];
+const kindOf = p => `${p?.os}|${p?.deviceType}|${p?.deviceSize}`;
+const pick = (p, keys) => Object.fromEntries(keys.filter(k => p && Object.hasOwn(p, k)).map(k => [k, p[k]]));
+const BROWSER_ID = /^[\w-]{4,40}$/;
+
+/** `devices` from storage: {browser: {at, gone?, …its own fields}}. `gone` is a device that stopped syncing, kept so a merge can't bring it back. */
+function cleanDevices(v) {
+  const out = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const [bid, e] of Object.entries(v).slice(0, 30)) {
+    if (!BROWSER_ID.test(bid) || !e || typeof e !== 'object') continue;
+    const at = Number.isFinite(+e.at) ? +e.at : 0;
+    if (e.gone) { out[bid] = {at, gone: true}; continue; }
+    const keys = [...KIND_FIELDS, ...OWN_FIELDS].filter(k => Object.hasOwn(e, k)), clean = normalizeProfile(pick(e, keys), 'x');
+    out[bid] = {at, ...pick(clean, keys)};
+    if (!Object.hasOwn(e, 'name') && clean.deviceName) out[bid].name = clean.deviceName;   // synced in 2.34.0, when only deviceName was its own
+  }
+  return out;
+}
+/** Both copies' devices, the newer entry of each. */
+export function mergeDevices(a = {}, b = {}) {
+  const out = {...a};
+  for (const [k, e] of Object.entries(b || {})) if (!out[k] || +e.at > +out[k].at) out[k] = e;
+  return out;
+}
+/** Is this browser one of the display's synced devices? */
+export const syncEntry = (p, bid) => { const e = bid && p?.devices?.[bid]; return e && !e.gone ? e : null; };
+/** The display as this browser sees it: the shared settings with its own device's on top. */
+export function syncView(p, bid) {
+  const e = syncEntry(p, bid);
+  return e ? {...p, ...pick(e, [...KIND_FIELDS, ...OWN_FIELDS])} : p;
+}
+/**
+ * What to keep for `view`, this browser's edit of a display, when `stored` is the display as last known. A synced device keeps
+ * its own answers in its entry and leaves the first device's alone; a device of the same kind shares zoom, layout and the
+ * navigation's place. When the first device changes its kind, the devices that shared it keep what they had.
+ */
+export function syncSplit(stored, view, bid, at) {
+  const devices = mergeDevices(stored?.devices, view.devices), e = syncEntry({devices}, bid);
+  if (!stored || !e) {
+    if (stored && kindOf(stored) !== kindOf(view)) {
+      for (const [k, d] of Object.entries(devices)) if (!d.gone && !Object.hasOwn(d, 'os')) devices[k] = {...d, ...pick(stored, KIND_FIELDS)};
+    }
+    return {...view, devices};
+  }
+  const own = kindOf(view) !== kindOf(stored);
+  devices[bid] = {at, ...pick(view, OWN_FIELDS), ...(own ? pick(view, KIND_FIELDS) : {})};
+  return {...view, ...pick(stored, OWN_FIELDS), ...(own ? pick(stored, KIND_FIELDS) : {}), devices};
+}
+/** The other devices synced with a display, for Settings. */
+export const syncedDevices = (p, bid) => Object.entries(p?.devices || {}).filter(([k, e]) => !e.gone && k !== bid).map(([k, e]) => ({id: k, ...e}));
+
 /** Themes: 'flat' is the default, with its modes and accents; 'studio' (Flat before 2.12) adds a background that can move. The others bring their own colors and are always dark. */
-export const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'steampunk'];
-/** Themes that follow the display's Mode (auto, dark or light) and accent. Only Studio has a background (tint). */
-export const MODE_SKINS = ['flat', 'studio'];
+export const SKINS = ['flat', 'studio', 'starship', 'synthwave', 'steampunk', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'datarain', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju', 'sakura'];
+/** Themes that follow the display's Mode (auto, dark or light) and accent. Only Studio has a background (tint); the seasonal themes are Flat underneath. Beach House follows the Mode but keeps its own accent. */
+export const MODE_SKINS = ['flat', 'studio', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'beach'];
 /** Themes with something moving behind the cards, so Background motion applies to them. */
-export const MOVING_SKINS = ['studio', 'synthwave', 'steampunk'];
+export const MOVING_SKINS = ['studio', 'synthwave', 'steampunk', 'christmas', 'winter', 'spring', 'summer', 'fall', 'halloween', 'datarain', 'sakura', 'beach', 'lodge', 'chalet', 'hyperspace', 'command', 'kaiju'];
 export const TINTS = ['auto', 'red', 'green', 'blue', 'purple', 'neutral'];
 
 export function applyPreset(profile, key) {
@@ -261,17 +395,7 @@ function cleanPageOrder(v) {
 export function orderedPages(profile, custom = []) {
   const pages = [...PAGES.slice(0, -1), ...custom, PAGES.at(-1)];
   const order = profile.pageOrder || [];
-  const customIds = new Set(custom.map(([id]) => id));
-  const ranked = order.map(k => pages.find(([id]) => id === k)).filter(Boolean);
-  const missing = pages.filter(([id]) => !order.includes(id));
-  if (!ranked.length) return pages;
-  // Older orders only contain native pages; keep new custom pages next to Alerts.
-  if (!ranked.some(([id]) => customIds.has(id))) {
-    const alerts = ranked.findIndex(([id]) => id === 'alerts');
-    ranked.splice(alerts < 0 ? ranked.length : alerts, 0, ...missing.filter(([id]) => customIds.has(id)));
-    return [...ranked, ...missing.filter(([id]) => !customIds.has(id))];
-  }
-  return [...ranked, ...missing];
+  return (order.length ? order : PAGES.map(([k]) => k)).map(k => pageEntry(k, profile));
 }
 /** The full page order after the dock's icons were dragged: the dock's pages take the dock's new order, in the places dock pages held; the rest stay where they were. */
 export function dockOrder(all, moved) {
@@ -281,6 +405,16 @@ export function dockOrder(all, moved) {
 /** The pages this display shows, in its order. Settings isn't one of them: it's always reachable, and always last. */
 export function enabledPages(profile) { return orderedPages(profile).filter(([k]) => k === 'home' || hasService(profile, k)); }
 /** The page to open at startup and return to: the chosen one while it's switched on, otherwise Home. */
+/**
+ * The page a value names on this display: a page's key (security) or its name here (Security, or Shades by its own name), any
+ * case, and only a page this display has on. Anything else names none. For Follow a helper and `?page=` (punch list 54).
+ */
+export function namedPage(value, profile) {
+  const v = String(value ?? '').trim().toLowerCase();
+  if (!v) return null;
+  return enabledPages(profile).find(([k, n]) => k === v || String(n).toLowerCase() === v || String(pageEntry(k, profile)?.[1] || '').toLowerCase() === v)?.[0] || null;
+}
+
 export function startPage(profile) {
   return enabledPages(profile).some(([k]) => k === profile.defaultPage) ? profile.defaultPage : 'home';
 }
@@ -293,7 +427,11 @@ export function togglePage(profile, service, on) {
 /** House-wide settings shared by every display: devices hidden from PG Dash. */
 export function normalizeHousehold(h) {
   const hidden = Array.isArray(h?.hidden) ? [...new Set(h.hidden.filter(x => typeof x === 'string' && /^[a-z_]+\.[\w]+$/.test(x)))] : [];
-  return {hidden, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
+  // Car photos uploaded in PG Dash (device → Home Assistant's image address), for when the car's integration has none.
+  const carPhotos = cleanMap(h?.carPhotos, (d, url) => /^[\w-]+$/.test(d) && typeof url === 'string' && /^(\/api\/image\/serve\/[\w-]+\/\d+x\d+|https:\/\/\S+)$/.test(url));
+  // Calendar colors chosen in Settings → Calendar (calendar → one of CAL_PALETTE); the others are given theirs in order.
+  const calColors = cleanMap(h?.calColors, (id, c) => /^calendar\.\w+$/.test(id) && CAL_PALETTE.includes(c));
+  return {hidden, carPhotos, calColors, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
 }
 
 /** How many of today's settings a saved copy has. An older PG Dash writes a copy back without the ones it doesn't know. */
@@ -317,6 +455,7 @@ export function mergeProfiles(a = {}, b = {}) {
   for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
     const x = a[id] ? normalizeProfile(a[id], id) : null, y = b[id] ? normalizeProfile(b[id], id) : null;
     out[id] = !x ? y : !y ? x : y.updatedAt > x.updatedAt || (y.updatedAt === x.updatedAt && fieldsIn(b[id]) > fieldsIn(a[id])) ? y : x;
+    if (x && y) out[id] = {...out[id], devices: mergeDevices(x.devices, y.devices), usedAt: Math.max(+x.usedAt || 0, +y.usedAt || 0) || null};   // each synced device writes its own entry; touch() doesn't date the display   // each synced device writes its own entry
   }
   return out;
 }
@@ -327,11 +466,45 @@ export function mergeProfiles(a = {}, b = {}) {
  * @param {Storage} [deps.local] localStorage
  * @param {() => number} [deps.now]
  */
+/** This display's profile as this browser last kept it, read at once (no Home Assistant round trip), or null on a new device. */
+export function cachedProfile(local = globalThis.localStorage) {
+  try {
+    const id = local?.getItem(DEVICE_KEY);
+    if (!id) return null;
+    const own = JSON.parse(local.getItem(OWN_KEY) || 'null'), mine = JSON.parse(local.getItem(LOCAL_KEY) || 'null')?.[id];
+    const p = own?.id === id ? own : mine;
+    return p && typeof p === 'object' ? syncView(normalizeProfile(p, id), local.getItem(BROWSER_KEY)) : null;
+  } catch { return null; }
+}
+
+/**
+ * The card's look before the first render, so the first paint is this display's theme and not the bare Studio styles underneath
+ * (the shared CSS is Studio's). Same rules as `_render()`; with no profile it's Flat, which draws no background.
+ */
+export function startLook(p, {states, tz, names, prefersDark = true, now = new Date()} = {}) {
+  const shown = p ? shownSkin(p, {now, tz, states, names}).skin : 'flat';
+  return {
+    skin: OVER_FLAT_SKINS.includes(shown) ? 'flat' : shown,
+    theme: !MODE_SKINS.includes(shown) ? 'dark' : modeNow(p?.theme || 'auto', states, !!prefersDark),
+    accent: p?.accent || 'blue', tint: p?.tint || 'auto', palette: p?.flatColor || 'neutral', phase: phaseOf(now.getHours()),
+  };
+}
+
 export function createProfileStore({connection, local = globalThis.localStorage, now = () => Date.now()}) {
   let displays = {}, household = normalizeHousehold(null);
   const readJSON = key => { try { return JSON.parse(local?.getItem(key) || 'null'); } catch { return null; } };
   const readLocal = () => readJSON(LOCAL_KEY) || {};
   const ownId = () => { try { return local?.getItem(DEVICE_KEY) || null; } catch { return null; } };
+  /** This browser's id among a display's synced devices, made the first time it's needed. */
+  const browserId = () => {
+    try {
+      let b = local?.getItem(BROWSER_KEY);
+      if (!b) { b = `b-${Math.random().toString(36).slice(2, 10)}${now().toString(36)}`; local?.setItem(BROWSER_KEY, b); }
+      return b;
+    } catch { return null; }
+  };
+  /** Keeps `view` (this browser's edit of a display) as its stored form. */
+  const keep = view => { const p = normalizeProfile(syncSplit(displays[view.id], view, browserId(), now()), view.id); displays = {...displays, [p.id]: p}; return p; };
   /** Keeps this display's profile a second time. Called after every change to it, never before `load` has looked at the old copy. */
   const keepOwn = () => { const p = displays[ownId()]; try { if (p) local.setItem(OWN_KEY, JSON.stringify(p)); } catch { /* storage full or blocked */ } };
   const writeLocal = () => {
@@ -358,7 +531,9 @@ export function createProfileStore({connection, local = globalThis.localStorage,
       displays = mergeProfiles(mine, theirs);
       if (id && own?.id === id) {
         const newest = !mine[id] ? theirs[id] : !theirs[id] ? mine[id] : +theirs[id].updatedAt > +mine[id].updatedAt ? theirs[id] : mine[id];
+        const merged = displays[id]?.devices;
         displays[id] = normalizeProfile(recover(newest, own), id);
+        if (merged) displays[id] = normalizeProfile({...displays[id], devices: mergeDevices(displays[id].devices, merged)}, id);   // a device that synced since this one last saved stays
       }
       household = newer(readJSON(HOUSE_KEY), remote?.household);
       writeLocal();
@@ -372,23 +547,120 @@ export function createProfileStore({connection, local = globalThis.localStorage,
     async setHidden(entityId, hide) {
       const set = new Set(household.hidden);
       hide ? set.add(entityId) : set.delete(entityId);
-      household = normalizeHousehold({hidden: [...set], updatedAt: now()});
+      household = normalizeHousehold({...household, hidden: [...set], updatedAt: now()});
+      writeLocal();
+      return writeRemote();
+    },
+    /** A car's photo for every display, or null to go back to the integration's own. */
+    async setCarPhoto(device, url) {
+      const {[device]: _was, ...rest} = household.carPhotos || {};
+      household = normalizeHousehold({...household, carPhotos: url ? {...rest, [device]: url} : rest, updatedAt: now()});
+      writeLocal();
+      return writeRemote();
+    },
+    /** A calendar's color for every display, or null for the automatic one. */
+    async setCalColor(id, color) {
+      const {[id]: _was, ...rest} = household.calColors || {};
+      household = normalizeHousehold({...household, calColors: color ? {...rest, [id]: color} : rest, updatedAt: now()});
       writeLocal();
       return writeRemote();
     },
     deviceId() { return local?.getItem(DEVICE_KEY) || null; },
+    browserId,
+    /** Is this browser synced with a display another device set up first? */
+    linked() { return !!syncEntry(displays[ownId()], browserId()); },
+    /**
+     * Setup's Sync with another: this browser becomes one of the devices of display `id`, with its own device answers
+     * (`device`: os, deviceType, deviceSize, seen). It has the Dashboard Tutorial again, unless `device.learned` (synced from Settings by a device that has had it). → false when there's no such display.
+     */
+    async link(id, device, before = null) {
+      const remote = await readRemote();   // the chosen display as it is now, not an old copy this browser kept
+      if (remote) displays = mergeProfiles(displays, remote.displays);
+      const p = displays[id], bid = browserId();
+      if (!p || !bid) return false;
+      try { if (before) local?.setItem(BEFORE_SYNC_KEY, JSON.stringify(before)); else local?.removeItem(BEFORE_SYNC_KEY); } catch { /* storage full or blocked */ }
+      const same = kindOf(device) === kindOf(p), d = defaultProfile('x');
+      const entry = {at: now(), seen: device.seen ?? null, learned: !!device.learned, deviceName: device.deviceName || null, ...(device.deviceName ? {name: device.deviceName} : {}), ...(same ? {} : {...pick(d, KIND_FIELDS), ...pick(device, ['os', 'deviceType', 'deviceSize'])})};
+      // Its settings and date stay as they are: devices merge entry by entry (mergeDevices), so a newer date isn't needed, and
+      // one would let this copy win over changes it hasn't seen (punch list 51).
+      displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: entry}}, id)};
+      this.bindDevice(id);
+      writeLocal();
+      await writeRemote();
+      return true;
+    },
+    /**
+     * Stops syncing this browser: it gets a display of its own, a copy of what it showed (or a new one when `fresh`), and the
+     * shared display goes on without it. → the new profile.
+     */
+    async unlink({fresh = false, newId = `display-${now().toString(36)}`} = {}) {
+      const remote = await readRemote();
+      if (remote) displays = mergeProfiles(displays, remote.displays);
+      const id = ownId(), p = displays[id], bid = browserId();
+      if (!syncEntry(p, bid)) return null;
+      const {devices: _d, ...view} = syncView(p, bid), before = fresh ? null : this.beforeSync();
+      const mine = normalizeProfile(fresh ? {...defaultProfile(newId), updatedAt: now()} : {...(before || view), id: newId, devices: {}, updatedAt: now()}, newId);
+      try { local?.removeItem(BEFORE_SYNC_KEY); } catch { /* blocked */ }
+      displays = {...displays, [id]: normalizeProfile({...p, devices: {...p.devices, [bid]: {at: now(), gone: true}}}, id), [newId]: mine};
+      this.bindDevice(newId);
+      writeLocal();
+      await writeRemote();
+      return mine;
+    },
+    /**
+     * Follows changes other devices save, so a display synced on two of them stays the same on both. `onChange(profile)` gets
+     * this browser's view of its display when another device changed it. → a promise of the unsubscribe function, or null.
+     */
+    subscribe(onChange) {
+      if (!connection?.subscribeMessage) return null;
+      return connection.subscribeMessage(msg => {
+        const v = msg?.value;
+        if (!v?.displays) return;
+        const id = ownId(), before = displays[id];
+        displays = mergeProfiles(displays, v.displays);
+        household = newer(household, v.household);
+        writeLocal();
+        if (id && displays[id] && JSON.stringify(displays[id]) !== JSON.stringify(before)) onChange(syncView(displays[id], browserId()));
+      }, {type: 'frontend/subscribe_user_data', key: PROFILE_KEY}).catch(() => null);   // an older Home Assistant: changes show on the next load
+    },
+    /**
+     * Notes that this device has the display open, at most every 12 hours (`usedAt`, in its own entry when synced), so a display
+     * nobody opens any more can be told apart. The display's date stays as it is, so this never wins over a real change.
+     */
+    async touch(at = now()) {
+      const id = ownId(), p = displays[id], bid = browserId(), e = syncEntry(p, bid);
+      if (!p || +(e ? e.usedAt : p.usedAt) > at - 12 * 3600e3) return false;
+      displays = {...displays, [id]: normalizeProfile(e ? {...p, devices: {...p.devices, [bid]: {...e, at, usedAt: at}}} : {...p, usedAt: at}, id)};
+      writeLocal();
+      return writeRemote();
+    },
+    /**
+     * Deletes another display (Setup's list of displays to sync with). It stays behind as a blank profile dated now, with its
+     * devices gone, so a copy kept on some other device can't bring it back; a device still on it starts setup again.
+     */
+    async forget(id) {
+      const remote = await readRemote();
+      if (remote) displays = mergeProfiles(displays, remote.displays);
+      const p = displays[id];
+      if (!p || id === ownId()) return false;
+      const at = Math.max(now(), +p.updatedAt + 1), devices = Object.fromEntries(Object.keys(p.devices || {}).map(k => [k, {at, gone: true}]));
+      displays = {...displays, [id]: normalizeProfile({...defaultProfile(id), name: 'Deleted display', devices, updatedAt: at}, id)};
+      writeLocal();
+      return writeRemote();
+    },
+    /** The settings this device had before it synced from Settings (link's `before`), for Stop syncing to bring back; or null. */
+    beforeSync() { const v = readJSON(BEFORE_SYNC_KEY); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; },
     bindDevice(id) { local?.setItem(DEVICE_KEY, id); },
     /** The profile for this device, creating and binding one on first run. */
     current(newId = () => `display-${now().toString(36)}`) {
       let id = this.deviceId();
       if (!id || !displays[id]) { id = id && !displays[id] ? id : newId(); displays[id] = {...defaultProfile(id), updatedAt: now()}; this.bindDevice(id); writeLocal(); }
-      return displays[id];
+      return syncView(displays[id], browserId());
     },
     async save(profile) {
-      const p = normalizeProfile({...profile, updatedAt: now()});
-      displays = {...displays, [p.id]: p};
+      const p = keep({...profile, updatedAt: now()});
       writeLocal();
-      return {profile: p, synced: await writeRemote()};
+      return {profile: syncView(p, browserId()), synced: await writeRemote()};
     },
     /**
      * Replaces this display's whole profile (an import or a factory reset). It's dated now and keeps its id, so it wins over the
@@ -397,10 +669,11 @@ export function createProfileStore({connection, local = globalThis.localStorage,
      */
     async replace(profile) {
       const before = displays, remote = await readRemote();
-      const p = normalizeProfile({...profile, updatedAt: Math.max(now(), (displays[profile.id]?.updatedAt || 0) + 1)});
-      displays = {...mergeProfiles(displays, remote?.displays || {}), [p.id]: p};
+      displays = mergeProfiles(displays, remote?.displays || {});
+      // The devices synced with it stay synced; this browser's own answers stay in its entry.
+      const p = keep({...profile, updatedAt: Math.max(now(), (displays[profile.id]?.updatedAt || 0) + 1)});
       const kept = writeLocal(), synced = await writeRemote();
-      if (kept || synced) return {ok: true, profile: p, synced};
+      if (kept || synced) return {ok: true, profile: syncView(p, browserId()), synced};
       displays = before;
       return {ok: false, profile: before[p.id], synced: false};
     },

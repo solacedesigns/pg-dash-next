@@ -12,7 +12,11 @@ Install one card and get a complete, touch-first home control panel. It reads yo
 
 Set up a display, then use it on a made-up house, in your browser on a computer, tablet or phone. No Home Assistant or account needed.
 
-**[Install](#install)** · **[What you get](#what-you-get)** · **[Guides](#guides)** · **[Screenshots](docs/SCREENSHOTS.md)** · **[Questions](docs/FAQ.md)**
+### [📖 How to use PG Dash: Get to know it](docs/GET-TO-KNOW.md)
+
+New here? The plain-English tour of every page, the three touches, and why PG Dash works the way it does.
+
+**[Install](#install)** · **[How to use](docs/GET-TO-KNOW.md)** · **[What you get](#what-you-get)** · **[Guides](#guides)** · **[Screenshots](docs/SCREENSHOTS.md)** · **[Questions](docs/FAQ.md)**
 
 [![Version](https://img.shields.io/github/v/release/power-geek-tech/pg-dash-next?label=version)](https://github.com/power-geek-tech/pg-dash-next/releases)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.4%2B-18BCF2.svg)](https://www.home-assistant.io/)
@@ -21,6 +25,9 @@ Set up a display, then use it on a made-up house, in your browser on a computer,
 <a href="https://power-geek-tech.github.io/pg-dash-next/demo/"><img src="docs/screenshots/home-dark.webp" alt="PG Dash (Next) on a wall tablet: the clock, weather, this room's lights, now playing, shortcuts and the family" width="100%"></a>
 
 </div>
+
+> [!TIP]
+> **Every screen is its own display, so each one can be set up for where it is.** The kitchen tablet can show the kitchen, the kids' tablet only what they need, and your phone the whole house. PG Dash knows a display by the browser it opens in, so a new browser, or the same phone at another address (at home, then through Tailscale or Nabu Casa), starts out as a new screen. When you want screens to match, choose **Sync with another** the first time PG Dash opens there and pick a display you've already set up. From then on they share one set of settings, and a change on one shows on all of them. Each screen still keeps its own device type and size. Only displays set up while signed in to the same Home Assistant user can sync, since that's where PG Dash keeps them. *(Since 2.32.0.)*
 
 ## Before you install
 
@@ -90,6 +97,7 @@ Most homes need no other configuration. If you do, see the [card options](docs/S
 
 | Guide | What's in it |
 |---|---|
+| **[📖 Get to know PG Dash](docs/GET-TO-KNOW.md)** | **Start here:** how to use it, and why it works the way it does |
 | **[Getting Home Assistant ready](docs/HOME-ASSISTANT-SETUP.md)** | The full checklist, and what each feature needs |
 | **[Settings and setup](docs/SETTINGS.md)** | Profiles, Quick Setup, Find a Device, the tutorial, formats, Interface lock, backup and card options |
 | **[Arranging your dashboard](docs/CUSTOMIZE.md)** | Moving, renaming and hiding, shortcuts, layouts, Home's cards, speakers and TVs |

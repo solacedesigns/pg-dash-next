@@ -8,7 +8,10 @@ import {SYNTHWAVE_CSS} from './synthwave-styles.js';
 import {STEAMPUNK_CSS} from './steampunk-styles.js';
 import {FLAT_CSS} from './flat-styles.js';
 import {WXSKY_CSS} from './wxsky.js';
+import {BDAY_CSS} from './birthday.js';
 import {UPDATE_CSS} from './update.js';
+import {VEHICLES_CSS} from './vehicles.js';
+import {COVERS_CSS} from './covers.js';
 
 const EXTRA_CSS = `
 .pg{background:var(--amb-base,#0b0d12)}
@@ -142,6 +145,8 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .security.nocams{grid-template-columns:minmax(0,640px)}
 .alarmseg{margin:0 0 14px;width:100%;display:flex}.alarmseg button{flex:1}
 .sect-count{display:flex;justify-content:space-between;align-items:baseline}.sect-count span{text-transform:none;letter-spacing:0;font-weight:700;color:var(--warn);font-size:12.5px}
+.sec-fold{width:100%;align-items:center;min-height:36px;padding:0;background:none;border:0;font:inherit;font-size:12px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);text-align:left;cursor:pointer}
+.sec-fold b{font:inherit}.sec-fold i{display:flex;align-items:center;gap:8px;font-style:normal}.sec-fold svg.i{width:16px;height:16px}.sec-fold .n{color:var(--ink3)}.sec-fold i .n{font-weight:600}
 .sect-btn{display:flex;width:100%;justify-content:space-between;align-items:baseline;text-align:left;background:none;border:0;cursor:pointer;font:inherit}
 .sect-btn span{text-transform:none;letter-spacing:0;font-weight:600;color:var(--accent);font-size:12.5px}
 .lockrow.opening.ok .ic{color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}
@@ -203,6 +208,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .rs-lines .page-row{flex-wrap:wrap}.rs-lines .page-row>.row-id{order:9;flex-basis:100%;max-width:none;margin:0;text-align:left}
 [data-layout=phone] .pick,[data-layout=mini] .pick,[data-tiny] .pick,[data-layout=phone] .hidden-list .gn,[data-layout=mini] .hidden-list .gn,[data-tiny] .hidden-list .gn{flex-wrap:wrap}
 [data-layout=phone] .pick>.row-id,[data-layout=mini] .pick>.row-id,[data-tiny] .pick>.row-id{order:9;flex-basis:100%;max-width:none;margin:-4px 0 0 50px;text-align:left}
+.pg .gpick>.row-id{margin-left:0}
 [data-layout=phone] .hidden-list .gn>.row-id,[data-layout=mini] .hidden-list .gn>.row-id,[data-tiny] .hidden-list .gn>.row-id{order:9;flex-basis:100%;max-width:none;margin:-6px 0 0;text-align:left}
 [data-layout=portrait] #toasts,[data-layout=phone] #toasts{bottom:96px}
 [data-arranging] #toasts{bottom:90px}
@@ -229,6 +235,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg[data-sliders=accent] .lt{--tglow:var(--glow)!important}
 .pg[data-sliders=accent] .tile.lt.on .ic{color:rgb(var(--bulb))}
 .pg[data-sliders=accent] .tile.lt.on .cbtn{box-shadow:inset 0 0 0 3px var(--c)}
+.pg:not([data-layout=phone]) #sheet-root .sheet.s-camera{width:min(980px,calc(100% - 48px))}.cv{position:relative;display:block;width:100%;aspect-ratio:16/9;max-height:calc(100vh - 230px);margin-top:14px;border-radius:var(--r-lg);overflow:hidden;background:#111;border:1px solid var(--stroke)}.cv .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.cv .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.18)}.cv .nofeed svg.i{width:56px;height:56px}.cv::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 60%,rgba(0,0,0,.6));pointer-events:none}.cv .lbl{position:absolute;left:16px;bottom:14px;z-index:2;color:#fff;font-weight:600;font-size:16px}.cv[data-st=offline] .feed,.cv[data-st=offline] .cam-stream{display:none}.cv[data-st=nostream] .cam-stream,.cv[data-st=nolink] .cam-stream{visibility:hidden}.cv-st{position:absolute;z-index:2;top:12px;left:12px;display:flex;align-items:center;gap:7px;height:26px;padding:0 11px;border-radius:13px;background:rgba(0,0,0,.72);color:#fff;font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}.cv-st i{width:9px;height:9px;border-radius:50%;background:var(--st);box-shadow:0 0 0 2px color-mix(in srgb,var(--st) 30%,transparent)}.cv[data-st=live] .cv-st i{animation:cvpulse 1.6s ease-in-out infinite}@keyframes cvpulse{50%{opacity:.35}}[data-st=connecting]{--st:#4da3ff}[data-st=stalled]{--st:#ffb02e}[data-st=nostream]{--st:#b9a4ff}[data-st=nolink]{--st:#ff7a2e}[data-st=offline]{--st:#8d95a3}[data-st=live]{--st:#ff4d4d}.cv-ic{background:color-mix(in srgb,var(--st) 18%,transparent);color:var(--st)}.cv-word{font-weight:600;color:var(--st)}.pg[data-motion=still] .cv[data-st=live] .cv-st i{animation:none}.cv-ptz .sect-t{margin-top:18px}.pg:not([data-layout=phone]):not([data-layout=portrait]) #sheet-root .sheet.s-camera:has(.has-ptz){width:min(1180px,calc(100% - 48px))}.pg:not([data-layout=phone]):not([data-layout=portrait]) .cv-body.has-ptz{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,280px);gap:20px;align-items:start}.pg:not([data-layout=phone]):not([data-layout=portrait]) .has-ptz .cv-ptz>.sect-t:first-child{margin-top:14px}.cv-chips{margin-top:0;padding-top:8px}.cv-chips .chip small{font-weight:500;opacity:.7}.cv-more{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.cv-more:empty{display:none}.cv-track{margin-top:14px}.cv-err{display:flex;align-items:center;gap:6px;color:var(--warn)}.cv-err svg.i{width:16px;height:16px;flex:none}
 .cam .ts.live{display:flex;align-items:center;gap:6px;letter-spacing:.04em;top:8px;left:8px;right:auto;height:22px;padding:0 9px;border-radius:11px;background:rgba(0,0,0,.72);opacity:1}.cam[data-move] .ts.live{display:none}.cam .ts.live i{width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 2px rgba(255,77,77,.25)}
 .rename{display:flex;gap:10px}.rename .field{flex:1;min-width:0}
 .hint{color:var(--ink2);font-size:13px;margin:10px 2px 0}
@@ -246,6 +253,10 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* first run */
 .setup{height:100%;display:grid;place-items:center;overflow:auto;scrollbar-width:none}
 .setup .card{width:min(860px,100%);padding:28px}
+.setup:has(.twin){align-content:center;gap:14px}
+.setup .twin{border:1px solid rgba(var(--glow),.45)}
+.setup .twin h2{margin:0;font-size:21px;font-weight:650}
+.setup .twin .setup-nav{position:static;margin-top:14px;flex-wrap:wrap}
 .setup h1{margin:0;font-size:30px;font-weight:650;letter-spacing:-.03em}
 .setup p{margin:6px 0 18px;color:var(--ink2);font-size:15px}
 .setup .floor-t{font-size:12px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin:16px 0 8px}
@@ -266,6 +277,8 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .dchoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .dchoice{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;min-height:150px;padding:18px 12px 14px;border-radius:var(--r-lg);background:var(--tile);border:1.5px solid var(--stroke-hi);color:var(--ink);font:inherit;text-align:center}
 .dchoice:active{background:var(--tile-press)}
+.dchoice-wrap{display:flex;flex-direction:column;gap:8px}.dchoice-wrap>.dchoice{flex:1}
+.sync-del{align-self:center}.sync-del.ask{color:var(--bad);border-color:currentColor}
 .dchoice svg.i{width:40px;height:40px;margin-bottom:8px;color:var(--ink2)}
 .dchoice svg.dev{width:100%;max-width:120px;height:72px;margin-bottom:6px;fill:var(--track);stroke:var(--ink2);stroke-width:1.2;stroke-linecap:round}
 .dchoices.sizes .dchoice{padding-top:30px}   /* the widest drawings stay clear of the Detected tag */
@@ -363,6 +376,57 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .gpick.self{cursor:default}
 .gpick>.vrow{grid-column:1/-1}
 .a-people{grid-area:people;flex:none}
+.a-shades{grid-area:shades;flex:none}
+.a-energy{grid-area:energy;flex:none}
+/* 2.42.0: Speakers & TVs, a camera and Sports scores, each a Home card of its own. Theme colors only; nothing moves. */
+.a-media{grid-area:media;flex:none}
+.a-media>.home-media>.np:first-child{margin-top:4px}
+.a-camera{grid-area:camera;flex:none}
+.a-camera .card-h{margin-bottom:10px}
+.cam.hcam{display:block;width:100%;aspect-ratio:16/9;max-height:340px;padding:0;cursor:pointer;color:inherit;font:inherit}
+.cam.hcam .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.a-sports{grid-area:sports;flex:none}
+.sp-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.sp-row{display:flex;flex-direction:column;gap:6px;width:100%;padding:10px 12px;border-radius:var(--r-md);border:1px solid var(--stroke);background:var(--tile);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.sp-row.sp-now{border-color:rgba(255,77,77,.4)}
+.sp-line{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px}
+.sp-side{display:flex;align-items:center;gap:8px;min-width:0}
+.sp-side:last-child{flex-direction:row-reverse}
+.sp-side b{font-size:15px;font-weight:650;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-side.lost{opacity:.55}
+.sp-logo{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:var(--track)}
+.sp-logo img{width:100%;height:100%;object-fit:contain}
+.sp-logo.none{width:12px;height:12px;margin:0 4px;background:var(--c,var(--ink3))}
+.sp-logo.none img{display:none}
+.sp-score{display:flex;align-items:baseline;gap:6px;font-size:24px;font-weight:650;letter-spacing:-.02em;line-height:1}
+.sp-score i{font-style:normal;font-weight:400;color:var(--ink3)}
+.sp-vs{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3)}
+.sp-st{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;font-size:12.5px;font-weight:550;color:var(--ink2);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-st em{font-style:normal;color:var(--ink3)}.sp-st em::before{content:'·';margin-right:6px}
+.sp-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 2px rgba(255,77,77,.25)}
+.a-energy .card-h{margin-bottom:8px}
+.en-now{display:flex;align-items:baseline;gap:6px;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left}
+.en-now b{font-size:30px;font-weight:650;letter-spacing:-.02em;line-height:1}
+.en-now span{font-size:15px;font-weight:600;color:var(--ink3)}
+.en-body{display:flex;align-items:flex-end;gap:16px}.en-left{flex:none;min-width:0}.en-plot{flex:1;min-width:0}
+.en-by{display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:12.5px;color:var(--ink2)}
+.en-by span{display:inline-flex;align-items:center;gap:5px}.en-by svg.i{width:15px;height:15px}
+.en-graph{display:block;width:100%;height:52px;overflow:visible}
+.en-line{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.en-area{fill:var(--accent);opacity:.14}
+.en-axis{display:flex;justify-content:space-between;margin-top:4px;font-size:11px;font-weight:550;color:var(--ink3)}
+.csc-side{display:flex;flex-direction:column;gap:var(--gap);min-height:0;min-width:0}
+.csc-side>.card.scroll{flex:1;min-height:0}
+.csc{flex:none}
+.csc .card-h{margin-bottom:10px}
+.csc-list{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+.csc .sc{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:52px;padding:8px 10px 8px 8px;font-size:13.5px}
+.csc .sc .ic{width:34px;height:34px;border-radius:11px}
+.csc .sc>span:last-child{min-width:0}.csc .sc b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.csc .sc small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg:is([data-layout=portrait],[data-layout=compact],[data-layout=mini]) .climate>.csc-side{grid-column:1/-1}
+.a-shades .tiles{grid-auto-rows:104px}
+.st-h .end+.fold{margin-left:2px}
+.a-shades .card-h .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 /* Weather & climate: outside and inside as two matching tiles. Each shows what it is and its icon, the temperature, then two lines. */
 .a-glance{grid-area:glance;flex:none}
 .pg[data-layout] .view .a-glance{padding:12px}
@@ -554,6 +618,11 @@ button.artwork-open{cursor:zoom-in;padding:0;border:0}
 .set-col .card>.set-row:last-child{padding-bottom:0}
 .set-col .card-h+.set-row{padding-top:2px}
 .set-row.inline{flex-wrap:nowrap}.set-row.inline>div:first-child{min-width:0}
+.sched-rule{margin:4px 0 10px;padding:2px 0 10px 14px;border-left:2px solid var(--stroke)}.sched-rule.on{border-left-color:var(--accent)}   /* Theme schedule: one rule; today's has the accent */
+.sched-tools{display:flex;gap:6px;flex:none}.sched-tools .chip{width:40px;padding:0;justify-content:center}.sched-tools .chip:disabled{opacity:.35}
+.sched-tools.txt{flex-wrap:wrap;justify-content:flex-end}.sched-tools.txt .chip{width:auto;padding:0 14px;white-space:nowrap}
+.sched-edit{display:flex;flex-direction:column;gap:8px}
+.sched-end{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.sched-end>span{font-size:13.5px;color:var(--ink2)}.sched-end>span:first-child{min-width:44px}.sched-end .field{min-width:0;padding-left:12px}
 .settings-v .seg button{height:40px}.settings-v .swatches button{width:40px;height:40px}
 .settings-v .backup-list b{color:var(--ink);font-size:14.5px}
 .page-list.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
@@ -561,7 +630,7 @@ button.artwork-open{cursor:zoom-in;padding:0;border:0}
 .page-list.cols b{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .empty .chip{margin:10px 4px 0;vertical-align:middle}
 /* Find a Device, and rows with a second line */
-.find-box{margin:12px 0 14px}.sheet .seg+.players-pick{margin-top:12px}.pick.say small{white-space:normal;overflow:visible;-webkit-line-clamp:none;display:block;line-height:1.35}
+.find-box{margin:12px 0 14px}.sheet .seg+.players-pick{margin-top:12px}.pick.say .t small{white-space:normal;overflow:visible;-webkit-line-clamp:none;display:block;line-height:1.35}
 .place-ha{margin-bottom:12px}.find-dev{margin-top:10px}.find-dev .players-pick{max-height:none;overflow:visible}
 .find-list .pick .st{background:none;color:var(--ink3)}.find-list .find-on .st{color:var(--good)}.find-list .find-add .st{color:var(--accent)}
 .find-why{margin-top:0}.find-often{margin:2px 0 4px}
@@ -581,14 +650,30 @@ button.artwork-open{cursor:zoom-in;padding:0;border:0}
 .lesson-art{width:min(320px,100%);height:auto;fill:var(--track);stroke:none}.lesson-art .pg0{fill:none;stroke:var(--stroke-hi);stroke-width:2}.lesson-art .cd{fill:var(--tile-press)}.lesson-art .rg{fill:rgba(var(--glow),.25)}.lesson-art .dt{fill:var(--accent)}
 .pg:is([data-layout=mini],[data-layout=phone]) .lesson p{font-size:14px;margin:6px 0}.pg[data-layout=mini] .lesson-menu{display:grid;grid-template-columns:1fr 1fr}.pg[data-layout=mini] .lesson-art{width:200px}.pg[data-layout=mini] .lesson .lesson-say{min-height:0}
 /* Theme picker: each theme drawn small, in its own colors whichever one is in use */
-.skins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:4px 0 14px}
-.skin{display:flex;flex-direction:column;min-width:0;padding:8px;border-radius:16px;background:var(--tile);border:2px solid var(--stroke);color:var(--ink);text-align:left}
-.skin:active{background:var(--tile-press)}
-.skin[aria-pressed=true]{border-color:var(--accent)}
-.skin .pv{display:block;flex:none;width:100%;height:auto;border-radius:9px}
-.skin b{display:flex;align-items:center;gap:6px;margin:8px 4px 0;font-size:14.5px;font-weight:600}
-.skin b svg.i{width:16px;height:16px;margin-left:auto;stroke-width:2.6;color:var(--accent)}
-.skin small{display:block;margin:2px 4px 2px;font-size:12.5px;color:var(--ink2)}
+/* Settings → Appearance: the theme list. A row is a small drawing, the name and a line about it; the chosen one opens with its settings. */
+.th-groups{display:flex;flex-direction:column;gap:4px;padding-top:2px}
+.th-fold{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:4px 4px 4px 2px;border-radius:10px;color:var(--ink3);text-align:left;font:inherit}
+.th-fold .sect-t{margin:0}.th-fold small{font-size:12.5px;color:var(--ink3)}.th-fold svg.i{margin-left:auto;width:18px;height:18px}
+.th-group.open{padding-bottom:8px}
+.th-head{display:flex;align-items:center;gap:8px;padding-right:10px}
+.th-head .th-row{flex:1;min-width:0}
+.th-try{flex:none}.chip.th-try{background:none;box-shadow:inset 0 0 0 1px var(--stroke);color:var(--ink2);font-size:12.5px}.chip.th-try[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.th-list{display:flex;flex-direction:column;gap:6px}
+.th-item{border-radius:14px;border:1px solid transparent;transition:background .2s,border-color .2s}
+.th-item.on{background:var(--tile);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+.th-row{flex:1;display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:8px 12px 8px 8px;border-radius:13px;color:var(--ink);text-align:left;font:inherit}
+.th-row:active{background:var(--tile-press)}
+.th-row .pv{flex:none;width:92px;height:48px;border-radius:8px;box-shadow:0 0 0 1px var(--stroke)}
+.th-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.th-txt b{display:flex;align-items:baseline;gap:8px;font-size:14.5px;font-weight:600}
+
+.th-txt small{font-size:12.5px;line-height:1.35;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.th-item.on .th-txt small{display:block}
+.th-row>svg.i{flex:none;width:18px;height:18px;stroke-width:2.6;color:var(--accent)}
+.th-more{margin:0 12px;padding:2px 0 6px;border-top:1px solid var(--stroke)}
+.th-more>.set-row:first-child{border-top:0}
+.set-col>.set-sect{margin:10px 4px -4px}
+.pg[data-layout=phone] .th-row .pv,.pg[data-layout=tiny] .th-row .pv{width:76px;height:40px}
 .settings-v{height:100%;overflow-y:auto;scrollbar-width:none;padding-bottom:24px}
 .field{height:44px;border-radius:14px;padding:0 14px;background:var(--tile);border:1px solid var(--stroke-hi);color:var(--ink);font:inherit;font-size:14.5px;font-weight:550;min-width:220px;max-width:100%}
 select.field{appearance:none;-webkit-appearance:none;padding-right:36px;background-image:linear-gradient(45deg,transparent 50%,var(--ink2) 50%),linear-gradient(135deg,var(--ink2) 50%,transparent 50%);background-position:calc(100% - 20px) 19px,calc(100% - 15px) 19px;background-size:5px 5px;background-repeat:no-repeat}
@@ -773,6 +858,10 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .home-media.arranging .np{grid-template-columns:52px 1fr}
 .home-media.arranging .np .art{width:52px;height:52px}
 [data-layout=mini] :is(.home-media,.hm-h){display:none}
+/* Home's room card with devices and several players: both share the height and scroll on their own, so the players never cover the devices (issue 8) */
+.pg:not([data-layout=phone]):not([data-layout=mini]) .roomcard>.tiles{flex:1 1 auto;min-height:min(96px,100%)}
+.pg[data-layout] .roomcard.no-media>.tiles{max-height:none}   /* the Add a speaker or TV box was hidden: the tiles take its space */
+.pg:not([data-layout=phone]):not([data-layout=mini]) .roomcard:has(>.tiles) .home-media{flex:0 4 auto;min-height:120px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 /* Choosing Home players */
 .players-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:min(460px,calc(var(--pg-h,800px) / var(--z,1) - 220px));overflow:auto}
 .players-pick .sect-t{grid-column:1/-1;margin:8px 2px 0}
@@ -809,6 +898,10 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .a-agenda .agenda{flex:1;min-height:0;overflow:hidden;flex-wrap:wrap;align-content:flex-start}
 .a-agenda .agenda>*{width:100%;flex:none}
 .pg[data-layout=wide] .a-agenda .agenda{flex-wrap:nowrap;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
+/* A wide Home's first column can leave Up next less than one event's height (a running timer makes the clock card taller): the
+   next event alone shows, on one line, so nothing is cut in half. */
+.pg[data-layout=wide] .a-agenda .agenda{container-type:size}
+@container (max-height:54px){.a-agenda .ev{padding-block:5px}.a-agenda .ev>div>span,.a-agenda .ev~.ev{display:none}}
 @media (prefers-reduced-motion: reduce){.iconbtn.fanic.on svg,.tile.fan.on .ic svg{animation:none}}
 
 /* Section 7: people, the expanded forecast and calendar choices */
@@ -900,6 +993,9 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .wday .range i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,var(--cool),var(--heat))}
 .wattr{font-size:11.5px;color:var(--ink3);margin:12px 2px 0}
 .wx-sheet .sheet-actions{margin-top:12px}
+.cal-color b{display:flex;align-items:center;gap:8px}.cal-color b .cal-dot{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}.pg .set-row.cal-color{flex-wrap:wrap;row-gap:10px}.cal-sws{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cal-sw{width:30px;height:30px;border-radius:50%;border:0;padding:0;background:var(--c);cursor:pointer;box-shadow:inset 0 0 0 2px rgba(0,0,0,.15)}
+.cal-sw.sel{box-shadow:0 0 0 2px var(--card,#111),0 0 0 4px var(--c)}
 .cal-row .ic i{width:14px;height:14px;border-radius:50%;background:var(--c)}
 .cal-row[aria-checked=false] .ic i{opacity:.35}
 .cal-row[aria-checked=true] .ic{background:color-mix(in srgb,var(--c) 18%,transparent)}
@@ -1016,10 +1112,12 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 /* Animations off (low-power mode): fully static and no blur anywhere. The wallpaper blobs become plain radial
    gradients (no 90px blur filter to rasterise), and panels, toasts and badges get solid backgrounds instead. */
 .pg[data-motion=static] :is(*,*::before,*::after){backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+/* Studio's cards, tiles, logo and rail sit over a soft moving background, where frosting shows hardly at all but costs a re-blur of every card on every frame (2.25.13). The panels that open over content keep it: the background pauses while they're open */
+.pg[data-skin=studio] :is(.card,.rc,.logo,.rail){backdrop-filter:none;-webkit-backdrop-filter:none}
 .pg[data-motion=static] .blob{filter:none;mix-blend-mode:normal}
-.pg[data-motion=static] .b1{background:radial-gradient(closest-side,var(--amb1),transparent)}
-.pg[data-motion=static] .b2{background:radial-gradient(closest-side,var(--amb2),transparent)}
-.pg[data-motion=static] .b3{background:radial-gradient(closest-side,var(--amb3),transparent)}
+
+
+
 .pg[data-motion=static] .scrim{background:rgba(5,7,12,.7)}
 .pg[data-motion=static][data-theme=light] .scrim{background:rgba(30,34,50,.4)}
 .pg[data-motion=static][data-theme=dark] .sheet{background:#1e212b}
@@ -1081,6 +1179,8 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .tm-bar{display:block;height:4px;margin-top:5px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--p),var(--track) var(--p))}
 .tm-ctl{display:flex;gap:4px}.tm-plus{font-size:13px;font-weight:700}
 .tm-new{align-self:flex-start}
+.tm-home.tm-chips{flex-direction:row;flex-wrap:wrap;margin-top:0;gap:6px}.tm-chip{height:30px;flex:none}.tm-chip .tm-left{font-size:14px;line-height:1}.tm-chip.paused{color:var(--ink2)}
+.tm-home.tm-sheet{margin:0 0 14px}
 .tm-name{width:100%;margin-bottom:12px}
 .tm-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}.tm-preset{justify-content:center;height:52px;font-size:16px}
 .tm-custom{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.tm-custom b{min-width:92px;text-align:center;font-size:20px}.tm-custom .btn{margin-left:auto}
@@ -1115,6 +1215,20 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pg[data-layout=phone] .hc-plot,.pg[data-layout=phone] .hc-y{height:180px}
 .set-switch{flex:none;display:flex;padding:4px;margin:-4px}.set-switch .switch{display:block;flex:none}
 @media (prefers-reduced-motion:reduce){.blob{animation:none}*,*::before,*::after{animation-iteration-count:1!important}}
+/* ── layers a theme file draws in (core/themefile.js): the wallpaper and twelve .th-fx layers in .ambient (.th-a to .th-c, .th-i to .th-q), behind the cards, and five more
+   (.th-d to .th-h) in .th-front, in front of the cards and under popups, for what trims the screen's edge or passes by in front. None of them takes a tap.
+   The core applies the motion rules, so a theme can't forget them: moving only with data-motion=on, still under a panel and in Clock Mode,
+   and not at all with Animations off or reduced motion. .th-wall follows them too (2.25.9), for a picture theme that pans on a phone ── */
+:where(.ambient,.th-front) :where(.th-wall,.th-fx){position:absolute;inset:0;display:none;pointer-events:none}
+.th-front{position:absolute;inset:0;z-index:30;overflow:hidden;pointer-events:none;display:none}
+.pg[data-season] .ambient{inset:0}
+.pg[data-season] .th-front{display:block}
+.pg[data-season][data-bar] .rail{z-index:31}   /* a bar of buttons stays above the trim */
+:where(.pg[data-season]) :where(.ambient,.th-front) :where(.th-wall,.th-fx){display:block}   /* no weight, so a theme's own rules always win */
+/* pseudo-elements can't go inside :is(), so each gets a selector of its own */
+:is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock]) :is(.th-wall,.th-fx,.th-fx *),:is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock]) .th-fx::before,:is(.pg:not([data-motion=on]),.pg[data-sheet],.pg[data-clock]) .th-fx::after{animation-play-state:paused!important}
+:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) :is(.th-wall,.th-fx,.th-fx *),:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::before,:is(.pg[data-motion=off],.pg[data-motion=static],.pg[data-motion=still]) .th-fx::after{animation:none!important}
+@media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
-export const CSS = DEMO_CSS + EXTRA_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS;   // themes last: they repaint everything before them
+export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + NAV_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + STEAMPUNK_CSS + BDAY_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them

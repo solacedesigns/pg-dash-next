@@ -90,12 +90,22 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
     ['wake_up', 'Wake Up', 'mdi:weather-sunset-up'], ['kids_bedtime', 'Kids Bedtime', 'mdi:sleep'], ['dinner_is_ready', 'Dinner Is Ready', 'mdi:silverware-fork-knife']];
   for (const [id, name, icon] of scripts) add(`script.${id}`, 'off', {friendly_name: name, icon});
   add('input_boolean.guest_mode', 'off', {friendly_name: 'Guest Mode', icon: 'mdi:account-group'});
+  add('input_text.wall_tablet_page', '', {friendly_name: 'Wall Tablet Page'});   // Settings → Layout & Default Page → Follow a helper
+  add('input_select.house_theme', 'Automatic', {friendly_name: 'House Theme', options: ['Automatic', 'Flat', 'Studio', 'Starship', 'Synthwave', 'Steampunk']});   // Settings → Appearance → Theme schedule
 
   // Switches and shades; Patio Heater has no room yet, for Settings → Find a Device
   // A smart plug: the switch takes its room from the plug, which also reports its power (a diagnostic entity, so not shown).
   devices.push({id: 'dev_coffee_plug', name: 'Coffee Maker Plug', area_id: 'kitchen', manufacturer: 'Demo', model: 'Smart Plug'});
   add('switch.coffee_maker', 'on', {friendly_name: 'Coffee Maker', device_class: 'outlet'}, {device: 'dev_coffee_plug'});
+  // The house's meter and solar panels, for Home's Energy card (named in the Energy dashboard's settings, mock-ha.js).
+  add('sensor.house_grid_power', '1420', {friendly_name: 'Grid Power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement'});
+  add('sensor.solar_power', '0.86', {friendly_name: 'Solar Power', device_class: 'power', unit_of_measurement: 'kW', state_class: 'measurement'});
   add('sensor.coffee_maker_plug_power', '4.2', {friendly_name: 'Coffee Maker Plug Power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement'}, {device: 'dev_coffee_plug', category: 1});
+  // Three made-up teams followed with the TeamTracker integration, for Home's Sports card: one playing now, one tomorrow, one just played.
+  const tt = (abbr, name, color, opp, oppName, oppColor, more) => ({sport: 'football', league: 'DFL', team_abbr: abbr, team_name: name, team_colors: [color, '#ffffff'], opponent_abbr: opp, opponent_name: oppName, opponent_colors: [oppColor, '#ffffff'], team_homeaway: 'home', ...more});
+  add('sensor.herons', 'IN', {friendly_name: 'Herons', ...tt('HER', 'Harbor Herons', '#1f6feb', 'MOO', 'Maple Moose', '#8a5a2b', {team_score: '21', opponent_score: '17', clock: 'Q3 · 8:42', tv_network: 'DTV', date: new Date(+now - 90 * 6e4).toISOString()})});
+  add('sensor.comets', 'PRE', {friendly_name: 'Comets', ...tt('COM', 'Valley Comets', '#d9480f', 'OWL', 'Ridge Owls', '#5f3dc4', {team_homeaway: 'away', tv_network: 'DTV 2', date: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 19, 30).toISOString()})});
+  add('sensor.otters', 'POST', {friendly_name: 'Otters', ...tt('OTT', 'Bay Otters', '#0b7285', 'FOX', 'Pine Foxes', '#c92a2a', {team_score: '24', opponent_score: '27', team_winner: false, opponent_winner: true, date: new Date(+now - 864e5).toISOString()})});
   add('switch.office_printer', 'off', {friendly_name: 'Office Printer', device_class: 'outlet'}, {area: 'office'});
   add('switch.patio_heater', 'off', {friendly_name: 'Patio Heater', device_class: 'outlet'});
   add('cover.living_room_shades', 'open', {friendly_name: 'Living Room Shades', device_class: 'shade', supported_features: 15, current_position: 60}, {area: 'living_room'});
@@ -141,7 +151,11 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('binary_sensor.kitchen_window', 'off', {friendly_name: 'Kitchen Window', device_class: 'window'}, {area: 'kitchen'});
   add('camera.front_porch', 'idle', {friendly_name: 'Front Porch', entity_picture: CAM.porch}, {area: 'front_yard'});
   add('camera.driveway', 'idle', {friendly_name: 'Driveway', entity_picture: CAM.driveway}, {area: 'front_yard'});
-  add('camera.backyard', 'idle', {friendly_name: 'Backyard', entity_picture: CAM.backyard}, {area: 'backyard'});
+  add('camera.backyard', 'idle', {friendly_name: 'Backyard', entity_picture: CAM.backyard}, {area: 'backyard', platform: 'unifiprotect', device: 'dev_backyard_ptz'});
+  // The backyard camera turns (PTZ, through UniFi Protect): its patrols and person tracking, as Protect gives them to Home Assistant.
+  devices.push({id: 'dev_backyard_ptz', name: 'Backyard', area_id: 'backyard', manufacturer: 'Ubiquiti', model: 'G5 PTZ'});
+  add('select.backyard_ptz_patrol', 'stop', {friendly_name: 'Backyard PTZ patrol', options: ['stop', 'Yard sweep', 'Fence line']}, {area: 'backyard', platform: 'unifiprotect', device: 'dev_backyard_ptz', category: 0});
+  add('switch.backyard_tracking_person', 'off', {friendly_name: 'Backyard Tracking: person'}, {area: 'backyard', platform: 'unifiprotect', device: 'dev_backyard_ptz', category: 0});
   const SPOTS = ['Side Gate', 'Garage Door', 'Patio', 'Shed', 'Pool', 'Mailbox', 'Back Gate', 'Barn', 'Workshop', 'Dock', 'Orchard', 'Carport', 'Trail'];
   for (let i = 3; i < Math.min(cams, 16); i++) add(`camera.extra_${i - 2}`, 'idle', {friendly_name: SPOTS[i - 3], entity_picture: [CAM.porch, CAM.driveway, CAM.backyard][i % 3]}, {area: i % 2 ? 'backyard' : 'front_yard'});
   add('binary_sensor.hallway_smoke', 'off', {friendly_name: 'Upstairs Hallway Smoke', device_class: 'smoke'}, {area: 'primary_bedroom'});
@@ -162,6 +176,45 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('timer.kitchen', 'idle', {friendly_name: 'Kitchen Timer', duration: '0:10:00', remaining: '0:10:00', editable: true});
   add('zone.school', '1', {friendly_name: 'School'});
   add('sensor.sams_phone_next_alarm', iso(21 * 3600e3), {friendly_name: "Sam's Phone Next alarm", device_class: 'timestamp'}, {area: 'primary_bedroom'});
+
+  // Two cars, from made-up makers: a gas SUV at home, and an EV charging at work. Neither is in a room, as a car usually isn't.
+  devices.push({id: 'dev_car_suv', name: 'Family SUV', area_id: null, manufacturer: 'Northwind', model: 'Trailmaster LX'});
+  devices.push({id: 'dev_car_ev', name: 'Commuter', area_id: null, manufacturer: 'Voltaro', model: 'Arc EV'});
+  const suv = {device: 'dev_car_suv', platform: 'demo_car'}, ev = {device: 'dev_car_ev', platform: 'demo_car'};
+  add('lock.family_suv_doors', 'locked', {friendly_name: 'Family SUV Doors'}, suv);
+  add('sensor.family_suv_fuel_level', '72', {friendly_name: 'Family SUV Fuel level', unit_of_measurement: '%'}, suv);
+  add('sensor.family_suv_range', '348', {friendly_name: 'Family SUV Range', device_class: 'distance', unit_of_measurement: 'mi'}, suv);
+  add('sensor.family_suv_odometer', '36421', {friendly_name: 'Family SUV Odometer', device_class: 'distance', unit_of_measurement: 'mi'}, suv);
+  add('sensor.family_suv_oil_life', '64', {friendly_name: 'Family SUV Oil life', unit_of_measurement: '%'}, suv);
+  for (const [k, v] of [['front_left', 35], ['front_right', 35], ['rear_left', 34], ['rear_right', 33]])
+    add(`sensor.family_suv_tire_${k}`, String(v), {friendly_name: `Family SUV Tire ${k.replace('_', ' ')}`, device_class: 'pressure', unit_of_measurement: 'psi'}, suv);
+  add('binary_sensor.family_suv_tailgate', 'off', {friendly_name: 'Family SUV Tailgate', device_class: 'door'}, suv);
+  add('button.family_suv_remote_start', 'unknown', {friendly_name: 'Family SUV Remote start'}, suv);
+  add('device_tracker.family_suv', 'home', {friendly_name: 'Family SUV', source_type: 'gps', latitude: 40.7128, longitude: -74.006, gps_accuracy: 12}, suv);
+  // What a real integration adds besides: readings people like, and things nobody looks at day to day.
+  add('sensor.family_suv_outside_temperature', '54', {friendly_name: 'Family SUV Outside temperature', device_class: 'temperature', unit_of_measurement: '°F'}, suv);
+  add('sensor.family_suv_12v_battery', '12.6', {friendly_name: 'Family SUV 12V battery', device_class: 'voltage', unit_of_measurement: 'V'}, suv);
+  add('sensor.family_suv_firmware_version', '24.3.1', {friendly_name: 'Family SUV Firmware version'}, suv);
+  add('update.family_suv_software', 'off', {friendly_name: 'Family SUV Software update'}, suv);
+  add('button.family_suv_refresh', 'unknown', {friendly_name: 'Family SUV Force refresh'}, suv);
+  add('button.family_suv_horn', 'unknown', {friendly_name: 'Family SUV Horn and lights'}, suv);
+  add('lock.commuter_doors', 'locked', {friendly_name: 'Commuter Doors'}, ev);
+  add('sensor.commuter_battery', '81', {friendly_name: 'Commuter Battery', device_class: 'battery', unit_of_measurement: '%'}, ev);
+  add('sensor.commuter_ev_range', '212', {friendly_name: 'Commuter EV range', device_class: 'distance', unit_of_measurement: 'mi'}, ev);
+  add('sensor.commuter_odometer', '12903', {friendly_name: 'Commuter Odometer', device_class: 'distance', unit_of_measurement: 'mi'}, ev);
+  add('sensor.commuter_charging_power', '7.2', {friendly_name: 'Commuter Charging power', device_class: 'power', unit_of_measurement: 'kW'}, ev);
+  add('binary_sensor.commuter_charging', 'on', {friendly_name: 'Commuter Charging', device_class: 'battery_charging'}, ev);
+  add('binary_sensor.commuter_plugged_in', 'on', {friendly_name: 'Commuter Plugged in', device_class: 'plug'}, ev);
+  add('binary_sensor.commuter_frunk', 'off', {friendly_name: 'Commuter Frunk', device_class: 'door'}, ev);
+  add('climate.commuter_climate', 'off', {friendly_name: 'Commuter Climate', hvac_modes: ['off', 'heat_cool'], current_temperature: 58, temperature: 70, min_temp: 60, max_temp: 85, supported_features: 1}, ev);
+  add('device_tracker.commuter', 'work', {friendly_name: 'Commuter', source_type: 'gps', latitude: 40.7484, longitude: -73.9857, gps_accuracy: 8}, ev);
+  add('switch.commuter_front_defrost', 'off', {friendly_name: 'Commuter Front defrost'}, ev);
+  add('switch.commuter_seat_heater_driver', 'off', {friendly_name: 'Commuter Seat heater driver'}, ev);
+  add('switch.commuter_steering_wheel_heater', 'off', {friendly_name: 'Commuter Steering wheel heater'}, ev);
+  add('sensor.commuter_outside_temperature', '52', {friendly_name: 'Commuter Outside temperature', device_class: 'temperature', unit_of_measurement: '°F'}, ev);
+  add('sensor.commuter_last_update', iso(-6 * 60e3), {friendly_name: 'Commuter Last update', device_class: 'timestamp'}, ev);
+  add('number.commuter_charge_limit', '80', {friendly_name: 'Commuter Charge limit', unit_of_measurement: '%'}, ev);
+  add('button.commuter_wake_up', 'unknown', {friendly_name: 'Commuter Wake up'}, ev);
 
   // Weather, sun, calendars, to-do lists
   add('weather.home', 'partlycloudy', {friendly_name: 'Home', temperature: 61, temperature_unit: '°F', humidity: 52, pressure: 30.1, pressure_unit: 'inHg', wind_speed: 8, wind_speed_unit: 'mph',

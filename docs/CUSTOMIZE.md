@@ -41,7 +41,17 @@ Press and hold an empty part of a card on Home and choose **Move**, or open **Se
 
 **Weather & climate** shows outside and inside as two tiles. Tap *Outside* for the forecast, or *Inside* for Climate. Press and hold either one to choose which weather service, thermostat or room temperature sensor this display uses; *Automatic* picks the fullest forecast and the Home room's thermostat. The same choices are in **Settings → Climate & Weather**. On the Mini layout the two tiles are a strip beside the clock, with a small *Outside* or *Inside* above each temperature.
 
-**Around the house**, **Up next**, **Shortcuts** and **Family** have a chevron that collapses them. A collapsed card shows only its title and a number: the events in Up next, the shortcuts, or what needs attention in Around the house. A collapsed Family says how many are home.
+**Shades** (or *Blinds*, *Covers* or *Drapes*, whatever the display calls its Shades page) holds the Home room's shades, blinds and drapes, apart from its lights. It starts above Shortcuts, and moves and hides like any other card. With two or more there are buttons to open or close them all. Hide the card and they go back into the room card with the lights; on Compact and Mini they're always there.
+
+**Energy** shows the power the house is using now, and a graph of the last six hours with its peak. Where the Energy dashboard knows the grid's, the solar panels' or the batteries' power, it shows what each one gives too. Tap the number for Home Assistant's own panel. It starts above Shortcuts on a wide screen and above Family elsewhere, and moves and hides like any other card; Compact and Mini have no room for it. Turn it on or off, or pick the sensor, in **Settings → Home Page → Energy**: *Automatic* reads the power sensors set in Home Assistant's Energy dashboard (*Settings → Dashboards → Energy*), or choose any power sensor, such as a whole-house meter or a smart plug. A display set up before 2.38.0 starts with it off.
+
+**Speakers & TVs** holds this display's speakers and TVs, the same ones the room card used to show, with the same controls. It starts below the room card. Its title line says what's playing, with **+** to add another and, when two or more are playing, **Pause all**. Press and hold it to choose them or put them in order. Hide the card and they go back into the room card; phones, Compact and Mini keep them where they were. A display set up before 2.42.0 keeps them in the room card until you switch the card on in **Settings → Home Page → Cards on Home**.
+
+**Camera** shows one camera's picture, as on Security: a snapshot that refreshes every 10 seconds, or the live picture where *Live view* is on for that camera (that setting is shared with Security). Tap it for the live video, large, with a badge that says whether it's really live. A UniFi Protect camera that turns (PTZ) also gets its positions, patrols and person tracking there; hold a position or patrol to rename, move or hide it. It's off until you choose a camera in **Settings → Home Page → Camera on Home**, or switch on **Show on Home** in a camera's press-and-hold menu on Security. *Main view on Security* follows whichever camera is first there. Press and hold the card to switch Live view or choose another camera.
+
+**Sports** shows your teams' games from the [TeamTracker](https://github.com/vasqued2/ha-teamtracker) integration. PG Dash only reads TeamTracker's sensors: it installs nothing and gets no scores of its own, and without TeamTracker there's no card. A game that's on comes first, with a red dot, the score and the clock, then the next to start (when, and the channel) and the latest results (Final, and whether your team won). Tap a game for its sensor in Home Assistant. **Settings → Home Page → Sports scores** chooses which teams show, **Show games** *Always* or only on *Game days* (then the card is gone the rest of the week), and **Team logos** (off, each team gets a dot in its color). A display set up before 2.42.0 starts with the card hidden.
+
+**Around the house**, **Up next**, **Shortcuts**, **Family**, **Shades**, **Energy**, **Speakers & TVs**, **Camera** and **Sports** have a chevron that collapses them. A collapsed card shows only its title and a number: the events in Up next, the shortcuts, or what needs attention in Around the house. A collapsed Family says how many are home, Shades how many are open (its Open and Close buttons stay), Energy the power in use now, Speakers & TVs what's playing, and Sports the score of a game that's on, or when the next one starts.
 
 To hide a card, press and hold it and choose **Hide**, or switch it off in **Settings → Home Page → Cards on Home**. Its place is kept for when you show it again.
 
@@ -52,7 +62,7 @@ Every other page can be rearranged too. Press and hold an open part of the page,
 | Page | Blocks |
 |---|---|
 | **Rooms** | Each floor |
-| **Climate** | Each thermostat, and the list of rooms |
+| **Climate** | Each thermostat, the list of rooms, and its shortcuts once it has some |
 | **Media** | The large player, and the list of speakers and TVs |
 | **Security** | The cameras, the summary, and each list of locks, doors and sensors |
 | **Tasks** | Each to-do list |
@@ -89,6 +99,12 @@ A display that isn't in one room, such as a hallway tablet or a phone, can have 
 - **The full player:** on Home and in a room's panel, tap a player's picture or what's playing to open all its controls in a popup: seek, shuffle and repeat, source, sound mode, grouping and Browse, for that one player. The buttons beside it (play, skip, Browse) still do just what they say. While a player is on and Home Assistant can turn it off, its card has a power button too. Speakers that can't be turned off, such as Sonos, don't get one.
 - **Volume from:** for a TV that plays through a sound bar or speaker, press and hold the TV and choose **Volume from**. Its card then shows and changes that one's volume, with its name beside the slider where there's room. While that one is off, the card goes back to the TV's own volume.
 - **Home's players follow the Home room,** and each room keeps the ones you chose for it. To change the Home room, press and hold the room's card on Home and choose **Change Home room**. The Mini layout has no room for players on Home; they're in the room's panel.
+
+## A car's Details
+
+**What each car's card shows** is up to you. Press and hold a part of the card, such as the odometer or the tires, and choose **Move to Details**. To put something on the card, press and hold it in Details and switch on **On the car’s card**. A trunk or tailgate, a door, the oil life, anything the car reports can go on its card. Each car keeps its own choices; **Settings → Vehicles → On each card** decides for every car at once.
+
+Tap **Details** on a car's card for everything it reports. Long names wrap onto a second line, so the value on the right always shows, even on a phone. Press and hold any reading or control for its menu: open it (history, the map, the tires or Climate), **Rename** it on this display, **Move** it (drag the rows by their grip, then **Done**), **Hide** it, or switch **Behind Show more** (for readings) or **Behind More controls** on or off, to choose whether it waits behind that button or shows straight away. Hidden rows come back from **Hidden** at the bottom of Details. All of it is for this display only.
 
 ## Around the house
 

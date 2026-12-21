@@ -44,6 +44,53 @@
 <td><img src="screenshots/theme-synthwave.webp" alt="Home in the Synthwave theme"><br><b>Synthwave</b></td>
 <td><img src="screenshots/theme-steampunk.webp" alt="Home in the Steampunk theme"><br><b>Steampunk</b></td>
 </tr>
+<tr>
+<td><img src="screenshots/birthday.webp" alt="Home with the birthday decorations"><br><b>Birthday decorations</b>, over any theme</td>
+<td><img src="screenshots/theme-christmas.webp" alt="Home in the Christmas theme, with snow"><br><b>Christmas</b>, with snow on</td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-christmas-light.webp" alt="Home in the Christmas theme, light mode"><br><b>Christmas</b>, light mode</td>
+<td><img src="screenshots/theme-winter.webp" alt="Home in the Winter theme, at night"><br><b>Winter</b></td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-winter-light.webp" alt="Home in the Winter theme, light mode"><br><b>Winter</b>, light mode</td>
+<td></td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-spring.webp" alt="Home in the Spring theme"><br><b>Spring</b></td>
+<td><img src="screenshots/theme-spring-light.webp" alt="Home in the Spring theme, light mode"><br><b>Spring</b>, light mode</td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-summer.webp" alt="Home in the Summer theme"><br><b>Summer</b></td>
+<td><img src="screenshots/theme-summer-light.webp" alt="Home in the Summer theme, light mode"><br><b>Summer</b>, light mode</td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-fall.webp" alt="Home in the Fall theme"><br><b>Fall</b></td>
+<td><img src="screenshots/theme-fall-light.webp" alt="Home in the Fall theme, light mode"><br><b>Fall</b>, light mode</td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-halloween.webp" alt="Home in the Halloween theme"><br><b>Halloween</b></td>
+<td><img src="screenshots/theme-halloween-light.webp" alt="Home in the Halloween theme, light mode"><br><b>Halloween</b>, light mode</td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-datarain.webp" alt="Home in the Data Rain theme"><br><b>Data Rain</b></td>
+<td><img src="screenshots/theme-sakura.webp" alt="Home in the Dead End ’77 theme"><br><b>Dead End ’77</b></td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-beach.webp" alt="Home in the Beach House theme"><br><b>Beach House</b></td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-beach-light.webp" alt="Home in the Beach House theme, light mode"><br><b>Beach House</b>, light mode</td>
+<td><img src="screenshots/theme-lodge.webp" alt="Home in the Mountain Lodge theme"><br><b>Mountain Lodge</b></td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-chalet.webp" alt="Home in the Ski Chalet theme"><br><b>Ski Chalet</b></td>
+<td><img src="screenshots/theme-hyperspace.webp" alt="Home in the Hyperspace theme"><br><b>Hyperspace</b></td>
+</tr>
+<tr>
+<td><img src="screenshots/theme-command.webp" alt="Home in the Command Center theme"><br><b>Command Center</b></td>
+<td><img src="screenshots/theme-kaiju.webp" alt="Home in the Kaiju Alert theme"><br><b>Kaiju Alert</b></td>
+</tr>
 </table>
 
 ## On a phone and an upright display
