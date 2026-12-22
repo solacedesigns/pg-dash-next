@@ -386,6 +386,9 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .cam.hcam{display:block;width:100%;aspect-ratio:16/9;max-height:340px;padding:0;cursor:pointer;color:inherit;font:inherit}
 .cam.hcam .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .a-sports{grid-area:sports;flex:none}
+.sports-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(220px,calc((100% - var(--gap) * (var(--sports-cols,3) - 1)) / var(--sports-cols,3)))),1fr));gap:var(--gap);align-content:start}
+.sports-game{min-width:0;align-self:start}
+.pg:is([data-layout=phone],[data-layout=portrait]) .sports-grid{grid-template-columns:minmax(0,1fr)}
 .sp-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .sp-row{display:flex;flex-direction:column;gap:6px;width:100%;padding:10px 12px;border-radius:var(--r-md);border:1px solid var(--stroke);background:var(--tile);color:inherit;font:inherit;text-align:left;cursor:pointer}
 .sp-row.sp-now{border-color:rgba(255,77,77,.4)}

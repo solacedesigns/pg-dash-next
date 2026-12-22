@@ -3,6 +3,142 @@
 (() => {
 'use strict';
 const PG_DASH_VERSION = '2.47.0';
+// \u2500\u2500 src/core/time.js
+// Time-of-day helpers: wallpaper phase, greeting, clock and agenda formatting.
+
+function phaseOf(hour) { return hour < 6 || hour >= 21 ? 'night' : hour < 9 ? 'dawn' : hour < 17 ? 'day' : 'dusk'; }
+function greetingOf(hour) { return hour < 5 ? 'Good Night' : hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : hour < 21 ? 'Good Evening' : 'Good Night'; }
+/** "Good Afternoon, Sam!", or "Good Afternoon!" with nobody named. */
+function greetingFor(hour, name) {
+  const first = String(name || '').trim().split(/\s+/)[0];
+  return `${greetingOf(hour)}${first ? `, ${first}` : ''}!`;
+}
+function isEvening(hour) { return hour >= 18 || hour < 5; }
+
+/** {time: '10:05', ampm: 'AM'} or {time: '22:05', ampm: ''} \u2014 follows the HA user's 12/24 h setting. */
+function clockParts(d, use24 = false, locale) {
+  if (use24) return {time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, ampm: ''};
+  const h = d.getHours() % 12 || 12;
+  return {time: `${h}:${String(d.getMinutes()).padStart(2, '0')}`, ampm: d.getHours() < 12 ? 'AM' : 'PM', locale};
+}
+
+function timeText(d, use24 = false) { const c = clockParts(d, use24); return c.ampm ? `${c.time} ${c.ampm}` : c.time; }
+
+/**
+ * A Home Assistant calendar event's start, end and whether it's all day. {date} is a whole day here, {dateTime} a moment.
+ * null without a usable start; without a usable end, an all-day event lasts the day and a timed one is just its start.
+ */
+function eventTimes(e) {
+  const when = t => { const d = t?.dateTime ? new Date(t.dateTime) : t?.date ? new Date(`${t.date}T00:00:00`) : null; return d && !Number.isNaN(+d) ? d : null; };
+  const start = when(e?.start), allDay = !e?.start?.dateTime;
+  if (!start) return null;
+  const end = when(e.end);
+  return {start, allDay, end: end && end > start ? end : allDay ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) : start};
+}
+
+/** "Now", "3:30 PM", "Tue 9:00 AM", "All day", "Tue \u00b7 All day". */
+function whenText(ev, now = new Date(), use24 = false) {
+  const start = ev.start, end = ev.end;
+  if (start <= now && end > now) return ev.allDay ? 'All day' : 'Now';   // ongoing (multi-day all-day events too)
+  const sameDay = start.toDateString() === now.toDateString();
+  const day = sameDay ? '' : start.toLocaleDateString('en-US', {weekday: 'short'});
+  if (ev.allDay) return day ? `${day} \u00b7 All day` : 'All day';
+  return `${day ? day + ' ' : ''}${timeText(start, use24)}`;
+}
+
+/** "Saturday 6:30 AM" \u2014 the weekday, never a date (an alarm is always within the week). */
+function alarmWhen(at, use24 = false) {
+  return `${at.toLocaleDateString('en-US', {weekday: 'long'})} ${timeText(at, use24)}`;
+}
+
+/** "in 45 min", "in 7 h 5 min", "in 2 days". */
+function untilText(at, now = new Date()) {
+  const mins = Math.max(0, Math.round((at - now) / 6e4));
+  if (mins < 60) return `in ${mins} min`;
+  if (mins < 48 * 60) return `in ${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ''}`;
+  return `in ${Math.round(mins / 1440)} days`;
+}
+
+/** "just now", "12 min ago", "3 h ago", "2 days ago". */
+function agoText(at, now = new Date()) {
+  const mins = Math.max(0, Math.round((now - at) / 6e4));
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  if (mins < 48 * 60) return `${Math.floor(mins / 60)} h ago`;
+  return `${Math.round(mins / 1440)} days ago`;
+}
+
+// \u2500\u2500 src/core/sports.js
+// Sports scores on Home (2.42.0): your teams' games, read from the TeamTracker integration's sensors
+// (https://github.com/vasqued2/ha-teamtracker). PG Dash only reads them: it installs nothing and asks no one else for
+// scores, and with no TeamTracker sensors there's no card. Each sensor follows one team; its state is PRE (a game is
+// coming), IN (on now), POST (just played), BYE or NOT_FOUND, and its attributes carry the teams, scores and clock.
+
+/** Is this a TeamTracker sensor? It's known by its attributes, which no other integration has together. */
+const isTeamTracker = (id, s) => id.startsWith('sensor.') && !!s?.attributes && typeof s.attributes.team_abbr === 'string' && 'opponent_abbr' in s.attributes && 'league' in s.attributes;
+
+const spNum = v => (v === null || v === undefined || v === '' || Number.isNaN(+v) ? null : +v);
+const spColor = v => (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : null);
+/** A logo is only drawn from a web address, never anything that could run. */
+const spLogo = v => (typeof v === 'string' && /^https?:\/\/[^\s"'<>]+$/i.test(v) ? v : null);
+function spSide(a, k) {
+  const colors = Array.isArray(a[`${k}_colors`]) ? a[`${k}_colors`] : [];
+  return {abbr: String(a[`${k}_abbr`] || '').slice(0, 6) || '?', name: String(a[`${k}_name`] || a[`${k}_abbr`] || ''), logo: spLogo(a[`${k}_logo`]), color: spColor(colors[0]),
+    score: spNum(a[`${k}_score`]), winner: a[`${k}_winner`] === true, record: typeof a[`${k}_record`] === 'string' ? a[`${k}_record`] : '', rank: spNum(a[`${k}_rank`])};
+}
+
+/** One sensor as a game: {id, state, league, team, opp, home, at, clock, tv, venue, name}. */
+function readGame(id, s) {
+  const a = s.attributes, at = a.date ? new Date(a.date) : null;
+  return {id, state: ['PRE', 'IN', 'POST', 'BYE'].includes(s.state) ? s.state : 'NONE', league: String(a.league || ''), sport: String(a.sport || ''),
+    team: spSide(a, 'team'), opp: spSide(a, 'opponent'), home: a.team_homeaway !== 'away', at: at && !Number.isNaN(+at) ? at : null,
+    clock: typeof a.clock === 'string' ? a.clock : '', tv: typeof a.tv_network === 'string' ? a.tv_network : '', venue: typeof a.venue === 'string' ? a.venue : '',
+    name: String(a.friendly_name || a.team_name || a.team_abbr)};
+}
+
+const spSameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+/** Game day: on now, starting today, or started in the last 16 hours (so it ended in about the last 12). */
+const gameDay = (g, now) => g.state === 'IN' || (g.state === 'PRE' && !!g.at && spSameDay(g.at, now)) || (g.state === 'POST' && (!g.at || +now - +g.at < 12 * 36e5 + 4 * 36e5));
+
+/** Every TeamTracker sensor Home Assistant has, as games, in the order they were found (for Settings). */
+function allTeams(states) {
+  return Object.entries(states || {}).filter(([id, s]) => isTeamTracker(id, s)).map(([id, s]) => readGame(id, s));
+}
+
+/** Selected teams in display order. A null selection follows the previous Home selection or all sensors. */
+function sportsSelection(states, p, onPage = false, legacy = null) {
+  const teams = allTeams(states);
+  const automatic = teams.filter(g => !(p.sportsOff || []).includes(g.id)).sort((a, b) =>
+    SP_RANK[a.state] - SP_RANK[b.state] || (a.state === 'POST' ? +(b.at || 0) - +(a.at || 0) : +(a.at || 0) - +(b.at || 0)));
+  const home = p.sportsTeams ?? legacy ?? automatic.map(g => g.id);
+  return [...new Set(onPage ? p.sportsPageTeams ?? home : home)].filter(id => typeof id === 'string' && /^sensor\.\w+$/.test(id));
+}
+
+const SP_RANK = {IN: 0, PRE: 1, POST: 2, BYE: 3, NONE: 4};
+/**
+ * The games Home shows: teams switched off in Settings are left out, and so is a team with nothing scheduled.
+ * On now first, then the next to start, then the latest results. With `sportsWhen` 'gameday', only what's on today.
+ */
+function shownGames(states, p, now = new Date(), onPage = false, legacy = null) {
+  const ids = sportsSelection(states, p, onPage, legacy), games = new Map(allTeams(states).map(g => [g.id, g]));
+  return ids.map(id => games.get(id)).filter(g => g && g.state !== 'NONE' && (onPage || p.sportsWhen !== 'gameday' || gameDay(g, now)));
+}
+
+/** How a game stands, in a few words: the clock while it's on, when it starts, or how it ended. */
+function gameStatus(g, now, {use24 = false} = {}) {
+  if (g.state === 'IN') return g.clock || 'On now';
+  if (g.state === 'BYE') return 'Bye week';
+  if (g.state === 'POST') {
+    const t = g.team.score, o = g.opp.score, res = g.team.winner ? 'Won' : g.opp.winner ? 'Lost' : t != null && o != null && t === o ? 'Tied' : '';
+    return ['Final', res].filter(Boolean).join(' \u00b7 ');
+  }
+  if (!g.at) return 'Coming up';
+  const time = timeText(g.at, use24);
+  const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 1 && days < 7 ? g.at.toLocaleDateString('en-US', {weekday: 'long'}) : g.at.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'});
+  return `${day} \u00b7 ${time}`;
+}
+
 // \u2500\u2500 src/core/now-playing.js
 const activeMedia = new Set(['playing', 'buffering']);
 const tidyNowPlaying = value => typeof value === 'string' ? value.trim() : '';
@@ -37,8 +173,25 @@ function nowPlayingWidget(entity, options) {
     artwork_overlay: options.overlay, vinyl_alignment: options.vinylAlignment};
 }
 
+/** Private player URLs are often unreachable from a display or fail TLS validation. */
+function needsArtworkFallback(picture) {
+  if (!picture) return true;
+  try {
+    const url = new URL(picture);
+    return !['http:', 'https:'].includes(url.protocol) || /^(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|.*\.local$|\[::1\])/.test(url.hostname);
+  } catch { return !picture.startsWith('/') || picture.startsWith('//'); }
+}
+
+function nowPlayingArtworkKey(entity) {
+  if (!nowPlayingActive(entity)) return '';
+  const a = entity.attributes;
+  if (!needsArtworkFallback(tidyNowPlaying(a.entity_picture))) return '';
+  const title = tidyNowPlaying(a.media_title), artist = tidyNowPlaying(a.media_artist);
+  return title && artist ? JSON.stringify([title, artist, tidyNowPlaying(a.media_album)]) : '';
+}
+
 /** Give the embedded widget the matching player's artwork when available. */
-function nowPlayingWidgetHass(hass, entityId) {
+function nowPlayingWidgetHass(hass, entityId, catalogPicture = '') {
   const entity = hass?.states?.[entityId];
   if (!nowPlayingActive(entity)) return hass;
   const a = entity.attributes;
@@ -57,10 +210,11 @@ function nowPlayingWidgetHass(hass, entityId) {
     if (normalize(p.media_title) !== title || normalize(p.media_artist) !== artist) continue;
     if (album && playerAlbum && album !== playerAlbum) continue;
     const art = tidyNowPlaying(p.entity_picture);
-    if (!art || art === picture) continue;
+    if (!art || art === picture || needsArtworkFallback(art)) continue;
     if (local(art)) { fallback = art; break; }
     if (!fallback && /^https?:\/\//i.test(art)) fallback = art;
   }
+  if (!fallback) fallback = catalogPicture;
   if (!fallback) return hass;
   // Only change the state snapshot passed to this widget; the live HA state is shared.
   return {...hass, states: {...hass.states, [entityId]: {...entity, attributes: {...a, entity_picture: fallback}}}};
@@ -1258,6 +1412,49 @@ function matchITunesSongs(results, player) {
 const iTunesCompilation = row => row.isCompilation === true
   || normalizeCredit(row.collectionArtistName || row.artistName) === 'various artists'
   || /\b(?:greatest hits|best of|anthology|original soundtrack|box set|compilation)\b/.test(albumName(row.collectionName));
+
+// iTunes also supports JSONP. Run it in an opaque sandbox when CORS blocks fetch,
+// so catalog scripts cannot access the Home Assistant page or its credentials.
+function itunesArtworkSearch(params) {
+  return new Promise((resolve, reject) => {
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.sandbox = 'allow-scripts';
+    const url = new URL('https://itunes.apple.com/search');
+    url.search = new URLSearchParams({...params, callback: 'catalogResult'});
+    const finish = (error, results) => {
+      clearTimeout(timer);
+      window.removeEventListener('message', receive);
+      frame.remove();
+      if (error) reject(error); else resolve({results});
+    };
+    const receive = event => {
+      if (event.source !== frame.contentWindow || event.data?.type !== 'pg-artwork-results') return;
+      finish(null, Array.isArray(event.data.results) ? event.data.results : []);
+    };
+    const timer = setTimeout(() => finish(new Error('Artwork search timed out')), 8000);
+    window.addEventListener('message', receive);
+    const src = url.href.replace(/&/g, '&amp;');
+    frame.srcdoc = `<script>function catalogResult(data){parent.postMessage({type:'pg-artwork-results',results:data.results},'*')}</script><script src="${src}"></script>`;
+    document.body.appendChild(frame);
+  });
+}
+
+/** Find a public cover when the player supplies a private artwork URL. */
+async function lookupTrackArtwork(title, artist, album) {
+  const player = {title, trackArtist: artist, release: {album}};
+  for (const term of new Set([`${artist} ${title}`, `${title} ${artist}`])) {
+    const params = {term, media: 'music', entity: 'song', country: 'US', limit: 50};
+    let data;
+    try { data = await itunes('search', params); }
+    catch { data = await itunesArtworkSearch(params); }
+    const exact = matchITunesSongs(data.results, player);
+    const matches = exact.length ? exact : matchITunesSongs(data.results, {...player, release: {album: ''}});
+    const match = matches.find(row => /^https:\/\/[^/]+\.mzstatic\.com\//i.test(row.artworkUrl100 || '') && !iTunesCompilation(row));
+    if (match) return match.artworkUrl100.replace(/\d+x\d+bb(?=\.)/, '1000x1000bb');
+  }
+  return '';
+}
 
 function chooseITunesRelease(songs, collections, knownAlbum) {
   const byId = new Map((collections || []).filter(row => row.wrapperType === 'collection').map(row => [row.collectionId, row]));
@@ -3025,71 +3222,6 @@ function modeNow(theme, states, haDark) {
   return haDark === false ? 'light' : 'dark';
 }
 
-// \u2500\u2500 src/core/time.js
-// Time-of-day helpers: wallpaper phase, greeting, clock and agenda formatting.
-
-function phaseOf(hour) { return hour < 6 || hour >= 21 ? 'night' : hour < 9 ? 'dawn' : hour < 17 ? 'day' : 'dusk'; }
-function greetingOf(hour) { return hour < 5 ? 'Good Night' : hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : hour < 21 ? 'Good Evening' : 'Good Night'; }
-/** "Good Afternoon, Sam!", or "Good Afternoon!" with nobody named. */
-function greetingFor(hour, name) {
-  const first = String(name || '').trim().split(/\s+/)[0];
-  return `${greetingOf(hour)}${first ? `, ${first}` : ''}!`;
-}
-function isEvening(hour) { return hour >= 18 || hour < 5; }
-
-/** {time: '10:05', ampm: 'AM'} or {time: '22:05', ampm: ''} \u2014 follows the HA user's 12/24 h setting. */
-function clockParts(d, use24 = false, locale) {
-  if (use24) return {time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, ampm: ''};
-  const h = d.getHours() % 12 || 12;
-  return {time: `${h}:${String(d.getMinutes()).padStart(2, '0')}`, ampm: d.getHours() < 12 ? 'AM' : 'PM', locale};
-}
-
-function timeText(d, use24 = false) { const c = clockParts(d, use24); return c.ampm ? `${c.time} ${c.ampm}` : c.time; }
-
-/**
- * A Home Assistant calendar event's start, end and whether it's all day. {date} is a whole day here, {dateTime} a moment.
- * null without a usable start; without a usable end, an all-day event lasts the day and a timed one is just its start.
- */
-function eventTimes(e) {
-  const when = t => { const d = t?.dateTime ? new Date(t.dateTime) : t?.date ? new Date(`${t.date}T00:00:00`) : null; return d && !Number.isNaN(+d) ? d : null; };
-  const start = when(e?.start), allDay = !e?.start?.dateTime;
-  if (!start) return null;
-  const end = when(e.end);
-  return {start, allDay, end: end && end > start ? end : allDay ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) : start};
-}
-
-/** "Now", "3:30 PM", "Tue 9:00 AM", "All day", "Tue \u00b7 All day". */
-function whenText(ev, now = new Date(), use24 = false) {
-  const start = ev.start, end = ev.end;
-  if (start <= now && end > now) return ev.allDay ? 'All day' : 'Now';   // ongoing (multi-day all-day events too)
-  const sameDay = start.toDateString() === now.toDateString();
-  const day = sameDay ? '' : start.toLocaleDateString('en-US', {weekday: 'short'});
-  if (ev.allDay) return day ? `${day} \u00b7 All day` : 'All day';
-  return `${day ? day + ' ' : ''}${timeText(start, use24)}`;
-}
-
-/** "Saturday 6:30 AM" \u2014 the weekday, never a date (an alarm is always within the week). */
-function alarmWhen(at, use24 = false) {
-  return `${at.toLocaleDateString('en-US', {weekday: 'long'})} ${timeText(at, use24)}`;
-}
-
-/** "in 45 min", "in 7 h 5 min", "in 2 days". */
-function untilText(at, now = new Date()) {
-  const mins = Math.max(0, Math.round((at - now) / 6e4));
-  if (mins < 60) return `in ${mins} min`;
-  if (mins < 48 * 60) return `in ${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ''}`;
-  return `in ${Math.round(mins / 1440)} days`;
-}
-
-/** "just now", "12 min ago", "3 h ago", "2 days ago". */
-function agoText(at, now = new Date()) {
-  const mins = Math.max(0, Math.round((now - at) / 6e4));
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins} min ago`;
-  if (mins < 48 * 60) return `${Math.floor(mins / 60)} h ago`;
-  return `${Math.round(mins / 1440)} days ago`;
-}
-
 // \u2500\u2500 src/core/birthday.js
 // Birthdays (profile `birthdays`, per display): a list of people to celebrate, and optionally a Home Assistant calendar of birthdays.
 // While someone's celebration is on, the birthday overlay (src/ui/birthday.js) decorates the dashboard on top of whatever theme shows.
@@ -3347,7 +3479,7 @@ function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}}) {
 
 /** How many shortcuts the Climate page holds: a light, switch, fan or shade each. */
 const CLIMATE_SC_MAX = 8;
-const SERVICES = ['rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'alerts'];
+const SERVICES = ['rooms', 'climate', 'covers', 'media', 'security', 'calendar', 'tasks', 'vehicles', 'sports', 'alerts'];
 /** A phone's separate Around the house card became part of `card.status`; one hidden from before would only be counted, never shown. */
 /**
  * Speakers & TVs, Camera and Sports scores joined Home's cards in 2.42.0 (homeV 1). A display saved before then starts with
@@ -3365,7 +3497,7 @@ function withoutOldCards({'home-cards': cards = [], ...rest}) {
 }
 /** Navigation pages: [id, label, icon]. Home and Settings are always shown; the rest are SERVICES a display can turn off. */
 const PAGES = [['home', 'Home', 'home'], ['rooms', 'Rooms', 'grid'], ['climate', 'Climate', 'thermo'], ['covers', 'Shades', 'shade'], ['media', 'Media', 'music'],
-  ['security', 'Security', 'shield'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['vehicles', 'Vehicles', 'car'], ['alerts', 'Alerts', 'bell']];
+  ['security', 'Security', 'shield'], ['calendar', 'Calendar', 'calendar'], ['tasks', 'Tasks', 'tasks'], ['vehicles', 'Vehicles', 'car'], ['sports', 'Sports', 'trophy'], ['alerts', 'Alerts', 'bell']];
 /** What a display calls its page of window coverings (`coversName`): its label and icon, in the navigation and everywhere else. */
 const COVER_NAMES = {shades: ['Shades', 'shade'], blinds: ['Blinds', 'blinds'], covers: ['Covers', 'covers'], drapes: ['Drapes', 'drapes']};
 /** A page's [id, label, icon] on this display: only the coverings page goes by the display's own name for it. */
@@ -3398,7 +3530,7 @@ const PRESETS = {
 
 function defaultProfile(id, room = null) {
   return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], sportsTeams: null, sportsPageTeams: null, sportsColumns: 3, nowPlaying: {compact: true, overlay: false, vinylAlignment: 'group', media: false}, nowPlayingOpen: true, nowPlayingIdleOpen: false, climateShortcuts: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], ptzPresets: {}, homeCamera: null, sportsOff: [], sportsWhen: 'always', sportsLogos: true, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], ignored: [],
-    navV: 4, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+    navV: 5, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, zoom: 100, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, allSecure: 'chip', spaces: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -3468,9 +3600,9 @@ function normalizeProfile(p, id = p?.id) {
     // Vehicles joined in 2.26 (navV 3): on for displays saved before then that show Security (a car unlocks), once. It's only in the navigation while the house has a car.
     services: (list(p.services) || d.services).filter(s => SERVICES.includes(s)).concat(Array.isArray(p.services) && !(p.navV >= 2) ? ['alerts'] : [], Array.isArray(p.services) && !(p.navV >= 3) && p.services.includes('security') ? ['vehicles'] : [],
       // The shades page joined in 2.27 (navV 4): on once for displays saved before then. It's only in the navigation while the house has shades.
-      Array.isArray(p.services) && !(p.navV >= 4) ? ['covers'] : [])
+      Array.isArray(p.services) && !(p.navV >= 4) ? ['covers'] : [], Array.isArray(p.services) && !(p.navV >= 5) ? ['sports'] : [])
       .filter((s, i, a) => a.indexOf(s) === i).sort((x, y) => SERVICES.indexOf(x) - SERVICES.indexOf(y)),
-    navV: 4,
+    navV: 5,
     homeV: 1,
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
     climateShortcuts: [...new Set((list(p.climateShortcuts) || []).filter(s => /^(light|switch|fan|cover)\.[\w]+$/.test(s)))].slice(0, CLIMATE_SC_MAX),   // the Climate page's own (2.37.0)
@@ -3559,9 +3691,9 @@ function normalizeProfile(p, id = p?.id) {
     dockPhoneWide: DOCKS.includes(p.dockPhoneWide) ? p.dockPhoneWide : null,
     // A phone's page buttons slide when they don't all fit (2.15.6, on for every display), or the first four stay put and the rest go under More.
     navScroll: p.navScroll !== false,
-    pageOrder: cleanPageOrder(p.pageOrder),
+    pageOrder: cleanPageOrder(Array.isArray(p.pageOrder) ? p.pageOrder.map(k => k === 'custom-sports' ? 'sports' : k) : p.pageOrder),
     // The page this display opens on and returns to. Kept while that page is switched off; startPage() says what applies.
-    defaultPage: PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
+    defaultPage: p.defaultPage === 'custom-sports' ? 'sports' : PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
     // An input_select or input_text an automation sets to a page's name, so this display opens it (punch list 54).
     pageHelper: typeof p.pageHelper === 'string' && /^input_(select|text)\.\w+$/.test(p.pageHelper) ? p.pageHelper : null,
     idleHome: IDLE_CHOICES.includes(+p.idleHome) ? +p.idleHome : DEFAULT_IDLE_HOME,
@@ -3721,7 +3853,8 @@ function cleanPageOrder(v) {
 function orderedPages(profile, custom = []) {
   const pages = [...PAGES.slice(0, -1), ...custom, PAGES.at(-1)];
   const order = profile.pageOrder || [];
-  return (order.length ? order : PAGES.map(([k]) => k)).map(k => pageEntry(k, profile));
+  const byId = new Map(pages.map(page => [page[0], pageEntry(page[0], profile) || page]));
+  return [...new Set([...(order.length ? order : pages.map(([k]) => k)), ...pages.map(([k]) => k)])].map(k => byId.get(k)).filter(Boolean);
 }
 /** The full page order after the dock's icons were dragged: the dock's pages take the dock's new order, in the places dock pages held; the rest stay where they were. */
 function dockOrder(all, moved) {
@@ -4094,6 +4227,7 @@ const settingsLink = (section, label) => `<button class="chip" data-act="set-ope
 
 
 
+
 function parseCustomPages(pages) {
   const result = new Map();
   for (const [slug, page] of Object.entries(pages || {})) {
@@ -4160,14 +4294,24 @@ function renderSportsArrangement(page, ctx) {
     <div class="custom-page-grid" data-section="sports-teams"${embeddedGridStyle(page.columns)}>${tiles}</div></div>`;
 }
 
+function renderNativeSportsArrangement(ctx) {
+  const ids = sportsSelection(ctx.states, ctx.p, true, ctx.legacySports);
+  const tiles = ids.map(id => {
+    const bits = itemBits(ctx, 'sports-teams', id), name = ctx.states[id]?.attributes?.friendly_name || id;
+    return `<div class="hcard${bits.cls}" ${bits.attrs} data-key="sport-${esc(id)}">${bits.badge}<span class="ic">${icon('trophy')}</span><b>${esc(name)}</b><span class="gp">${icon('grip')}</span></div>`;
+  }).join('');
+  return `<div class="view custom-page" data-key="arrange-sports"><div class="page-h"><h1>Arrange Sports</h1></div>
+    <div class="custom-page-grid" data-section="sports-teams">${tiles}</div></div>`;
+}
+
 function sportsMenuSheet(ctx, id) {
   const name = id ? ctx.states[id]?.attributes?.friendly_name || id : 'Sports';
   const row = (attrs, glyph, label, note) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(glyph)}</span>${label}<span>${note}</span></button>`;
   return `<div class="sheet-h"><span class="iconbtn">${icon('trophy')}</span><div><h2>${esc(name)}</h2><span>Sports page on this display</span></div>
     <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="actions-list">
-      ${row('data-act="page-arrange" data-v="custom-sports"', 'grip', id ? 'Move' : 'Adjust layout', 'Drag teams into order')}
-      ${id ? row(`data-act="hide-item" data-sec="sports-teams" data-id="${esc(id)}"`, 'eyeoff', 'Hide', 'Show it again from Hidden Items') : ''}
+      ${row('data-act="page-arrange" data-v="sports"', 'grip', 'Move', 'Drag teams into order')}
+      ${id ? row(`data-act="hide-item" data-sec="sports-teams" data-id="${esc(id)}"`, 'eyeoff', 'Hide', 'Show it again in Sports settings') : ''}
       ${row('data-act="set-open" data-v="sports"', 'settings', 'Sports settings', 'Teams and cards per row')}
     </div>`;
 }
@@ -7643,69 +7787,6 @@ function houseRows(ctx) {
 
 const houseRow = (page, ic, title, sub, cls) => `<button class="ph-row ${cls}" data-act="nav" data-v="${page}" data-key="ph-row-${page}"><span class="ic">${icon(ic)}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="go">${icon('chev')}</span></button>`;
 
-// \u2500\u2500 src/core/sports.js
-// Sports scores on Home (2.42.0): your teams' games, read from the TeamTracker integration's sensors
-// (https://github.com/vasqued2/ha-teamtracker). PG Dash only reads them: it installs nothing and asks no one else for
-// scores, and with no TeamTracker sensors there's no card. Each sensor follows one team; its state is PRE (a game is
-// coming), IN (on now), POST (just played), BYE or NOT_FOUND, and its attributes carry the teams, scores and clock.
-
-/** Is this a TeamTracker sensor? It's known by its attributes, which no other integration has together. */
-const isTeamTracker = (id, s) => id.startsWith('sensor.') && !!s?.attributes && typeof s.attributes.team_abbr === 'string' && 'opponent_abbr' in s.attributes && 'league' in s.attributes;
-
-const spNum = v => (v === null || v === undefined || v === '' || Number.isNaN(+v) ? null : +v);
-const spColor = v => (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : null);
-/** A logo is only drawn from a web address, never anything that could run. */
-const spLogo = v => (typeof v === 'string' && /^https?:\/\/[^\s"'<>]+$/i.test(v) ? v : null);
-function spSide(a, k) {
-  const colors = Array.isArray(a[`${k}_colors`]) ? a[`${k}_colors`] : [];
-  return {abbr: String(a[`${k}_abbr`] || '').slice(0, 6) || '?', name: String(a[`${k}_name`] || a[`${k}_abbr`] || ''), logo: spLogo(a[`${k}_logo`]), color: spColor(colors[0]),
-    score: spNum(a[`${k}_score`]), winner: a[`${k}_winner`] === true, record: typeof a[`${k}_record`] === 'string' ? a[`${k}_record`] : '', rank: spNum(a[`${k}_rank`])};
-}
-
-/** One sensor as a game: {id, state, league, team, opp, home, at, clock, tv, venue, name}. */
-function readGame(id, s) {
-  const a = s.attributes, at = a.date ? new Date(a.date) : null;
-  return {id, state: ['PRE', 'IN', 'POST', 'BYE'].includes(s.state) ? s.state : 'NONE', league: String(a.league || ''), sport: String(a.sport || ''),
-    team: spSide(a, 'team'), opp: spSide(a, 'opponent'), home: a.team_homeaway !== 'away', at: at && !Number.isNaN(+at) ? at : null,
-    clock: typeof a.clock === 'string' ? a.clock : '', tv: typeof a.tv_network === 'string' ? a.tv_network : '', venue: typeof a.venue === 'string' ? a.venue : '',
-    name: String(a.friendly_name || a.team_name || a.team_abbr)};
-}
-
-const spSameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-/** Game day: on now, starting today, or started in the last 16 hours (so it ended in about the last 12). */
-const gameDay = (g, now) => g.state === 'IN' || (g.state === 'PRE' && !!g.at && spSameDay(g.at, now)) || (g.state === 'POST' && (!g.at || +now - +g.at < 12 * 36e5 + 4 * 36e5));
-
-/** Every TeamTracker sensor Home Assistant has, as games, in the order they were found (for Settings). */
-function allTeams(states) {
-  return Object.entries(states || {}).filter(([id, s]) => isTeamTracker(id, s)).map(([id, s]) => readGame(id, s));
-}
-
-const SP_RANK = {IN: 0, PRE: 1, POST: 2, BYE: 3, NONE: 4};
-/**
- * The games Home shows: teams switched off in Settings are left out, and so is a team with nothing scheduled.
- * On now first, then the next to start, then the latest results. With `sportsWhen` 'gameday', only what's on today.
- */
-function shownGames(states, p, now = new Date()) {
-  const off = new Set(p.sportsOff || []);
-  return allTeams(states).filter(g => !off.has(g.id) && g.state !== 'NONE' && (p.sportsWhen !== 'gameday' || gameDay(g, now)))
-    .sort((a, b) => SP_RANK[a.state] - SP_RANK[b.state] || (a.state === 'POST' ? +(b.at || 0) - +(a.at || 0) : +(a.at || 0) - +(b.at || 0)));
-}
-
-/** How a game stands, in a few words: the clock while it's on, when it starts, or how it ended. */
-function gameStatus(g, now, {use24 = false} = {}) {
-  if (g.state === 'IN') return g.clock || 'On now';
-  if (g.state === 'BYE') return 'Bye week';
-  if (g.state === 'POST') {
-    const t = g.team.score, o = g.opp.score, res = g.team.winner ? 'Won' : g.opp.winner ? 'Lost' : t != null && o != null && t === o ? 'Tied' : '';
-    return ['Final', res].filter(Boolean).join(' \u00b7 ');
-  }
-  if (!g.at) return 'Coming up';
-  const time = timeText(g.at, use24);
-  const days = Math.round((new Date(g.at.getFullYear(), g.at.getMonth(), g.at.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
-  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days > 1 && days < 7 ? g.at.toLocaleDateString('en-US', {weekday: 'long'}) : g.at.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'});
-  return `${day} \u00b7 ${time}`;
-}
-
 // \u2500\u2500 src/ui/player.js
 // Speakers and TVs wherever they appear: the compact player row (Home, room panels), its volume controls,
 // the picker for this display's Home players, and the media browser.
@@ -8297,7 +8378,7 @@ function hasCard(ctx, id) {
     case 'media': return !!homeKind(layout?.name) && layout?.name !== 'phone' && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
     case 'camera': return !!homeKind(layout?.name) && !!homeCamId({m, p});
     case 'nowplaying': return !!ctx.nowPlaying;
-    case 'sports': if (ctx.carousel) return !!ctx.carousel.cards.length; return !!homeKind(layout?.name) && shownGames(states, p, ctx.now || new Date()).length > 0;
+    case 'sports': if (ctx.carousel) return !!ctx.carousel.cards.length; return !!homeKind(layout?.name) && shownGames(states, p, ctx.now || new Date(), false, ctx.legacySports).length > 0;
     case 'room':
       if (layout?.name === 'phone') return !!homeSpace({m, p});
       // With no Home room, the room card held only the players: on their own card, there's nothing left for it.
@@ -8417,13 +8498,13 @@ function teamBadge(t, logos) {
   return logos && t.logo ? `<span class="sp-logo"${c}><img src="${esc(t.logo)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('none')"></span>` : `<span class="sp-logo none"${c}></span>`;
 }
 /** One game: your team first, then the score or when it starts, then the other team. Tap for TeamTracker's sensor in Home Assistant. */
-function gameRow(g, ctx) {
+function gameRow(g, ctx, page = false) {
   const logos = ctx.p.sportsLogos !== false, scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null;
   const side = (t, other) => `<span class="sp-side${g.state === 'POST' && other.winner && !t.winner ? ' lost' : ''}">${teamBadge(t, logos)}<b>${esc(t.abbr)}</b></span>`;
   const mid = scored ? `<b class="sp-score num"><span>${g.team.score}</span><i>\u2013</i><span>${g.opp.score}</span></b>` : `<span class="sp-vs">${g.state === 'BYE' ? '' : g.home ? 'vs' : 'at'}</span>`;
   const status = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24}), extra = g.state === 'PRE' && g.tv ? ` \u00b7 ${g.tv}` : '';
   const label = `${g.team.name || g.team.abbr} ${scored ? `${g.team.score}, ${g.opp.name || g.opp.abbr} ${g.opp.score}` : `${g.home ? 'vs' : 'at'} ${g.opp.name || g.opp.abbr}`}. ${status}`;
-  return `<button class="sp-row${g.state === 'IN' ? ' sp-now' : ''}" data-act="more" data-id="${esc(g.id)}" data-key="sp-${esc(g.id)}" aria-label="${esc(label)}">
+  return `<button class="sp-row${g.state === 'IN' ? ' sp-now' : ''}" data-act="more" data-id="${esc(g.id)}" data-key="sp-${esc(g.id)}"${page ? ` ${itemBits(ctx, 'sports-teams', g.id).attrs}` : ''} aria-label="${esc(label)}">
     <span class="sp-line">${side(g.team, g.opp)}${g.state === 'BYE' ? '' : mid}${g.state === 'BYE' ? '' : side(g.opp, g.team)}</span>
     <span class="sp-st">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc(status + extra)}${g.league ? `<em>${esc(g.league)}</em>` : ''}</span></button>`;
 }
@@ -8432,10 +8513,22 @@ function gameRow(g, ctx) {
  * first, with a red dot, then the next to start and the latest results. Collapsed, a game that's on keeps its score in view.
  */
 function sportsCard(ctx) {
-  const {p} = ctx, games = shownGames(ctx.states, p, ctx.now || new Date()), open = p.sportsOpen !== false, on = games.filter(g => g.state === 'IN');
+  const {p} = ctx, games = shownGames(ctx.states, p, ctx.now || new Date(), false, ctx.legacySports), open = p.sportsOpen !== false, on = games.filter(g => g.state === 'IN');
   const top = on[0], sub = top && top.team.score != null ? `${top.team.abbr} ${top.team.score}\u2013${top.opp.score} ${top.opp.abbr}` : on.length ? 'On now' : games[0]?.state === 'PRE' ? `Next: ${gameStatus(games[0], ctx.now || new Date(), {use24: ctx.use24})}` : 'Latest results';
   return `<section class="card a-sports${open ? '' : ' folded'}" data-key="sports"${cardHold(ctx, 'sports')}>${foldHead(p, 'sportsOpen', 'Sports', {sub: open && on.length ? `${on.length} on now` : sub, keep: true})}
     ${open ? `<div class="sp-list">${games.map(g => gameRow(g, ctx)).join('')}</div>` : ''}</section>`;
+}
+
+/** The Sports page uses the same TeamTracker data and rows as Home. */
+function renderSports(ctx) {
+  if (ctx.arrange === 'sports-teams') return renderNativeSportsArrangement(ctx);
+  const games = shownGames(ctx.states, ctx.p, ctx.now || new Date(), true, ctx.legacySports)
+    .filter(g => !isHidden(ctx.p, 'sports-teams', g.id));
+  const columns = ctx.p.sportsColumns || 3;
+  return `<div class="view sports-page" data-key="sports-page"><div class="page-h"><h1>Sports</h1></div>
+    ${games.length ? `<div class="sports-grid" style="--sports-cols:${columns}">${games.map(g => `<section class="card sports-game">${gameRow(g, ctx, true)}
+      ${g.venue ? `<div class="sub">${esc(g.venue)}</div>` : ''}</section>`).join('')}</div>`
+      : `<div class="empty">No games to show. ${settingsLink('sports', 'Sports settings')}</div>`}</div>`;
 }
 
 function renderNowPlayingHome(ctx, config, revision) {
@@ -10909,6 +11002,9 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .cam.hcam{display:block;width:100%;aspect-ratio:16/9;max-height:340px;padding:0;cursor:pointer;color:inherit;font:inherit}
 .cam.hcam .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .a-sports{grid-area:sports;flex:none}
+.sports-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(220px,calc((100% - var(--gap) * (var(--sports-cols,3) - 1)) / var(--sports-cols,3)))),1fr));gap:var(--gap);align-content:start}
+.sports-game{min-width:0;align-self:start}
+.pg:is([data-layout=phone],[data-layout=portrait]) .sports-grid{grid-template-columns:minmax(0,1fr)}
 .sp-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .sp-row{display:flex;flex-direction:column;gap:6px;width:100%;padding:10px 12px;border-radius:var(--r-md);border:1px solid var(--stroke);background:var(--tile);color:inherit;font:inherit;text-align:left;cursor:pointer}
 .sp-row.sp-now{border-color:rgba(255,77,77,.4)}
@@ -13772,14 +13868,12 @@ function nowPlayingSettings({p, nowPlaying}) {
 }
 
 function sportsList(ctx, target) {
-  const {p, states, sports} = ctx, onPage = target === 'page';
-  const selected = sportsTeamIds(p, sports, onPage);
-  const options = sportsTeamOptions(states, sports, selected);
-  const names = new Map(options);
+  const {p, states, legacySports} = ctx, onPage = target === 'page';
+  const selected = sportsSelection(states, p, onPage, legacySports);
+  const names = new Map(allTeams(states).map(g => [g.id, g.name + (g.league ? ` \u00b7 ${g.league}` : '')]));
   const action = (id, value, label, glyph, disabled = false) => `<button class="iconbtn sm" data-act="sports-team" data-k="${target}" data-id="${esc(id)}" data-v="${value}" aria-label="${esc(label)}" title="${esc(label)}"${disabled ? ' disabled' : ''}>${icon(glyph)}</button>`;
   const rows = selected.map((id, i) => {
-    const name = names.get(id) || id;
-    const hidden = onPage && isHidden(p, 'sports-teams', id);
+    const name = names.get(id) || id, hidden = onPage && isHidden(p, 'sports-teams', id);
     return `<div class="set-row inline" data-key="sport-${target}-${esc(id)}"><div><b>${esc(name)}</b>${hidden ? '<span>Hidden on Sports</span>' : ''}</div><span class="row-end">
       ${hidden ? `<button class="chip" data-act="unhide-item" data-sec="sports-teams" data-id="${esc(id)}">Show</button>` : ''}
       ${action(id, 'up', `Move ${name} up`, 'up', i === 0)}
@@ -13787,25 +13881,27 @@ function sportsList(ctx, target) {
       ${action(id, 'remove', `Remove ${name}`, 'minus')}
     </span></div>`;
   }).join('');
-  const available = options.filter(([id]) => !selected.includes(id)).map(([id, name]) =>
+  const available = [...names].filter(([id]) => !selected.includes(id)).map(([id, name]) =>
     `<div class="set-row inline"><div><b>${esc(name)}</b></div>${action(id, 'add', `Add ${name}`, 'plus', selected.length >= 24)}</div>`).join('');
   const custom = onPage ? p.sportsPageTeams : p.sportsTeams;
   const reset = custom ? `<button class="chip" data-act="sports-team" data-k="${target}" data-v="reset">${onPage ? 'Match Home teams' : 'Use dashboard defaults'}</button>` : '';
-  const add = available ? `<details data-preserve-open><summary>Add a team</summary>${available}</details>` : '';
-  return (rows || '<p>No teams selected.</p>') + reset + add;
+  return (rows || '<p>No teams selected.</p>') + reset + (available ? `<details data-preserve-open><summary>Add a team</summary>${available}</details>` : '');
 }
 
 function sportsSettings(ctx) {
-  const {p, sports, carousel} = ctx;
-  if (!sports) return nativeSportsSettings(ctx);
-  const show = showsCard(p, 'sports');
+  const {p, states} = ctx, teams = allTeams(states), show = showsCard(p, 'sports');
   const visibility = `<div class="set-row inline"><div><b>Sports on Home</b></div>
     <button class="chip" data-act="${show ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.sports" aria-pressed="${show}">${show ? 'Shown' : 'Hidden'}</button></div>`;
   const columns = `<div class="set-row"><div><b>Cards per row</b><span>Smaller screens may fit fewer</span></div>
     <select class="field" data-set="sportsColumns" aria-label="Sports cards per row">${[1, 2, 3, 4, 5, 6].map(n =>
       `<option value="${n}" ${n === p.sportsColumns ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`;
-  const home = carousel ? setCard('Home carousel', visibility + sportsList(ctx, 'home'), {key: 'sports-home'}) : '';
-  return home + setCard('Sports page', columns + sportsList(ctx, 'page'), {key: 'sports-page', sub: p.sportsPageTeams ? '' : 'Matches Home teams until edited'});
+  const about = '<div class="set-note">Sports uses your TeamTracker sensors in Home Assistant.</div>';
+  if (!teams.length && !p.sportsTeams?.length && !p.sportsPageTeams?.length && !ctx.legacySports?.length)
+    return setCard('Sports scores', about + visibility + '<div class="empty">Add a TeamTracker sensor for each team in Home Assistant.</div>', {key: 'sports-set'});
+  const home = setCard('Home', visibility + sportsList(ctx, 'home') +
+    `<div class="set-row"><div><b>Show games</b></div>${seg('sportsWhen', p.sportsWhen, [['always', 'Always'], ['gameday', 'Game days']])}</div>`, {key: 'sports-home'});
+  return about + home + setCard('Sports page', columns + sportsList(ctx, 'page'), {key: 'sports-page', sub: p.sportsPageTeams ? '' : 'Matches Home teams until edited'})
+    + setToggle('sportsLogos', p.sportsLogos !== false, 'Team logos', 'Show team logos when available');
 }
 
 const SETTINGS_PAGES = {
@@ -15390,7 +15486,7 @@ const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
 const CLOCK_CONTROLS_MS = 6000;      // Clock Mode's buttons stay this long after a tap
 const HOLD_AGAIN_MS = 20000;         // how often a hold on Kiosk Satellite's screensaver is renewed
-const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles, covers: renderCovers};
+const VIEWS = {sports: renderSports, alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles, covers: renderCovers};
 const REFRESH_MS = 1000;
 const HEALTH_MS = 30000;             // device health is re-read at least this often (so a grace period can run out)\u2026
 const HEALTH_MIN_MS = 5000;          // \u2026and at most this often while Home Assistant's states keep changing
@@ -15470,6 +15566,7 @@ class PgDash extends HTMLElement {
     this._opt = new Map();       // optimistic state: entity id \u2192 {patch, until, stamp}
     this._events = [];
     this._mediaReleases = new Map();
+    this._nowPlayingArtwork = new Map();
     this._wx = {daily: null, hourly: null};
     this._hist = new Map();        // sensor history: "<sensor>|<span>" \u2192 {status, at, start, end, points}
     this._synced = true;
@@ -15497,7 +15594,10 @@ class PgDash extends HTMLElement {
   setConfig(config) {
     this._config = {exclude: [], names: {}, common_rooms: [], ...config};
     this._customPages = parseCustomPages(config.custom_pages);
-    this._homeCarouselId = `custom-${config.home_card_carousel}`;
+    const oldSports = this._customPages.get('custom-sports');
+    this._legacySports = oldSports ? sportsTeamIds(null, oldSports) : null;
+    this._customPages.delete('custom-sports');
+    this._homeCarouselId = config.home_card_carousel === 'sports' ? null : `custom-${config.home_card_carousel}`;
     this._carouselIndex = 0;
     this._carouselPaused = false;
     this._carouselChanged = Date.now();
@@ -16307,7 +16407,7 @@ class PgDash extends HTMLElement {
 
   /** The shared press-and-hold menu for an item, as held in `section`. A light or fan held in a room opens its own panel. */
   _openMenu(id, section) {
-    if (section === 'sports-teams' || id === 'page.custom-sports') {
+    if (section === 'sports-teams' || id === 'page.sports') {
       if (!this._profile.locked) { this._sheet = {type: 'sports-menu', id: section === 'sports-teams' ? id : null}; this._render(); }
       return;
     }
@@ -16652,7 +16752,7 @@ class PgDash extends HTMLElement {
       return {label: use24 ? `${hr}:00` : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`, condition: h.condition, temperature: h.temperature};
     });
     return {
-      m, p, now, use24, nowPlaying, haSidebarShown: new URLSearchParams(window.location.search).has('disable_km'), sports: this._customPages.get('custom-sports'), carousel: this._configuredPage(this._homeCarouselId, true), arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
+      m, p, now, use24, nowPlaying, legacySports: this._legacySports, haSidebarShown: new URLSearchParams(window.location.search).has('disable_km'), sports: this._customPages.get('custom-sports'), carousel: this._configuredPage(this._homeCarouselId, true), arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
       selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, 'solace'), usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
@@ -16822,24 +16922,31 @@ class PgDash extends HTMLElement {
     return pending.release;
   }
 
-  _configuredPage(id, carousel = false) {
-    const page = this._customPages.get(id);
-    if (!page || id !== 'custom-sports') return page;
-    const p = this._profile;
-    const cards = sportsCards(page, (carousel ? null : p?.sportsPageTeams) ?? p?.sportsTeams);
-    return {...page, columns: p?.sportsColumns, cards: carousel ? cards : visibleSportsCards(cards, p)};
-  }
+  _configuredPage(id) { return this._customPages.get(id); }
 
-  _embeddedRevision(id, carousel = false) {
-    const p = this._profile;
-    const teams = (carousel ? null : p?.sportsPageTeams) ?? p?.sportsTeams;
-    if (id !== 'custom-sports') return this._cardConfigRevision;
-    const hidden = carousel ? '' : (p?.hidden?.['sports-teams'] || []).join(',');
-    return `${this._cardConfigRevision}-${teams?.join(',') ?? 'default'}-${hidden}`;
-  }
+  _embeddedRevision() { return this._cardConfigRevision; }
 
   _nowPlayingConfig() {
     return nowPlayingWidget(this._config.now_playing_entity || 'sensor.now_playing', this._profile.nowPlaying);
+  }
+
+  _widgetHass(entityId) {
+    const key = nowPlayingArtworkKey(this._hass.states[entityId]);
+    if (!key || this._config.metadata_lookup === false || !this._hass.services) return nowPlayingWidgetHass(this._hass, entityId);
+    let entry = this._nowPlayingArtwork.get(key);
+    if (!entry || entry.retryAt < Date.now()) {
+      entry = {picture: '', retryAt: Infinity};
+      this._nowPlayingArtwork.set(key, entry);
+      if (this._nowPlayingArtwork.size > 50) this._nowPlayingArtwork.delete(this._nowPlayingArtwork.keys().next().value);
+      lookupTrackArtwork(...JSON.parse(key)).catch(() => '').then(picture => {
+        entry.picture = picture;
+        entry.retryAt = picture ? Infinity : Date.now() + 5 * 60000;
+        if (picture && this.isConnected && this._view === 'home') {
+          this._mountCustomCards();
+        }
+      });
+    }
+    return nowPlayingWidgetHass(this._hass, entityId, entry.picture);
   }
 
   _nowPlayingRevision(config) {
@@ -16858,7 +16965,7 @@ class PgDash extends HTMLElement {
         : this._embeddedRevision(id === 'carousel' ? this._homeCarouselId : id, id === 'carousel');
       const grid = this.shadowRoot.querySelector(`[data-key="embedded-${id}-${revision}"]`);
       for (const host of grid?.children || []) {
-        const getHass = id === 'nowplaying' ? () => nowPlayingWidgetHass(this._hass, widget.entity) : () => this._hass;
+        const getHass = id === 'nowplaying' ? () => this._widgetHass(widget.entity) : () => this._hass;
         mountCustomCard(host, cards[Number(host.dataset.customCard)], getHass);
       }
     }
@@ -17646,19 +17753,15 @@ class PgDash extends HTMLElement {
         return;
       }
       case 'sports-team': {
-        const page = this._customPages.get('custom-sports');
-        if (!page) return;
         const onPage = el.dataset.k === 'page', field = onPage ? 'sportsPageTeams' : 'sportsTeams';
-        const selected = sportsTeamIds(this._profile, page, onPage);
-        const at = selected.indexOf(id);
-        const next = [...selected];
+        const next = sportsSelection(this._hass.states, this._profile, onPage, this._legacySports);
+        const at = next.indexOf(id);
         if (el.dataset.v === 'remove' && at >= 0) next.splice(at, 1);
-        if (el.dataset.v === 'add' && at < 0 && sportsTeamOptions(this._hass.states, page, selected).some(([entity]) => entity === id)) next.push(id);
+        if (el.dataset.v === 'add' && at < 0 && next.length < 24 && allTeams(this._hass.states).some(g => g.id === id)) next.push(id);
         if (el.dataset.v === 'up' || el.dataset.v === 'down') {
           const to = at + (el.dataset.v === 'up' ? -1 : 1);
           if (at >= 0 && to >= 0 && to < next.length) [next[at], next[to]] = [next[to], next[at]];
         }
-        if (!onPage) this._carouselIndex = 0;
         return this._save({[field]: el.dataset.v === 'reset' ? null : next});
       }
       case 'now-playing-option': {
@@ -18190,8 +18293,8 @@ class PgDash extends HTMLElement {
       }
       case 'page-arrange': {
         const page = el.dataset.v;
-        const sports = page === 'custom-sports';
-        if (sports ? !this._customPages.has(page) : !canAdjust(this._ctx(), page)) return;
+        const sports = page === 'sports';
+        if (sports ? !hasService(this._profile, 'sports') : !canAdjust(this._ctx(), page)) return;
         this._go(page);
         this._arrange = sports ? 'sports-teams' : `page:${page}`; this._html = null;
         this._haptic();
@@ -18295,11 +18398,6 @@ class PgDash extends HTMLElement {
         if (on) return this._save(hidePatch(this._profile, HOME_CARDS, 'card.camera', true));
         this._toast(`${itemName(m, id)} is on Home`, 'camera');
         return this._save({homeCamera: id, ...hidePatch(this._profile, HOME_CARDS, 'card.camera', false)});
-      }
-      // Sports scores (2.42.0): a team on or off Home, from Settings \u2192 Home Page.
-      case 'sports-team': {
-        const off = this._profile.sportsOff || [];
-        return this._save({sportsOff: off.includes(el.dataset.v) ? off.filter(x => x !== el.dataset.v) : [...off, el.dataset.v]});
       }
       case 'media-pause-all': this._haptic(); return this._call(pauseAllCalls(homePlayers(this._ctx()).ids.map(x => m.entities[x])));
       case 'cam-swap': {
@@ -19114,9 +19212,8 @@ class PgDash extends HTMLElement {
       return this._save({shortcuts: [...ids, ...rest]});
     }
     if (section === 'sports-teams') {
-      const page = this._customPages.get('custom-sports');
       const queue = [...ids];
-      const order = sportsTeamIds(this._profile, page, true).map(id => ids.includes(id) ? queue.shift() : id);
+      const order = sportsSelection(this._hass.states, this._profile, true, this._legacySports).map(id => ids.includes(id) ? queue.shift() : id);
       return this._save({sportsPageTeams: order});
     }
     if (section === 'home-media') return this._save(homePlayersPatch(this._profile, ids));

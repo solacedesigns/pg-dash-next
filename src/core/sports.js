@@ -36,15 +36,23 @@ export function allTeams(states) {
   return Object.entries(states || {}).filter(([id, s]) => isTeamTracker(id, s)).map(([id, s]) => readGame(id, s));
 }
 
+/** Selected teams in display order. A null selection follows the previous Home selection or all sensors. */
+export function sportsSelection(states, p, onPage = false, legacy = null) {
+  const teams = allTeams(states);
+  const automatic = teams.filter(g => !(p.sportsOff || []).includes(g.id)).sort((a, b) =>
+    SP_RANK[a.state] - SP_RANK[b.state] || (a.state === 'POST' ? +(b.at || 0) - +(a.at || 0) : +(a.at || 0) - +(b.at || 0)));
+  const home = p.sportsTeams ?? legacy ?? automatic.map(g => g.id);
+  return [...new Set(onPage ? p.sportsPageTeams ?? home : home)].filter(id => typeof id === 'string' && /^sensor\.\w+$/.test(id));
+}
+
 const SP_RANK = {IN: 0, PRE: 1, POST: 2, BYE: 3, NONE: 4};
 /**
  * The games Home shows: teams switched off in Settings are left out, and so is a team with nothing scheduled.
  * On now first, then the next to start, then the latest results. With `sportsWhen` 'gameday', only what's on today.
  */
-export function shownGames(states, p, now = new Date()) {
-  const off = new Set(p.sportsOff || []);
-  return allTeams(states).filter(g => !off.has(g.id) && g.state !== 'NONE' && (p.sportsWhen !== 'gameday' || gameDay(g, now)))
-    .sort((a, b) => SP_RANK[a.state] - SP_RANK[b.state] || (a.state === 'POST' ? +(b.at || 0) - +(a.at || 0) : +(a.at || 0) - +(b.at || 0)));
+export function shownGames(states, p, now = new Date(), onPage = false, legacy = null) {
+  const ids = sportsSelection(states, p, onPage, legacy), games = new Map(allTeams(states).map(g => [g.id, g]));
+  return ids.map(id => games.get(id)).filter(g => g && g.state !== 'NONE' && (onPage || p.sportsWhen !== 'gameday' || gameDay(g, now)));
 }
 
 /** How a game stands, in a few words: the clock while it's on, when it starts, or how it ended. */

@@ -168,19 +168,22 @@ home_cards:
 
 Replace the entity IDs with ones from your Home Assistant instance.
 
-Use `home_card_carousel: sports` to show the cards from the `sports` custom page
-one at a time on Home. The carousel advances every ten seconds while visible and
-offers previous, next, and pause controls. Use another custom page ID to rotate
-a different set of cards.
+### Sports
 
-On each display, use **Settings → Sports** to show or hide the Home carousel and
-choose which Team Tracker sensors to show. The **Sports page** section has its own team list and cards-per-row limit. It follows the Home team list until you edit it, and **Match Home teams** restores that link. **Arrange Home** can move the carousel on
-layouts that support rearranging Home. These settings are saved in the display
-profile so displays can share the same dashboard YAML.
+The built-in Sports card and Sports page read TeamTracker sensors directly. Add
+one TeamTracker sensor per team in Home Assistant.
 
-Hold a team card on the Sports page to move or hide it on that display. Drag cards
-in Arrange Sports and tap **Done**. Restore hidden teams from **Settings → Sports**
-or **Hidden Items**.
+In **Settings → Sports**, choose and order the teams shown on Home and on the
+Sports page. The page follows Home until you edit its team list. **Match Home
+teams** restores that link. Set the number of cards per row for the Sports page
+and choose whether Home shows games every day or only on game days.
+
+Hold a Sports page card to move or hide it. Restore hidden teams in Sports
+settings or Hidden Items. These settings belong to each display.
+
+An existing `custom_pages.sports` TeamTracker list supplies the initial teams
+when no display selection has been saved. The built-in Sports page replaces
+that custom page and `home_card_carousel: sports` is no longer needed.
 
 ### Media release details
 

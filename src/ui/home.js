@@ -1,5 +1,5 @@
 import {nowPlayingActive} from '../core/now-playing.js';
-import {renderEmbeddedCards} from './custom-pages.js';
+import {renderEmbeddedCards, renderNativeSportsArrangement} from './custom-pages.js';
 // The Home page: the display's own room, with the clock, weather, agenda, alerts and its shortcuts.
 // Every room uses the same layout. Returns HTML; index.js binds the events.
 import {homeTimers} from './timers.js';
@@ -398,7 +398,7 @@ export function hasCard(ctx, id) {
     case 'media': return !!homeKind(layout?.name) && layout?.name !== 'phone' && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
     case 'camera': return !!homeKind(layout?.name) && !!homeCamId({m, p});
     case 'nowplaying': return !!ctx.nowPlaying;
-    case 'sports': if (ctx.carousel) return !!ctx.carousel.cards.length; return !!homeKind(layout?.name) && shownGames(states, p, ctx.now || new Date()).length > 0;
+    case 'sports': if (ctx.carousel) return !!ctx.carousel.cards.length; return !!homeKind(layout?.name) && shownGames(states, p, ctx.now || new Date(), false, ctx.legacySports).length > 0;
     case 'room':
       if (layout?.name === 'phone') return !!homeSpace({m, p});
       // With no Home room, the room card held only the players: on their own card, there's nothing left for it.
@@ -518,13 +518,13 @@ function teamBadge(t, logos) {
   return logos && t.logo ? `<span class="sp-logo"${c}><img src="${esc(t.logo)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('none')"></span>` : `<span class="sp-logo none"${c}></span>`;
 }
 /** One game: your team first, then the score or when it starts, then the other team. Tap for TeamTracker's sensor in Home Assistant. */
-function gameRow(g, ctx) {
+function gameRow(g, ctx, page = false) {
   const logos = ctx.p.sportsLogos !== false, scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null;
   const side = (t, other) => `<span class="sp-side${g.state === 'POST' && other.winner && !t.winner ? ' lost' : ''}">${teamBadge(t, logos)}<b>${esc(t.abbr)}</b></span>`;
   const mid = scored ? `<b class="sp-score num"><span>${g.team.score}</span><i>–</i><span>${g.opp.score}</span></b>` : `<span class="sp-vs">${g.state === 'BYE' ? '' : g.home ? 'vs' : 'at'}</span>`;
   const status = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24}), extra = g.state === 'PRE' && g.tv ? ` · ${g.tv}` : '';
   const label = `${g.team.name || g.team.abbr} ${scored ? `${g.team.score}, ${g.opp.name || g.opp.abbr} ${g.opp.score}` : `${g.home ? 'vs' : 'at'} ${g.opp.name || g.opp.abbr}`}. ${status}`;
-  return `<button class="sp-row${g.state === 'IN' ? ' sp-now' : ''}" data-act="more" data-id="${esc(g.id)}" data-key="sp-${esc(g.id)}" aria-label="${esc(label)}">
+  return `<button class="sp-row${g.state === 'IN' ? ' sp-now' : ''}" data-act="more" data-id="${esc(g.id)}" data-key="sp-${esc(g.id)}"${page ? ` ${itemBits(ctx, 'sports-teams', g.id).attrs}` : ''} aria-label="${esc(label)}">
     <span class="sp-line">${side(g.team, g.opp)}${g.state === 'BYE' ? '' : mid}${g.state === 'BYE' ? '' : side(g.opp, g.team)}</span>
     <span class="sp-st">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc(status + extra)}${g.league ? `<em>${esc(g.league)}</em>` : ''}</span></button>`;
 }
@@ -533,10 +533,22 @@ function gameRow(g, ctx) {
  * first, with a red dot, then the next to start and the latest results. Collapsed, a game that's on keeps its score in view.
  */
 export function sportsCard(ctx) {
-  const {p} = ctx, games = shownGames(ctx.states, p, ctx.now || new Date()), open = p.sportsOpen !== false, on = games.filter(g => g.state === 'IN');
+  const {p} = ctx, games = shownGames(ctx.states, p, ctx.now || new Date(), false, ctx.legacySports), open = p.sportsOpen !== false, on = games.filter(g => g.state === 'IN');
   const top = on[0], sub = top && top.team.score != null ? `${top.team.abbr} ${top.team.score}–${top.opp.score} ${top.opp.abbr}` : on.length ? 'On now' : games[0]?.state === 'PRE' ? `Next: ${gameStatus(games[0], ctx.now || new Date(), {use24: ctx.use24})}` : 'Latest results';
   return `<section class="card a-sports${open ? '' : ' folded'}" data-key="sports"${cardHold(ctx, 'sports')}>${foldHead(p, 'sportsOpen', 'Sports', {sub: open && on.length ? `${on.length} on now` : sub, keep: true})}
     ${open ? `<div class="sp-list">${games.map(g => gameRow(g, ctx)).join('')}</div>` : ''}</section>`;
+}
+
+/** The Sports page uses the same TeamTracker data and rows as Home. */
+export function renderSports(ctx) {
+  if (ctx.arrange === 'sports-teams') return renderNativeSportsArrangement(ctx);
+  const games = shownGames(ctx.states, ctx.p, ctx.now || new Date(), true, ctx.legacySports)
+    .filter(g => !isHidden(ctx.p, 'sports-teams', g.id));
+  const columns = ctx.p.sportsColumns || 3;
+  return `<div class="view sports-page" data-key="sports-page"><div class="page-h"><h1>Sports</h1></div>
+    ${games.length ? `<div class="sports-grid" style="--sports-cols:${columns}">${games.map(g => `<section class="card sports-game">${gameRow(g, ctx, true)}
+      ${g.venue ? `<div class="sub">${esc(g.venue)}</div>` : ''}</section>`).join('')}</div>`
+      : `<div class="empty">No games to show. ${settingsLink('sports', 'Sports settings')}</div>`}</div>`;
 }
 
 export function renderNowPlayingHome(ctx, config, revision) {

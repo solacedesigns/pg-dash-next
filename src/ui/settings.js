@@ -1,4 +1,3 @@
-import {sportsTeamIds, sportsTeamOptions} from './custom-pages.js';
 // Settings for this display: an overview that lists every section with its current state, and one page per section (SETTINGS_PAGES).
 // Device holds what applies to the whole display; Pages & features has one section for each part of the dashboard with settings
 // of its own. Wide screens show the list and the open section side by side; the rest show one at a time, with Back.
@@ -16,7 +15,7 @@ import {homeKind, homeCards} from '../core/homelayout.js';
 import {HOME_CARDS, arranged, isHidden} from '../core/arrange.js';
 import {HOME_CARD_INFO} from './cards.js';
 import {showsCard, showsStatus, hasCard, homeCardName, sourceChoices, homeRoomId, homeCamId} from './home.js';
-import {allTeams} from '../core/sports.js';
+import {allTeams, sportsSelection} from '../core/sports.js';
 import {spaceNameInput} from './spaces.js';
 import {pageLayoutRow} from './pages.js';
 import {FILE_SKINS, SEASON_SKINS, INSPIRED_SKINS} from '../core/themefile.js';
@@ -692,14 +691,12 @@ function nowPlayingSettings({p, nowPlaying}) {
 }
 
 function sportsList(ctx, target) {
-  const {p, states, sports} = ctx, onPage = target === 'page';
-  const selected = sportsTeamIds(p, sports, onPage);
-  const options = sportsTeamOptions(states, sports, selected);
-  const names = new Map(options);
+  const {p, states, legacySports} = ctx, onPage = target === 'page';
+  const selected = sportsSelection(states, p, onPage, legacySports);
+  const names = new Map(allTeams(states).map(g => [g.id, g.name + (g.league ? ` · ${g.league}` : '')]));
   const action = (id, value, label, glyph, disabled = false) => `<button class="iconbtn sm" data-act="sports-team" data-k="${target}" data-id="${esc(id)}" data-v="${value}" aria-label="${esc(label)}" title="${esc(label)}"${disabled ? ' disabled' : ''}>${icon(glyph)}</button>`;
   const rows = selected.map((id, i) => {
-    const name = names.get(id) || id;
-    const hidden = onPage && isHidden(p, 'sports-teams', id);
+    const name = names.get(id) || id, hidden = onPage && isHidden(p, 'sports-teams', id);
     return `<div class="set-row inline" data-key="sport-${target}-${esc(id)}"><div><b>${esc(name)}</b>${hidden ? '<span>Hidden on Sports</span>' : ''}</div><span class="row-end">
       ${hidden ? `<button class="chip" data-act="unhide-item" data-sec="sports-teams" data-id="${esc(id)}">Show</button>` : ''}
       ${action(id, 'up', `Move ${name} up`, 'up', i === 0)}
@@ -707,25 +704,27 @@ function sportsList(ctx, target) {
       ${action(id, 'remove', `Remove ${name}`, 'minus')}
     </span></div>`;
   }).join('');
-  const available = options.filter(([id]) => !selected.includes(id)).map(([id, name]) =>
+  const available = [...names].filter(([id]) => !selected.includes(id)).map(([id, name]) =>
     `<div class="set-row inline"><div><b>${esc(name)}</b></div>${action(id, 'add', `Add ${name}`, 'plus', selected.length >= 24)}</div>`).join('');
   const custom = onPage ? p.sportsPageTeams : p.sportsTeams;
   const reset = custom ? `<button class="chip" data-act="sports-team" data-k="${target}" data-v="reset">${onPage ? 'Match Home teams' : 'Use dashboard defaults'}</button>` : '';
-  const add = available ? `<details data-preserve-open><summary>Add a team</summary>${available}</details>` : '';
-  return (rows || '<p>No teams selected.</p>') + reset + add;
+  return (rows || '<p>No teams selected.</p>') + reset + (available ? `<details data-preserve-open><summary>Add a team</summary>${available}</details>` : '');
 }
 
 function sportsSettings(ctx) {
-  const {p, sports, carousel} = ctx;
-  if (!sports) return nativeSportsSettings(ctx);
-  const show = showsCard(p, 'sports');
+  const {p, states} = ctx, teams = allTeams(states), show = showsCard(p, 'sports');
   const visibility = `<div class="set-row inline"><div><b>Sports on Home</b></div>
     <button class="chip" data-act="${show ? 'hide-item' : 'unhide-item'}" data-sec="${HOME_CARDS}" data-id="card.sports" aria-pressed="${show}">${show ? 'Shown' : 'Hidden'}</button></div>`;
   const columns = `<div class="set-row"><div><b>Cards per row</b><span>Smaller screens may fit fewer</span></div>
     <select class="field" data-set="sportsColumns" aria-label="Sports cards per row">${[1, 2, 3, 4, 5, 6].map(n =>
       `<option value="${n}" ${n === p.sportsColumns ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`;
-  const home = carousel ? setCard('Home carousel', visibility + sportsList(ctx, 'home'), {key: 'sports-home'}) : '';
-  return home + setCard('Sports page', columns + sportsList(ctx, 'page'), {key: 'sports-page', sub: p.sportsPageTeams ? '' : 'Matches Home teams until edited'});
+  const about = '<div class="set-note">Sports uses your TeamTracker sensors in Home Assistant.</div>';
+  if (!teams.length && !p.sportsTeams?.length && !p.sportsPageTeams?.length && !ctx.legacySports?.length)
+    return setCard('Sports scores', about + visibility + '<div class="empty">Add a TeamTracker sensor for each team in Home Assistant.</div>', {key: 'sports-set'});
+  const home = setCard('Home', visibility + sportsList(ctx, 'home') +
+    `<div class="set-row"><div><b>Show games</b></div>${seg('sportsWhen', p.sportsWhen, [['always', 'Always'], ['gameday', 'Game days']])}</div>`, {key: 'sports-home'});
+  return about + home + setCard('Sports page', columns + sportsList(ctx, 'page'), {key: 'sports-page', sub: p.sportsPageTeams ? '' : 'Matches Home teams until edited'})
+    + setToggle('sportsLogos', p.sportsLogos !== false, 'Team logos', 'Show team logos when available');
 }
 
 export const SETTINGS_PAGES = {

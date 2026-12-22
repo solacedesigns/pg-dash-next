@@ -74,6 +74,49 @@ const iTunesCompilation = row => row.isCompilation === true
   || normalizeCredit(row.collectionArtistName || row.artistName) === 'various artists'
   || /\b(?:greatest hits|best of|anthology|original soundtrack|box set|compilation)\b/.test(albumName(row.collectionName));
 
+// iTunes also supports JSONP. Run it in an opaque sandbox when CORS blocks fetch,
+// so catalog scripts cannot access the Home Assistant page or its credentials.
+function itunesArtworkSearch(params) {
+  return new Promise((resolve, reject) => {
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.sandbox = 'allow-scripts';
+    const url = new URL('https://itunes.apple.com/search');
+    url.search = new URLSearchParams({...params, callback: 'catalogResult'});
+    const finish = (error, results) => {
+      clearTimeout(timer);
+      window.removeEventListener('message', receive);
+      frame.remove();
+      if (error) reject(error); else resolve({results});
+    };
+    const receive = event => {
+      if (event.source !== frame.contentWindow || event.data?.type !== 'pg-artwork-results') return;
+      finish(null, Array.isArray(event.data.results) ? event.data.results : []);
+    };
+    const timer = setTimeout(() => finish(new Error('Artwork search timed out')), 8000);
+    window.addEventListener('message', receive);
+    const src = url.href.replace(/&/g, '&amp;');
+    frame.srcdoc = `<script>function catalogResult(data){parent.postMessage({type:'pg-artwork-results',results:data.results},'*')}</script><script src="${src}"></script>`;
+    document.body.appendChild(frame);
+  });
+}
+
+/** Find a public cover when the player supplies a private artwork URL. */
+export async function lookupTrackArtwork(title, artist, album) {
+  const player = {title, trackArtist: artist, release: {album}};
+  for (const term of new Set([`${artist} ${title}`, `${title} ${artist}`])) {
+    const params = {term, media: 'music', entity: 'song', country: 'US', limit: 50};
+    let data;
+    try { data = await itunes('search', params); }
+    catch { data = await itunesArtworkSearch(params); }
+    const exact = matchITunesSongs(data.results, player);
+    const matches = exact.length ? exact : matchITunesSongs(data.results, {...player, release: {album: ''}});
+    const match = matches.find(row => /^https:\/\/[^/]+\.mzstatic\.com\//i.test(row.artworkUrl100 || '') && !iTunesCompilation(row));
+    if (match) return match.artworkUrl100.replace(/\d+x\d+bb(?=\.)/, '1000x1000bb');
+  }
+  return '';
+}
+
 export function chooseITunesRelease(songs, collections, knownAlbum) {
   const byId = new Map((collections || []).filter(row => row.wrapperType === 'collection').map(row => [row.collectionId, row]));
   const matches = songs.map(song => {
