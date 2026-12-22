@@ -102,10 +102,41 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('sensor.solar_power', '0.86', {friendly_name: 'Solar Power', device_class: 'power', unit_of_measurement: 'kW', state_class: 'measurement'});
   add('sensor.coffee_maker_plug_power', '4.2', {friendly_name: 'Coffee Maker Plug Power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement'}, {device: 'dev_coffee_plug', category: 1});
   // Three made-up teams followed with the TeamTracker integration, for Home's Sports card: one playing now, one tomorrow, one just played.
-  const tt = (abbr, name, color, opp, oppName, oppColor, more) => ({sport: 'football', league: 'DFL', team_abbr: abbr, team_name: name, team_colors: [color, '#ffffff'], opponent_abbr: opp, opponent_name: oppName, opponent_colors: [oppColor, '#ffffff'], team_homeaway: 'home', ...more});
-  add('sensor.herons', 'IN', {friendly_name: 'Herons', ...tt('HER', 'Harbor Herons', '#1f6feb', 'MOO', 'Maple Moose', '#8a5a2b', {team_score: '21', opponent_score: '17', clock: 'Q3 · 8:42', tv_network: 'DTV', date: new Date(+now - 90 * 6e4).toISOString()})});
-  add('sensor.comets', 'PRE', {friendly_name: 'Comets', ...tt('COM', 'Valley Comets', '#d9480f', 'OWL', 'Ridge Owls', '#5f3dc4', {team_homeaway: 'away', tv_network: 'DTV 2', date: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 19, 30).toISOString()})});
-  add('sensor.otters', 'POST', {friendly_name: 'Otters', ...tt('OTT', 'Bay Otters', '#0b7285', 'FOX', 'Pine Foxes', '#c92a2a', {team_score: '24', opponent_score: '27', team_winner: false, opponent_winner: true, date: new Date(+now - 864e5).toISOString()})});
+  // Each has a made-up crest in demo/logos/, given as TeamTracker gives a logo: a web address. Names are short, as TeamTracker's are.
+  const logo = abbr => new URL(`./logos/${abbr.toLowerCase()}.svg`, import.meta.url).href;
+  const tt = (abbr, name, color, opp, oppName, oppColor, more) => ({sport: 'football', league: 'DFL', team_abbr: abbr, team_name: name.split(' ').pop(), team_colors: [color, '#ffffff'], team_logo: logo(abbr),
+    opponent_abbr: opp, opponent_name: oppName.split(' ').pop(), opponent_colors: [oppColor, '#ffffff'], opponent_logo: logo(opp), team_homeaway: 'home', ...more});
+  // The Sports page (2.48.0) shows the rest of what TeamTracker gives: records, the stadium, the last play, who has the ball and the odds.
+  add('sensor.herons', 'IN', {friendly_name: 'Herons', ...tt('HER', 'Harbor Herons', '#1f6feb', 'MOO', 'Maple Moose', '#8a5a2b', {team_score: '21', opponent_score: '17', clock: 'Q3 · 8:42', quarter: 3, tv_network: 'DTV', date: new Date(+now - 90 * 6e4).toISOString(),
+    team_id: '11', opponent_id: '22', possession: '11', down_distance_text: '2nd & 7 at MOO 34', last_play: 'Quinn Harper pass short right to Ada Brooks for 12 yards to the MOO 34.', team_win_probability: 0.64, opponent_win_probability: 0.36,
+    team_timeouts: 2, opponent_timeouts: 3, team_record: '9-4', opponent_record: '7-6', venue: 'Lighthouse Field', location: 'Harbor City'})});
+  add('sensor.comets', 'PRE', {friendly_name: 'Comets', ...tt('COM', 'Valley Comets', '#d9480f', 'OWL', 'Ridge Owls', '#5f3dc4', {team_homeaway: 'away', tv_network: 'DTV 2', date: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 19, 30).toISOString(),
+    team_record: '10-3', opponent_record: '8-5', venue: 'Owl Hollow Stadium', location: 'Ridgeview', odds: 'COM -3.5', overunder: 44.5})});
+  add('sensor.otters', 'POST', {friendly_name: 'Otters', ...tt('OTT', 'Bay Otters', '#0b7285', 'FOX', 'Pine Foxes', '#c92a2a', {team_score: '24', opponent_score: '27', team_winner: false, opponent_winner: true, date: new Date(+now - 864e5).toISOString(),
+    team_record: '5-8', opponent_record: '6-7', venue: 'Tidewater Park', location: 'Bayside'})});
+  add('sensor.lynx', 'PRE', {friendly_name: 'Lynx', ...tt('LYN', 'Summit Lynx', '#2b8a3e', 'GUL', 'Coast Gulls', '#495057', {sport: 'basketball', league: 'DBA', tv_network: 'DTV Sports/Summit 5/StreamPlus', date: new Date(+now + 3 * 36e5 + 20 * 6e4).toISOString(),
+    team_record: '18-9', opponent_record: '15-12', venue: 'Summit Arena', location: 'Pinecrest', odds: 'LYN -6.0', overunder: 221.5})});
+  // A made-up wrestling promotion followed with the Wrestling Events integration (2.49.0), its sensors as that integration's
+  // DATA_CONTRACT.md gives them: found by `wrestling_events_schema`, never by name. Tonight's show has no bell time yet; the
+  // big one has artwork, a made-up poster in demo/logos/.
+  const day = d => { const x = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  const at = (d, h) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, h).toISOString();
+  const show = (id, name, kind, d, h, more = {}) => ({id, promotion: 'trw', promotion_name: 'TRW', name, kind, series: name.split(' #')[0], start: h == null ? null : at(d, h), start_local: h == null ? null : at(d, h),
+    end_estimated: h == null ? null : at(d, h + 2), date: day(d), venue_date: day(d), time_confirmed: h != null, all_day: h == null, live_estimated: false, venue: 'Ridgeway Hall', city: 'Harbor City',
+    country: null, location: 'Ridgeway Hall, Harbor City', image: null, image_medium: null, thumb: null, poster: null, promotion_logo: logo('trw'), url: null, postponed: false,
+    card_available: false, card_hidden_spoiler: false, card: null, matches: [], match_count: 0, notes: [], ...more});
+  const vs = (title, a, b) => ({title, participants: [a, b], text: `${a} vs. ${b}`});
+  const trwShows = [
+    show('t1', 'Thunder Hour #212', 'weekly', 0, null, {matches: [vs('TRW Heritage Title Match', 'Rook Calloway (c)', 'Juno Vance'), vs(null, 'The Night Shift (Bo & Lee)', 'Kade Marlow & Otto Finch'),
+      vs('Street Fight', 'Mara Quill', 'Dottie Rae'), vs(null, 'Silas Hart', 'Tomas Reyes')], match_count: 4}),
+    show('t2', 'Thunder Hour #213', 'weekly', 7, 20, {notes: ['TRW returns to Ridgeway Hall with a New Year’s card. Matches to be announced on Thunder Hour.']}),
+    show('t3', 'Iron Crown 2027', 'special', 12, 19, {venue: 'Harbor City Arena', image: new URL('./logos/trw-crown.svg', import.meta.url).href, image_medium: new URL('./logos/trw-crown.svg', import.meta.url).href,
+      matches: [vs('TRW World Title Match', 'Ezra Stone (c)', 'Rook Calloway'), vs('Ladder Match', 'Juno Vance', 'Mara Quill')], match_count: 2})];
+  const wr = (role, extra) => ({wrestling_events_schema: 1, role, scope: 'trw', promotion: 'trw', spoiler_protection: true, data_stale: false, last_success: now.toISOString(),
+    attribution: 'Made-up shows for the demo', ...extra});
+  add('sensor.wrestling_trw_next_show', trwShows[0].name, {friendly_name: 'Wrestling TRW Next show', show: trwShows[0], ...wr('next_show')});
+  add('sensor.wrestling_trw_upcoming_shows', String(trwShows.length), {friendly_name: 'Wrestling TRW Upcoming shows', shows: trwShows, listed: 3, total: 3, unit_of_measurement: 'shows', ...wr('upcoming_shows')});
+  add('sensor.wrestling_events_data_status', 'ok', {friendly_name: 'Wrestling Events Data status', last_error: null, ...wr('status', {scope: 'all', promotion: null})});
   add('switch.office_printer', 'off', {friendly_name: 'Office Printer', device_class: 'outlet'}, {area: 'office'});
   add('switch.patio_heater', 'off', {friendly_name: 'Patio Heater', device_class: 'outlet'});
   add('cover.living_room_shades', 'open', {friendly_name: 'Living Room Shades', device_class: 'shade', supported_features: 15, current_position: 60}, {area: 'living_room'});

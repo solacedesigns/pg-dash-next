@@ -125,6 +125,10 @@ export function normalizeProfile(p, id = p?.id) {
   const str = (v, fb) => (typeof v === 'string' ? v.slice(0, 120) : fb);
   const list = v => (Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string'))] : null);
   const teams = value => list(value)?.filter(s => /^sensor\.[\w]+$/.test(s)).slice(0, 24) ?? null;
+  const oldHome = teams(p.sportsTeams), oldPage = teams(p.sportsPageTeams) ?? oldHome;
+  const sections = cleanSections(p.hidden), orders = cleanSections(p.order);
+  const oldHidden = sections['sports-teams'] || [];
+  const pageHidden = oldPage ? [...new Set([...oldHidden, ...(oldHome || []).filter(id => !oldPage.includes(id))])] : oldHidden;
   return {
     ...unknownFields(p, d),
     id: d.id,
@@ -142,7 +146,9 @@ export function normalizeProfile(p, id = p?.id) {
     // Vehicles joined in 2.26 (navV 3): on for displays saved before then that show Security (a car unlocks), once. It's only in the navigation while the house has a car.
     services: (list(p.services) || d.services).filter(s => SERVICES.includes(s)).concat(Array.isArray(p.services) && !(p.navV >= 2) ? ['alerts'] : [], Array.isArray(p.services) && !(p.navV >= 3) && p.services.includes('security') ? ['vehicles'] : [],
       // The shades page joined in 2.27 (navV 4): on once for displays saved before then. It's only in the navigation while the house has shades.
-      Array.isArray(p.services) && !(p.navV >= 4) ? ['covers'] : [], Array.isArray(p.services) && !(p.navV >= 5) ? ['sports'] : [])
+      Array.isArray(p.services) && !(p.navV >= 4) ? ['covers'] : [],
+      // The Sports page joined in 2.48.0 (navV 5): on once for displays saved before then. It's only in the navigation while Home Assistant has TeamTracker teams.
+      Array.isArray(p.services) && !(p.navV >= 5) ? ['sports'] : [])
       .filter((s, i, a) => a.indexOf(s) === i).sort((x, y) => SERVICES.indexOf(x) - SERVICES.indexOf(y)),
     navV: 5,
     homeV: 1,
@@ -164,8 +170,8 @@ export function normalizeProfile(p, id = p?.id) {
     aliases: Object.fromEntries(Object.entries(p.aliases && typeof p.aliases === 'object' ? p.aliases : {})
       .filter(([k, v]) => ITEM_ID.test(k) && typeof v === 'string' && v.trim()).slice(0, 300).map(([k, v]) => [k, v.trim().slice(0, 60)])),
     // What this display hides and how it orders each section (see arrange.js).
-    hidden: withNewCards(withoutOldCards(cleanSections(p.hidden)), p.homeV),
-    order: cleanSections(p.order),
+    hidden: withNewCards(withoutOldCards({...sections, ...(pageHidden.length ? {teams: [...new Set([...(sections.teams || []), ...pageHidden])]} : {})}), p.homeV),
+    order: {...orders, ...(oldPage && !orders.teams ? {teams: oldPage} : {})},
     // Whose next alarm Home shows: a sensor, null (automatic) or 'off' (Home shows no alarm row).
     // Home's Energy card (2.38.0, src/core/energy.js): 'auto' (the Energy dashboard's power sensors), a power sensor, or null (no card).
     // A new display starts on 'auto'; one saved before 2.38.0 has no such field, so its Home stays as it was.
@@ -207,9 +213,9 @@ export function normalizeProfile(p, id = p?.id) {
     // Sports scores (2.42.0, src/core/sports.js): TeamTracker sensors left off Home, whether it shows every game or only
     // game days ('gameday': the card is gone the rest of the week), and the teams' logos (off: their colors and short names).
     nowPlaying: {compact: p.nowPlaying?.compact !== false, overlay: p.nowPlaying?.overlay === true, vinylAlignment: p.nowPlaying?.vinylAlignment === 'sleeve' ? 'sleeve' : 'group', media: p.nowPlaying?.media === true},
-    sportsTeams: teams(p.sportsTeams), sportsPageTeams: teams(p.sportsPageTeams), sportsColumns: Number.isInteger(p.sportsColumns) && p.sportsColumns >= 1 && p.sportsColumns <= 6 ? p.sportsColumns : 3,
+    sportsTeams: null, sportsPageTeams: null, sportsColumns: 3,
     nowPlayingOpen: p.nowPlayingOpen !== false, nowPlayingIdleOpen: p.nowPlayingIdleOpen === true,
-    sportsOff: (list(p.sportsOff) || []).filter(s => /^sensor\.\w+$/.test(s)).slice(0, 60),
+    sportsOff: [...new Set([...(list(p.sportsOff) || []), ...(oldHome ? (oldPage || []).filter(id => !oldHome.includes(id)) : [])])].filter(s => /^sensor\.\w+$/.test(s)).slice(0, 60),
     sportsWhen: p.sportsWhen === 'gameday' ? 'gameday' : 'always',
     sportsLogos: p.sportsLogos !== false,
     // Climate on Phone and Mini: the modes and fan row under More, closed until opened (2.14.5).

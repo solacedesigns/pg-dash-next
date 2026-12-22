@@ -1,8 +1,8 @@
-import {sportsSelection, allTeams} from './core/sports.js';
+import {allTeams} from './core/sports.js';
 import {detectedNowPlaying, nowPlayingWidget, nowPlayingWidgetHass, nowPlayingArtworkKey} from './core/now-playing.js';
 // PG Dash (Next) custom card: `type: custom:pg-dash-solace`, meant for a panel view on a wall display or a phone.
 // Home is this display's own room; Rooms, Climate, Media, Security, Calendar and Tasks are the same on every display.
-import {parseCustomPages, renderCustomPage, renderEmbeddedCards, renderHomeCarousel, mountCustomCard, sportsTeamIds, sportsMenuSheet} from './ui/custom-pages.js';
+import {parseCustomPages, renderCustomPage, renderEmbeddedCards, renderHomeCarousel, mountCustomCard} from './ui/custom-pages.js';
 import {SOLACE_LOGO} from './ui/solace-logo.js';
 import {releaseLookupKey, loadPlayerRelease, lookupTrackArtwork} from './core/release-metadata.js';
 import {buildModel} from './core/model.js';
@@ -26,7 +26,7 @@ import {homeKind, homeArrangement, keepHidden} from './core/homelayout.js';
 import {createAttention, newAttention, seenAll} from './core/attention.js';
 import {groupable, joinCalls, unjoinCalls} from './core/groups.js';
 
-import {renderHome, renderSports, renderNowPlayingHome, homeCardSheet, addBoxSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds, hasCard, showsCard, homeCamId} from './ui/home.js';
+import {renderHome, renderNowPlayingHome, homeCardSheet, addBoxSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds, hasCard, showsCard, homeCamId} from './ui/home.js';
 import {energyParts, energySeries, ENERGY_HOURS, ENERGY_REFRESH} from './core/energy.js';
 import {lightSheet, fanSheet, coverSheet, roomSheet, alertsSheet, pickerSheet, pickerList, menuSheet, confirmSheet, micSheet, cameraSheet, ptzAddSheet} from './ui/sheets.js';
 import {ptzPresetCalls, ptzPatrolCalls, ptzTrackCalls, presetProblem} from './core/ptz.js';
@@ -77,6 +77,8 @@ import {createBacklight} from './core/backlight.js';
 import {clockFace, clockControls, clockPicker, clockActionItems} from './ui/clock.js';
 import {phoneNav, navIndicator, backStep, backDepth, backLevel} from './core/phone.js';
 import {vehicleDevices} from './core/vehicles.js';
+import {renderSports, teamSheet, teamMenuSheet} from './ui/sports.js';
+import {allTeams} from './core/sports.js';
 import {carDetailRows, carSections, carCardPatch} from './core/cars.js';
 import {defaultSensor, roomSensors, hiddenRoomSensors, historyMessage, parseHistory, downsample, rangeHours, pointAt} from './core/history.js';
 import {historySheet, readoutText} from './ui/history.js';
@@ -99,7 +101,7 @@ const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
 const CLOCK_CONTROLS_MS = 6000;      // Clock Mode's buttons stay this long after a tap
 const HOLD_AGAIN_MS = 20000;         // how often a hold on Kiosk Satellite's screensaver is renewed
-const VIEWS = {sports: renderSports, alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles, covers: renderCovers};
+const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles, sports: renderSports, covers: renderCovers};
 const REFRESH_MS = 1000;
 const HEALTH_MS = 30000;             // device health is re-read at least this often (so a grace period can run out)…
 const HEALTH_MIN_MS = 5000;          // …and at most this often while Home Assistant's states keep changing
@@ -208,7 +210,6 @@ class PgDash extends HTMLElement {
     this._config = {exclude: [], names: {}, common_rooms: [], ...config};
     this._customPages = parseCustomPages(config.custom_pages);
     const oldSports = this._customPages.get('custom-sports');
-    this._legacySports = oldSports ? sportsTeamIds(null, oldSports) : null;
     this._customPages.delete('custom-sports');
     this._homeCarouselId = config.home_card_carousel === 'sports' ? null : `custom-${config.home_card_carousel}`;
     this._carouselIndex = 0;
@@ -233,8 +234,7 @@ class PgDash extends HTMLElement {
   /** Does the model keep this entity anywhere (a device, a reading, a door, a car's part), or has this display chosen it? */
   _shows(id) {
     if (id === (this._config.now_playing_entity || 'sensor.now_playing')) return true;
-    if (this._profile.sportsTeams?.includes(id) || this._profile.sportsPageTeams?.includes(id)
-      || this._customPages.get('custom-sports')?.cards.some(card => card.entity === id)) return true;
+    if (allTeams({[id]: this._hass.states[id]}).length) return true;
     const m = this._model, p = this._profile;
     return !!(m.entities[id] || m.sensors?.[id] || m.readings?.[id] || m.contacts?.[id] || m.vehicles?.[id]
       || Object.hasOwn(p.placed || {}, id) || p.inside === id || p.alarm === id || JSON.stringify(p.roomSensors || {}).includes(`"${id}"`));
@@ -1020,10 +1020,6 @@ class PgDash extends HTMLElement {
 
   /** The shared press-and-hold menu for an item, as held in `section`. A light or fan held in a room opens its own panel. */
   _openMenu(id, section) {
-    if (section === 'sports-teams' || id === 'page.sports') {
-      if (!this._profile.locked) { this._sheet = {type: 'sports-menu', id: section === 'sports-teams' ? id : null}; this._render(); }
-      return;
-    }
     if (id.startsWith('page.custom-')) return;
     if (id.startsWith('issue:')) { this._sheet = {type: 'issue', key: id.slice(6)}; return this._render(); }   // an issue on the Alerts page
     if (id.startsWith('card.')) { this._sheet = {type: 'homecard', id: id.slice(5)}; return this._render(); }   // one of Home's own cards
@@ -1033,6 +1029,7 @@ class PgDash extends HTMLElement {
     if (id === 'addbox.media') { this._sheet = {type: 'addbox'}; return this._render(); }   // Home's Add a speaker or TV box
     if (/^car-card:/.test(section || '')) { this._sheet = {type: 'car-part', id, car: section.slice(9)}; return this._render(); }   // a part of a car's card
     if (/^car-(read|ctl):/.test(section || '')) { this._sheet = {type: 'car-row', id, car: section.slice(section.indexOf(':') + 1), sec: section, back: this._sheet?.type === 'car' ? this._sheet : null}; return this._render(); }   // a row in a car's Details
+    if (section === 'teams') { this._sheet = {type: 'team-menu', id, back: this._sheet?.type === 'team' ? this._sheet : null}; return this._render(); }   // a team on the Sports page, or its Schedule row
     if (section === 'cars') { const dev = id.slice(4); this._sheet = {type: 'car-menu', id: dev, haName: (this._registries.devices || []).find(d => d.id === dev)?.name || ''}; return this._render(); }   // a car's card on Vehicles
     const e = this._model.entities[id];
     if (e?.kind === 'cover' && e.available && section?.startsWith('room:')) { this._sheet = {type: 'cover', id, section, back: this._sheet?.type === 'room' ? this._sheet : null}; return this._render(); }
@@ -1223,7 +1220,7 @@ class PgDash extends HTMLElement {
 
   _tabs() {
     const custom = this._customPageTabs();
-    return orderedPages(this._profile, custom).filter(([id]) => (id !== 'vehicles' || this._model?.cars?.length) && (id !== 'covers' || this._model?.shades) && (id === 'home' || hasService(this._profile, id) || this._customPages.has(id)));
+    return orderedPages(this._profile, custom).filter(([id]) => (id !== 'vehicles' || this._model?.cars?.length) && (id !== 'covers' || this._model?.shades) && (id !== 'sports' || allTeams(this._hass?.states).length > 0) && (id === 'home' || hasService(this._profile, id) || this._customPages.has(id)));
   }
 
   // ── rendering ─────────────────────────────────────────────────────────
@@ -1365,7 +1362,7 @@ class PgDash extends HTMLElement {
       return {label: use24 ? `${hr}:00` : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`, condition: h.condition, temperature: h.temperature};
     });
     return {
-      m, p, now, use24, nowPlaying, legacySports: this._legacySports, haSidebarShown: new URLSearchParams(window.location.search).has('disable_km'), sports: this._customPages.get('custom-sports'), carousel: this._configuredPage(this._homeCarouselId, true), arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
+      m, p, now, use24, nowPlaying, haSidebarShown: new URLSearchParams(window.location.search).has('disable_km'), sports: this._customPages.get('custom-sports'), carousel: this._configuredPage(this._homeCarouselId, true), arrange: this._arrange, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), states: this._hass.states,
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
       selPlayer: this._selPlayer, cal: this._cal.events.length ? {...this._cal, events: this._calShown(this._cal.events)} : this._cal, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, 'solace'), usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
@@ -1706,11 +1703,14 @@ class PgDash extends HTMLElement {
     else if (s.type === 'picker' && s.target === 'climate') html = pickerSheet(ctx.m, ctx.p.climateShortcuts, s.group, s.q, climatePicker(ctx), ctx.p.showIds);
     else if (s.type === 'picker') html = s.target === 'clock' ? pickerSheet(ctx.m, clockActions(ctx.p.clock), s.group, s.q, clockPicker(ctx.m, ctx.p), ctx.p.showIds) : pickerSheet(ctx.m, ctx.p.shortcuts, s.group, s.q, null, ctx.p.showIds);
     else if (artwork) html = artworkSheet(s);
-    else if (s.type === 'sports-menu') html = sportsMenuSheet(ctx, s.id);
     else if (s.type === 'homecard') html = homeCardSheet(ctx, s.id);
     else if (s.type === 'addbox') html = addBoxSheet();
     else if (s.type === 'source') html = sourceSheet(ctx, s.which);
     else if (s.type === 'page') html = pageMenuSheet(ctx, s.page);
+    else if (s.type === 'team' || s.type === 'team-menu') {   // the Sports page: a game's details, or a team's press-and-hold menu
+      html = s.type === 'team' ? teamSheet(ctx, s.id, s) : teamMenuSheet(ctx, s);
+      if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // TeamTracker's sensor went away while it was open
+    }
     else if (s.type === 'group') {
       const e = ctx.m.entities[s.id];
       if (!e?.available) { this._sheet = null; return this._renderSheet(ctx); }
@@ -2365,18 +2365,6 @@ class PgDash extends HTMLElement {
         window.location.replace(url.href);
         return;
       }
-      case 'sports-team': {
-        const onPage = el.dataset.k === 'page', field = onPage ? 'sportsPageTeams' : 'sportsTeams';
-        const next = sportsSelection(this._hass.states, this._profile, onPage, this._legacySports);
-        const at = next.indexOf(id);
-        if (el.dataset.v === 'remove' && at >= 0) next.splice(at, 1);
-        if (el.dataset.v === 'add' && at < 0 && next.length < 24 && allTeams(this._hass.states).some(g => g.id === id)) next.push(id);
-        if (el.dataset.v === 'up' || el.dataset.v === 'down') {
-          const to = at + (el.dataset.v === 'up' ? -1 : 1);
-          if (at >= 0 && to >= 0 && to < next.length) [next[at], next[to]] = [next[to], next[at]];
-        }
-        return this._save({[field]: el.dataset.v === 'reset' ? null : next});
-      }
       case 'now-playing-option': {
         const key = el.dataset.k;
         if (!['compact', 'overlay', 'media', 'vinylAlignment'].includes(key)) return;
@@ -2909,7 +2897,7 @@ class PgDash extends HTMLElement {
         const sports = page === 'sports';
         if (sports ? !hasService(this._profile, 'sports') : !canAdjust(this._ctx(), page)) return;
         this._go(page);
-        this._arrange = sports ? 'sports-teams' : `page:${page}`; this._html = null;
+        this._arrange = `page:${page}`; this._html = null;
         this._haptic();
         return this._render();
       }
@@ -3011,6 +2999,16 @@ class PgDash extends HTMLElement {
         if (on) return this._save(hidePatch(this._profile, HOME_CARDS, 'card.camera', true));
         this._toast(`${itemName(m, id)} is on Home`, 'camera');
         return this._save({homeCamera: id, ...hidePatch(this._profile, HOME_CARDS, 'card.camera', false)});
+      }
+      // Sports scores (2.42.0): a team on or off Home, from Settings → Home Page.
+      // The Sports page (2.48.0): a game's details, a team's menu (also its ⚙ button), and renaming it there.
+      case 'team-open': this._sheet = {type: 'team', id: el.dataset.id, show: el.dataset.show || null}; return this._render();   // show: one wrestling show of the promotion's (2.49.0)
+      case 'show-reveal': if (this._sheet?.type === 'team') this._sheet = {...this._sheet, reveal: true}; return this._render();
+      case 'team-menu': this._sheet = {type: 'team-menu', id: el.dataset.id}; return this._render();
+      case 'team-rename': if (this._sheet?.type === 'team-menu') this._sheet = {...this._sheet, renaming: true}; return this._render();
+      case 'sports-team': {
+        const off = this._profile.sportsOff || [];
+        return this._save({sportsOff: off.includes(el.dataset.v) ? off.filter(x => x !== el.dataset.v) : [...off, el.dataset.v]});
       }
       case 'media-pause-all': this._haptic(); return this._call(pauseAllCalls(homePlayers(this._ctx()).ids.map(x => m.entities[x])));
       case 'cam-swap': {
@@ -3213,7 +3211,7 @@ class PgDash extends HTMLElement {
       if (!el || (el.closest('.tile') && !el.classList.contains('rm') && !el.classList.contains('cbtn'))) return;   // tiles handle their own taps
       if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
       // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves).
-      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'move', 'hide-item', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
       this._act(el);
     });
     root.addEventListener('keydown', ev => {
@@ -3304,7 +3302,6 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=defaultPage]')) this._save({defaultPage: t.value});
       else if (t.matches('[data-set=pageHelper]')) this._save({pageHelper: t.value || null});
       else if (t.matches('[data-clock]')) { this._save({clock: {...this._profile.clock, [t.dataset.clock]: t.value}}); this._syncNative(); }
-      else if (t.matches('[data-set=sportsColumns]') && !this._profile.locked) this._save({sportsColumns: +t.value});
       else if (t.matches('[data-set=person]')) this._save({person: t.value || null});
       else if (t.matches('[data-set=name]')) this._save({name: t.value.trim() || 'Display', deviceName: t.value.trim() || null});   // on a synced device, its own
       else if (t.matches('[data-sched]')) this._save({themeSchedule: editRule(this._profile.themeSchedule, +t.dataset.sched, t.dataset.f, t.value)});
@@ -3824,12 +3821,6 @@ class PgDash extends HTMLElement {
       const rest = this._profile.shortcuts.filter(id => !ids.includes(id));   // ones not on screen keep their place at the end
       return this._save({shortcuts: [...ids, ...rest]});
     }
-    if (section === 'sports-teams') {
-      const queue = [...ids];
-      const order = sportsSelection(this._hass.states, this._profile, true, this._legacySports).map(id => ids.includes(id) ? queue.shift() : id);
-      return this._save({sportsPageTeams: order});
-    }
-    if (section === 'home-media') return this._save(homePlayersPatch(this._profile, ids));
     if (section === 'pages' || section === 'dock') return this._save({pageOrder: dockOrder(orderedPages(this._profile, this._customPageTabs()).map(([k]) => k), ids.map(x => x.slice(5)))});
     if (section?.startsWith('page:')) {
       const page = section.slice(5), lists = [...parent.parentElement.children].map(c => [...c.children].map(x => x.dataset.move));

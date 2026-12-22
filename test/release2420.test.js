@@ -96,7 +96,7 @@ test('Sports: TeamTracker’s sensors only; on now first, then the next game, th
   assert.match(gameStatus(away, now), /^Wednesday · /);
   assert.equal(gameStatus(done, now), 'Final · Lost');
   const html = sportsCard(ctx());
-  assert.match(html, /1 on now[\s\S]*sp-row sp-now" data-act="more" data-id="sensor.herons"[\s\S]*<span>21<\/span><i>–<\/i><span>17<\/span>[\s\S]*sp-dot/);
+  assert.match(html, /1 on now[\s\S]*sp-row sp-now" data-act="team-open" data-id="sensor.herons"[\s\S]*<span>21<\/span><i>–<\/i><span>17<\/span>[\s\S]*sp-dot/);
   assert.match(html, /sensor\.comets[\s\S]*sp-vs">at</);
   assert.match(html, /sensor\.otters[\s\S]*sp-side lost/);
   assert.match(html, /src="https:\/\/example\.invalid\/ton\.png"/);
@@ -108,9 +108,9 @@ test('Sports: TeamTracker’s sensors only; on now first, then the next game, th
 
 test('Sports settings say PG Dash only reads TeamTracker, with or without it', () => {
   const page = renderSettings({...ctx(), section: 'sports', version: '9.9.9'});
-  assert.match(page, /Sports scores[\s\S]*only reads your <b>TeamTracker<\/b> sensors[\s\S]*data-act="sports-team" data-v="sensor.herons"[\s\S]*sportsWhen[\s\S]*sportsLogos/);
+  assert.match(page, /Sports scores[\s\S]*only reads your <b>TeamTracker<\/b> and <b>Wrestling Events<\/b> sensors[\s\S]*data-act="sports-team" data-v="sensor.herons"[\s\S]*sportsWhen[\s\S]*sportsLogos/);
   assert.match(page, /Sports card on Home[\s\S]*data-id="card.sports"/);
-  assert.match(renderSettings({...ctx(), states: {}, section: 'sports', version: '9.9.9'}), /only reads your <b>TeamTracker<\/b>[\s\S]*No TeamTracker sensors yet/);
+  assert.match(renderSettings({...ctx(), states: {}, section: 'sports', version: '9.9.9'}), /only reads your <b>TeamTracker<\/b>[\s\S]*No TeamTracker or Wrestling Events sensors yet/);
 });
 
 test('the new settings travel in an export', () => {

@@ -3,7 +3,6 @@ import {esc} from './html.js';
 import {icon} from './icons.js';
 import {cardHold, foldHead} from './cards.js';
 import {itemBits} from './arrange.js';
-import {sportsSelection} from '../core/sports.js';
 import {isHidden} from '../core/arrange.js';
 
 export function parseCustomPages(pages) {
@@ -70,28 +69,6 @@ function renderSportsArrangement(page, ctx) {
   }).join('');
   return `<div class="view custom-page" data-key="arrange-sports"><div class="page-h"><h1>Arrange Sports</h1></div>
     <div class="custom-page-grid" data-section="sports-teams"${embeddedGridStyle(page.columns)}>${tiles}</div></div>`;
-}
-
-export function renderNativeSportsArrangement(ctx) {
-  const ids = sportsSelection(ctx.states, ctx.p, true, ctx.legacySports);
-  const tiles = ids.map(id => {
-    const bits = itemBits(ctx, 'sports-teams', id), name = ctx.states[id]?.attributes?.friendly_name || id;
-    return `<div class="hcard${bits.cls}" ${bits.attrs} data-key="sport-${esc(id)}">${bits.badge}<span class="ic">${icon('trophy')}</span><b>${esc(name)}</b><span class="gp">${icon('grip')}</span></div>`;
-  }).join('');
-  return `<div class="view custom-page" data-key="arrange-sports"><div class="page-h"><h1>Arrange Sports</h1></div>
-    <div class="custom-page-grid" data-section="sports-teams">${tiles}</div></div>`;
-}
-
-export function sportsMenuSheet(ctx, id) {
-  const name = id ? ctx.states[id]?.attributes?.friendly_name || id : 'Sports';
-  const row = (attrs, glyph, label, note) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(glyph)}</span>${label}<span>${note}</span></button>`;
-  return `<div class="sheet-h"><span class="iconbtn">${icon('trophy')}</span><div><h2>${esc(name)}</h2><span>Sports page on this display</span></div>
-    <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
-    <div class="actions-list">
-      ${row('data-act="page-arrange" data-v="sports"', 'grip', 'Move', 'Drag teams into order')}
-      ${id ? row(`data-act="hide-item" data-sec="sports-teams" data-id="${esc(id)}"`, 'eyeoff', 'Hide', 'Show it again in Sports settings') : ''}
-      ${row('data-act="set-open" data-v="sports"', 'settings', 'Sports settings', 'Teams and cards per row')}
-    </div>`;
 }
 
 export function renderHomeCarousel(page, revision, index, paused, ctx) {
