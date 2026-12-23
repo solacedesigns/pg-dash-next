@@ -10,9 +10,21 @@ export const cleanVersion = v => String(v ?? '').trim().replace(/^v/i, '');
 
 /** < 0 when a is older than b. Missing parts count as 0; anything after a "-" is ignored. */
 export function compareVersions(a, b) {
-  const parts = v => cleanVersion(v).split('-')[0].split('.').map(n => parseInt(n, 10) || 0);
-  const x = parts(a), y = parts(b);
+  const parse = v => {
+    const [core, ...suffix] = cleanVersion(v).split('-');
+    return [core.split('.').map(n => parseInt(n, 10) || 0), suffix.join('-').split('.')];
+  };
+  const [x, xs] = parse(a), [y, ys] = parse(b);
   for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  if (!xs[0] || !ys[0]) return xs[0] ? -1 : ys[0] ? 1 : 0;
+  for (let i = 0; i < Math.max(xs.length, ys.length); i++) {
+    if (xs[i] === ys[i]) continue;
+    if (xs[i] == null || ys[i] == null) return xs[i] == null ? -1 : 1;
+    const xn = /^\d+$/.test(xs[i]), yn = /^\d+$/.test(ys[i]);
+    if (xn && yn) return +xs[i] - +ys[i];
+    if (xn !== yn) return xn ? -1 : 1;
+    return xs[i] < ys[i] ? -1 : 1;
+  }
   return 0;
 }
 
