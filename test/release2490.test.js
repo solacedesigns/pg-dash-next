@@ -1,4 +1,4 @@
-// 2.49.0: pro wrestling from the Wrestling Events integration (its docs/DATA_CONTRACT.md, schema 1) on the Sports page and Home.
+// 2.49.0: pro wrestling from the Wrestling Tracker integration (its docs/DATA_CONTRACT.md, schema 1) on the Sports page and Home.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildModel} from '../src/core/model.js';
@@ -101,7 +101,7 @@ test('Home: the next show of each promotion, switched off per promotion, and its
   assert.equal(shownGames(states, {sportsOff: ['sensor.wrestling_wwe_next_show']}).length, 0);
   assert.equal(sportsSummary(allTeams(states), now), 'Next: Today · time TBA · 2 promotions');
   const set = renderSettings({...ctxOf(), section: 'sports', version: '9.9.9'});
-  assert.match(set, /Wrestling Events:<\/b> TheSportsDB asked it to slow down[\s\S]*HTTP 429/);
+  assert.match(set, /Wrestling Tracker:<\/b> TheSportsDB asked it to slow down[\s\S]*HTTP 429/);
   assert.match(set, /data-act="sports-team" data-v="sensor.wrestling_wwe_next_show"/);
   assert.deepEqual(wrestlingStatus(states), {state: 'rate_limited', error: 'HTTP 429'});
 });

@@ -26,7 +26,7 @@ export function installedVersion(states, edition = 'next') {
   for (const [id, s] of Object.entries(states || {})) {
     if (!id.startsWith('update.')) continue;
     const a = s?.attributes || {};
-    if (identifier.test(`${id} ${a.title || ''} ${a.friendly_name || ''}`) && a.installed_version) return cleanVersion(a.installed_version);
+    if ((String(edition).startsWith('update.') ? id === edition : identifier.test(`${id} ${a.title || ''} ${a.friendly_name || ''}`)) && a.installed_version) return cleanVersion(a.installed_version);
   }
   return null;
 }
@@ -83,7 +83,7 @@ const UPDATE_INSTALL = 1, UPDATE_NOTES = 16;   // UpdateEntityFeature: INSTALL, 
 export function pgDashUpdate(states, edition = 'next') {
   const identifier = edition === 'solace' ? SOLACE : PG_DASH;
   for (const [id, s] of Object.entries(states || {})) {
-    if (id.startsWith('update.') && identifier.test(`${id} ${s?.attributes?.title || ''} ${s?.attributes?.friendly_name || ''}`)) return [id, s];
+    if (id.startsWith('update.') && (String(edition).startsWith('update.') ? id === edition : identifier.test(`${id} ${s?.attributes?.title || ''} ${s?.attributes?.friendly_name || ''}`))) return [id, s];
   }
   return null;
 }
@@ -104,7 +104,7 @@ export function updateStatus(states, edition = 'next') {
 }
 
 /** PG Dash in the Marketplace's (or HACS's) repository list, for Check now's refresh, or null. */
-export const pgDashRepo = list => (Array.isArray(list) ? list : []).find(r => /(^|\/)pg-dash-next$/i.test(String(r?.full_name || '')) && r?.id != null)
+export const pgDashRepo = (list, edition = 'next') => edition === 'solace' ? (Array.isArray(list) ? list : []).find(r => /^solacedesigns\/pg-dash-next$/i.test(String(r?.full_name || '')) && r?.id != null) || null : (Array.isArray(list) ? list : []).find(r => /(^|\/)pg-dash-next$/i.test(String(r?.full_name || '')) && r?.id != null)
   || (Array.isArray(list) ? list : []).find(r => r?.installed && r?.file_name === 'pg-dash-next.js' && r?.id != null) || null;
 
 /**

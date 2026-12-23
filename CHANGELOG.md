@@ -1,5 +1,91 @@
 # Changelog
 
+## 3.0.7 (2026-12-23)
+
+- **Day, Week and Month on the Calendar:** a switch beside *Today* changes the view. Week shows seven days side by side and Day shows one, each with all-day events across the top and the day's events by the hour, from 6 AM to 10 PM (earlier or later when something's on then). A red line marks the time now. The arrows go back or on a day, a week or a month.
+- **Each display remembers its view.** Month stays the view until you choose another.
+- **On phones and Mini,** Day and Week are lists of those days, like the month's list.
+
+## 3.0.6 (2026-12-22)
+
+- **The PG button on phones:** the screen saver button at the top of a phone's Home is now the PG button from tablets. A tap starts the screen saver, or opens the page or device you chose; hold it to change that.
+- **See which lights are on:** tap *lights on* in Around the house for a list of every light that's on, room by room. Tap a light to turn it off.
+- **Leave a light out of the count:** hold a light in that list and choose *Exclude from Home page monitor*. Settings → Rooms → Lights lists those lights, and you can add or remove them there.
+
+## 3.0.5 (2026-12-22)
+
+- **Send sends again:** after an announcement goes out, the text stays in the box, so tapping Send again plays it again.
+
+## 3.0.4 (2026-12-22)
+
+- **The keyboard no longer moves the navigation bar on a phone:** typing in a text box keeps the bar at the bottom and the page as it was.
+
+## 3.0.3 (2026-12-22)
+
+- **Announcements on a phone still fits after you send:** *Play the last one again* is a button beside Voice and Text, and what happened shows under the talk button.
+
+## 3.0.2 (2026-12-22)
+
+- **The speaker picker scrolls** wherever your finger lands, as a phone list should.
+- **Hold a speaker in the picker** to rename, move or hide it, as on the tablet's list.
+- **Announcements fits your phone's screen** without sliding: the card fills the space exactly, the talk button scales with the screen, and chime and volume are one tidy row each.
+
+## 3.0.1 (2026-12-22)
+
+- **Announcements on a phone** now look like HA-nnounce's own card: your groups, one row to choose speakers, and the talk button right there.
+
+## 3.0.0 (2026-12-22)
+
+PG Dash's biggest update yet: a new way to lay out Home, a set of screen savers, alarms and announcements for the whole house, and a long list of smaller improvements. Nothing changes until you choose it: Classic Home stays the default, and every setting you've made carries over.
+
+### Tiles, a new Home
+
+- **Tiles:** big rounded cards in three sizes on up to five screens you swipe between. Turn it on in Settings → Home Page → Home style.
+- **Add a card:** press and hold an empty part of Home to add anything PG Dash knows, with a preview before you place it.
+- **Tap to use, hold for the rest:** a tap is the everyday control, and a hold has every other option.
+- **Slide a speaker or TV's tile** to turn its volume up or down.
+- **New kinds of tiles:** scenes, scripts, automations and helpers (toggles, buttons, numbers, counters, lists, dates and text).
+- **What needs you comes forward:** an open door, or a finished washer, dryer or timer, takes a place on the first screen until someone taps Got it.
+- **Your choice of clock tile** (digital, stacked, analog or Bolt), **tile size** (Large, Standard or Compact) and **tile effects** (Full, Calm or Off).
+
+### Screen savers, alarms and announcements
+
+- **Screen Saver** replaces Clock Mode: the clock you know is now Night Clock, joined by four new screen savers you can schedule.
+- **Clock faces:** Digital, Big, Analog and more, with the time's size, position and strength your way.
+- **Alarms for anyone in the house,** ringing on speakers, tablets, Assist satellites or phones. Set them from the clock.
+- **Announcements:** with the HA-nnounce integration, send your voice or a typed message to any media player, or to a saved group of them.
+- **A calendar ticker** can run this week's events along the bottom of the screen.
+
+### Cars, sports and the house
+
+- **Remote start and stop** for cars whose integration offers it, asking first as Security is set to.
+- **Washers and dryers** get a tile that says what the cycle is doing, and a countdown on the clock.
+- **Wrestling Tracker:** a card for one show (just Raw, say), the show's own logo, where to watch, venue and tickets, and postponed shows marked as such.
+- **Sports per display:** switch TeamTracker or Wrestling Tracker off on a display that doesn't need them.
+- **Shortcuts in a camera's live view:** the porch light and front door lock right beside the porch camera.
+- **A light's effect, preset or color** can be a Home shortcut, and **a light can stay on** when All off is tapped.
+
+### Settings and everyday use
+
+- **Search Settings** to find any setting by name, and **browse everything** Home Assistant has in Find a Device.
+- **Settings is regrouped** into This display, Pages & features, and Tools & support, and Sports and Vehicles explain what they need.
+- **The PG button** can open a page or control a device, instead of the screen saver.
+- **Home Assistant's details in About,** with a shortcut to its own Settings.
+- **A new popup look,** and holding anything opens its menu the same way everywhere.
+
+### More reliable
+
+- **No false all-clears:** a lock that's still moving, a car that hasn't confirmed it's locked, or a garage that isn't answering is never called secure.
+- **Energy doesn't guess** while one of its sensors isn't reporting, and a car's card says how old its readings are.
+- **Cards keep their size** with long names, and many layout fixes for phones, portrait tablets and small displays.
+- **Screen readers** hear more of the media controls and lists.
+- **The Steampunk theme is gone;** a display that used it switches to Flat.
+
+## 2.49.1
+
+- Wrestling cards use show artwork and accent colors when available, with a separate company badge.
+- Sports keeps the company logo visible for promotions with no upcoming shows when Wrestling Events provides a company image or badge.
+
 ## 2.49.1
 
 - Wrestling cards use show artwork and accent colors when available, with a separate company badge.

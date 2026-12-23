@@ -44,10 +44,31 @@ You need **Home Assistant 2024.4 or newer**, and a browser or display that's rec
 <!-- ha-marketplace:exclude-start -->
 ## Install
 
-1. Download [the JavaScript bundle](dist/pg-dash-next.js) from this fork.
+1. Download [the JavaScript bundle](dist/pg-dash-solace.js) from this fork.
 2. Copy it to `/config/www/pg-dash-solace.js` on your Home Assistant.
 3. Go to **Settings → Dashboards → ⋮ → Resources → Add resource**. Enter the URL `/local/pg-dash-solace.js` and choose **JavaScript module**.
 4. Reload your browser.
+
+### Updates inside PG Dash
+
+The update button uses Home Assistant's `update.install` service. A manual
+`/local/` resource cannot install releases itself. To enable the same workflow
+as the standard edition, publish a release of this fork with the built
+`pg-dash-solace.js` as a release asset, then add this repository to HACS as a
+Dashboard custom repository and install it. HACS supplies the update entity
+and downloads the asset on installation. Replace the manual dashboard resource
+with the HACS resource, keeping only one copy.
+
+If the update entity has a different name, set its exact ID in the card YAML:
+
+```yaml
+update_entity: update.pg_dash_solace
+```
+
+Use the actual entity ID shown in Home Assistant. Administrators can then
+use **Settings → About → Update now** in PG Dash. Each release must have a
+new version and the matching built asset. Publishing a release is a separate
+step; building locally does not make an update available in HACS.
 
 <!-- ha-marketplace:exclude-end -->
 
@@ -103,7 +124,7 @@ Most homes need no other configuration. If you do, see the [card options](docs/S
 | **[Arranging your dashboard](docs/CUSTOMIZE.md)** | Moving, renaming and hiding, shortcuts, layouts, Home's cards, speakers and TVs |
 | **[Phones and who's home](docs/PHONES.md)** | The phone layout, family photos, and the sensor Android phones need |
 | **[iPhone and iPad settings](docs/IPHONE-AND-IPAD.md)** | What to turn on, and an iPad on the wall |
-| **[Clock Mode and Kiosk Satellite](docs/CLOCK-AND-KIOSK.md)** | The night clock, screensaver, schedule and microphone button |
+| **[Screen Saver and Kiosk Satellite](docs/CLOCK-AND-KIOSK.md)** | Night Clock and the other screen savers, their schedule, and the microphone button |
 | **[Browsers and displays](docs/BROWSERS-AND-DISPLAYS.md)** | Versions needed, and what it's been checked on |
 | **[Questions and updating](docs/FAQ.md)** | Missing devices, wrong readings, duplicates and new versions |
 

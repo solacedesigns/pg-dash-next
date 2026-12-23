@@ -42,6 +42,7 @@ const out = ascii(`${banner}(() => {\n'use strict';\nconst PG_DASH_VERSION = '${
 fs.mkdirSync(path.join(root, 'dist'), {recursive: true});
 const dest = path.join(root, 'dist/pg-dash-next.js');
 fs.writeFileSync(dest, out);
+fs.writeFileSync(path.join(root, 'dist/pg-dash-solace.js'), out);
 execFileSync(process.execPath, ['--check', dest], {stdio: 'inherit'});
 // Themes in their own file (item 7C): themes/<id>/theme.css, with the pictures it names inlined → dist/pg-dash-theme-<id>.json.
 fs.rmSync(path.join(root, 'dist/pg-dash-theme-probe.json'), {force: true});   // 2.16.1's Marketplace test, done
