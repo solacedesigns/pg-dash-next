@@ -11,6 +11,7 @@ import {buildThemes} from './themes.mjs';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const entry = path.join(root, 'src/index.js');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+const themes = buildThemes(path.join(root, 'themes'), pkg.version);
 const IMPORT = /^import\s*\{[^}]*\}\s*from\s*'(\.{1,2}\/[^']+)';?\s*$/gm;
 const DECL = /^(?:export\s+)?(?:const|let|class|function|async\s+function)\s+([A-Za-z_$][\w$]*)/gm;
 
@@ -37,7 +38,9 @@ const body = order.map(({file, code}) =>
 const banner = `// PG Dash (Next) v${pkg.version} · MIT license · https://github.com/power-geek-tech/pg-dash-next\n// Built from src/ by scripts/build.mjs — edit the sources, not this file.\n`;
 // ASCII-only output: non-ASCII characters (°, ·, “…”) become \u escapes, so the file is correct whatever charset it's served with.
 const ascii = s => s.replace(/[^\x00-\x7f]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
-const out = ascii(`${banner}(() => {\n'use strict';\nconst PG_DASH_VERSION = '${pkg.version}';\n${body}\n})();\n`);
+// Keep the Solace bundle self-contained for manual and single-file installs.
+const embeddedThemes = JSON.stringify(Object.fromEntries(themes.map(t => [t.id, t])));
+const out = ascii(`${banner}(() => {\n'use strict';\nconst PG_DASH_VERSION = '${pkg.version}';\nconst PG_DASH_EMBEDDED_THEMES = ${embeddedThemes};\n${body}\n})();\n`);
 
 fs.mkdirSync(path.join(root, 'dist'), {recursive: true});
 const dest = path.join(root, 'dist/pg-dash-next.js');
@@ -46,7 +49,6 @@ fs.writeFileSync(path.join(root, 'dist/pg-dash-solace.js'), out);
 execFileSync(process.execPath, ['--check', dest], {stdio: 'inherit'});
 // Themes in their own file (item 7C): themes/<id>/theme.css, with the pictures it names inlined → dist/pg-dash-theme-<id>.json.
 fs.rmSync(path.join(root, 'dist/pg-dash-theme-probe.json'), {force: true});   // 2.16.1's Marketplace test, done
-const themes = buildThemes(path.join(root, 'themes'), pkg.version);
 for (const t of themes) fs.writeFileSync(path.join(root, `dist/pg-dash-theme-${t.id}.json`), JSON.stringify(t) + '\n');
 console.log(`Built dist/pg-dash-next.js · v${pkg.version} · ${order.length} modules · ${(out.length / 1024).toFixed(1)} KB`);
 for (const t of themes) console.log(`Built dist/pg-dash-theme-${t.id}.json · ${(t.css.length / 1024).toFixed(1)} KB`);

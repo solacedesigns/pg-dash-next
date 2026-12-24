@@ -1496,7 +1496,7 @@ class PgDash extends HTMLElement {
    * or if it can't load, the display shows Flat, and a failure says so with Retry. Its settings ride on the card as data-t-<key>.
    */
   _syncThemeFile(pg, skin) {
-    this._themeFiles ||= createThemeFiles({fetch: (...a) => fetch(...a), scriptUrl: SCRIPT_URL, version: PG_DASH_VERSION, onChange: id => {
+    this._themeFiles ||= createThemeFiles({fetch: (...a) => fetch(...a), scriptUrl: SCRIPT_URL, version: PG_DASH_VERSION, embedded: typeof PG_DASH_EMBEDDED_THEMES !== 'undefined' ? PG_DASH_EMBEDDED_THEMES : {}, onChange: id => {
       if (this._themeFiles.state(id) === 'failed' && this._skinNow().skin === id) this._toast(`The ${SKIN_INFO[id][0]} theme couldn’t load · showing Flat`, 'alert', () => this._themeFiles.retry(id), 15000, 'Retry');
       this._render();
     }});

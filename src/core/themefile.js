@@ -1,6 +1,6 @@
 // Themes in their own file (item 7C). A theme with pictures lives in themes/<id>/ and the build turns it into
 // dist/pg-dash-theme-<id>.json: {id, version, css}. Only styles and pictures (as data: addresses), never script.
-// A display fetches the file when the theme shows, first from beside the main file, then from jsDelivr at this release's tag
+// Single-file builds include these styles. Otherwise a display fetches the file beside the main file, then from jsDelivr at this release's tag
 // (the Marketplace installs only the main file: docs/THEME-FILES.md). The browser's cache keeps it; nothing is installed.
 
 /** Themes whose styles come from their own file. */
@@ -69,7 +69,7 @@ export function themeFileCss(data, id, version) {
  * The theme files this page has loaded. `state(id)` is 'ready', 'loading', 'failed' or undefined (not asked for yet);
  * `load(id)` starts loading (once; again after a failure only through `retry`) and calls `onChange` when it's settled.
  */
-export function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}}) {
+export function createThemeFiles({fetch, scriptUrl, version, embedded = {}, onChange = () => {}}) {
   const files = new Map();
   async function get(id) {
     for (const url of themeFileUrls(id, scriptUrl, version)) {
@@ -83,6 +83,9 @@ export function createThemeFiles({fetch, scriptUrl, version, onChange = () => {}
   }
   const load = id => {
     if (files.has(id)) return;
+    // Single-file installations may have no theme files beside the dashboard.
+    const bundled = themeFileCss(embedded?.[id], id, version);
+    if (bundled !== null) { files.set(id, {state: 'ready', css: bundled}); return; }
     files.set(id, {state: 'loading', css: ''});
     get(id).then(css => { files.set(id, css === null ? {state: 'failed', css: ''} : {state: 'ready', css}); onChange(id); });
   };
