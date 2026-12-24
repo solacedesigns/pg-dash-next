@@ -62,11 +62,15 @@ Home is the page a display opens on. It's built around **this display's room**, 
 
 <img src="screenshots/home-energy.webp" alt="Home on a wall tablet: the clock and a timer, weather and inside temperature, up next, family, this room's lights and TV, around the house, shades, energy and shortcuts" width="100%">
 
-- **The clock card**: the time, a greeting, your next alarm and any running timers.
+- **The clock card**: the time, a greeting, and a pill for each thing going: the next alarm, a timer, the stopwatch, a washer or dryer. Tap it for Timer, Alarm and Stopwatch.
 - **Outside and Inside**: tap *Outside* for the forecast, *Inside* for Climate.
 - **This room**: the room this display is in, with its lights, fans, scenes and speakers. **All off** turns off this room's lights.
 - **Around the house**: only what needs you, such as a door left open, lights on elsewhere or something playing. When nothing does, it just says *All secure*.
 - **Shades**, **Energy**, **Shortcuts**, **Up next** and **Family**: cards you can move, collapse or hide.
+- **Home Assistant cards**: any Lovelace card, written in YAML or copied from one of your dashboards, can sit on Home beside PG Dash's own (press and hold an empty part of Home, then **Add a card**).
+- **Tiles**: **Settings → Home Page → Home style → Tiles** swaps the cards for tiles in three sizes, on up to five screens. A bigger tile does more: a Large room tile has a button for each light, fan and switch in the room.
+
+> **Can a shortcut ask before it runs?** Yes. Press and hold a script, scene, toggle or switch and tick **Ask before running** (**Ask before switching** on a toggle or switch). On that display, a tap asks *Are you sure?* first, which is handy for a panic button or a *Disable automations* script on a wall tablet.
 
 > **Why does Home only show one room's lights?** A wall tablet in the kitchen is mostly used for the kitchen. Showing every light in the house on Home would bury the ones you want. The rest of the house is one tap away on **Rooms**, and *Around the house* tells you when something elsewhere is on. Want the whole house on Home instead (on a phone, say)? Set **Settings → This Device → Home room** to *Custom (no single room)*.
 
@@ -101,7 +105,7 @@ Home is the page a display opens on. It's built around **this display's room**, 
 
 ## Climate
 
-Thermostats as dials, and every room's temperature and humidity. Drag the knob around the dial, or use **+** and **−**. Tap a room for a history graph.
+Thermostats as dials, and every room's temperature and humidity, and *(since 3.1.2)* its air quality (CO₂, PM2.5 and the like) where it has a sensor. Drag the knob around the dial, or use **+** and **−**; a thermostat that's off still shows what it's set to. Tap a room for a history graph.
 
 <img src="screenshots/climate.webp" alt="Climate: thermostat dials and every room's temperature and humidity" width="100%">
 
@@ -119,9 +123,13 @@ Cameras, locks, the garage, doors and windows, the alarm panel, and smoke, CO an
 
 <img src="screenshots/security.webp" alt="Security: cameras, locks, garage and doors" width="100%">
 
-Each card's chevron collapses or expands it, Security status at the top included; each display remembers which are collapsed. To take Security status off a display altogether, press and hold the page and choose **Hide security status**. **Settings → Hidden Items** brings it back.
+Each card's chevron collapses or expands it, Security status at the top included; each display remembers which are collapsed. To take Security status off a display altogether, press and hold the page and choose **Hide security status**. *(Since 3.1.0)* the lists can go too: press and hold the page, choose **Adjust layout**, and tap the minus on **Locks & garage**, **Outside doors & windows**, **Inside doors** or **Smoke, CO & leaks**. Hide them all and the cameras have the whole page, as a wall display that's mainly for watching might want. **Settings → Hidden Items** brings any of them back. *(Since 3.1.2)* **Settings → Security → Cameras → Camera columns** chooses 2, 3 or 4 columns, the tiles at the camera's 16:9; on **Automatic**, cameras that have the page to themselves fit the screen (9 make a 3×3).
 
-Tap a lock, door or sensor's row (not its button) to see its history: when it was opened or unlocked, for how long, and by whom when Home Assistant knows.
+Tap a lock, door or sensor's row (not its button) to see its history: when it was opened or unlocked, for how long, and by whom when Home Assistant knows. The history popup has Lock / Unlock or Open / Close too. In *Needs attention*, **Tap to lock** and **Tap to close** do just that.
+
+**Protect This House**, on the status card, locks the doors, closes the garage doors and gates, and can arm the alarm and lock the cars, all at once. It shows what it will do, and what it will leave alone and why, before you confirm. It only ever locks, closes or arms. **Settings → Security** chooses what it includes on each display.
+
+> **Can an automation show a camera?** Yes. Choose a helper in **Settings → Layout & Pages → Follow a helper**, then have the automation set it to a page's name (`security`) to open that page, or to a camera's ID (`camera.garage`) to open its live view. Adding `?page=security` or `?camera=camera.garage` to the dashboard's address does the same when it loads.
 
 > **Why does it ask "Are you sure?"** Unlocking a door, opening the garage and arming or disarming the alarm are things you don't want to do by brushing the screen. They always ask first. Locking and closing don't ask, because those are the safe direction. You can turn the question off per display in **Settings → Security**.
 
@@ -129,7 +137,7 @@ Tap a lock, door or sensor's row (not its button) to see its history: when it wa
 
 > **Why does a lock say "unconfirmed"?** When a lock isn't answering, PG Dash can't know it's locked, so it never says it is. *Unconfirmed* means "check this one".
 
-> **Why is a door in the wrong list?** PG Dash guesses outside door, inside door or window from the sensor's name. Press and hold it and choose **Move to…**, or give the sensor a label in Home Assistant (**Outside door**, **Inside door**, **Window** or **Not a door**) to fix it on every display.
+> **Why is a door in the wrong list?** PG Dash guesses outside door, inside door or window from the sensor's name. Press and hold it and choose **Change type**, or give the sensor a label in Home Assistant (**Outside door**, **Inside door**, **Window** or **Not a door**) to fix it on every display.
 
 > **Why doesn't my tablet's own camera show up?** A display's own front camera is never shown on Security. Nobody needs a live view of themselves looking at the tablet.
 
@@ -140,6 +148,8 @@ Tap a lock, door or sensor's row (not its button) to see its history: when it wa
 Every speaker and TV, with artwork, progress, volume and a media browser.
 
 <img src="screenshots/media.webp" alt="Media: every speaker and TV" width="100%">
+
+**All media off**, at the top of the page while something's on, turns off every speaker and TV the page lists. One that can't be turned off is stopped or paused instead. To keep one on, such as a TV that doubles as a picture frame, press and hold it and choose **Exclude from All media off**.
 
 > **Why does my speaker only show once?** A single speaker often reaches Home Assistant several times: through Cast, AirPlay, Music Assistant, Sonos and more. PG Dash recognizes copies of the same hardware and shows it once. If a duplicate still slips through, press and hold it and choose **Hide**.
 
@@ -158,9 +168,9 @@ Every speaker and TV, with artwork, progress, volume and a media browser.
 </tr>
 </table>
 
-- **Calendar** shows your Home Assistant calendars as a month, with the next events on Home under *Up next*.
-- **Tasks** shows your Home Assistant to-do lists. Check things off from the wall.
-- **Weather**: tap *Outside* on Home for today, the next 24 hours and the week.
+- **Calendar** shows your Home Assistant calendars as a month, a week or a day, with the next events on Home under *Up next*. Where a calendar allows it, **+** adds an event, and an event's popup can edit or delete it.
+- **Family** shows your Home Assistant to-do lists, with who added and finished each item, today's chores by person, who's home, and a coin to flip. Check things off from the wall: a shared display asks who you are with everyone's photos. Tap a person, then **Ring device**, to make a lost phone ring.
+- **Weather**: its page has the conditions now, a chart and the hours of the next day, and the week ahead. Its dock button shows the temperature outside. Tap *Outside* on Home for the basics, and **Show More** for the page.
 - **Alerts** collects what needs attention: doors left open, low batteries, offline devices, updates, failed backups and Home Assistant repairs, grouped by room. A red dot on the Alerts button means there's something new.
 
 > **Why don't I see my calendar?** Each display picks which calendars it shows, in **Settings → Calendar**. A shared family tablet and a personal phone usually want different ones.
@@ -202,7 +212,8 @@ Everything in **Settings** is for **this display**. The most useful places to st
 - **Layout & Pages**: switch pages on or off for this display and drag them into order, which page it opens on, and whether it goes back there after a minute or two without a touch.
 - **Rooms**: which rooms this display shows.
 - **Appearance**: themes, from calm **Flat** to seasonal ones like Christmas and Halloween, and a schedule that changes the theme by date.
-- **Home Page**: which cards Home shows, your shortcuts, the alarm and the timer.
+- **Home Page**: which cards Home shows, Classic or Tiles, your shortcuts, the alarm and the timer.
+- **Layout & Pages → Hide Home Assistant's sidebar**: for a wall display that should show only PG Dash.
 - **Hidden Items**: everything you've hidden, with **Show** to bring it back.
 - **Backup & Reset**: export a display's settings, copy them to another, or start that display over. Home Assistant isn't touched.
 
@@ -228,7 +239,7 @@ Everything in **Settings** is for **this display**. The most useful places to st
 
 **Is my data sent anywhere?** No. PG Dash runs in your browser and talks only to your Home Assistant. No cloud, accounts or tracking. (A few pictures, such as some themes' artwork and some services' album art, load from the internet when you use them.)
 
-**How do I update?** Home Assistant shows new versions under **Settings → Updates**, and administrators see a *PG Dash … is ready* chip on Home. After updating, use **Settings → Backup & Reset → Refresh Dashboard** on each display. Your settings stay as they were.
+**How do I update?** Home Assistant shows new versions under **Settings → Updates**, and administrators see a *PG Dash … is ready* chip on Home. After updating, use **Settings → Backup & Reset → Refresh the dashboard** on each display. Your settings stay as they were.
 
 **I changed something and want it back.** Hidden things are in **Settings → Hidden Items**. A moved card goes back with **Reset** in Home's layout. To start a display over, **Settings → Backup & Reset**.
 

@@ -81,21 +81,27 @@ export const PHONE_CSS = `
    when the column got a set height, and the next card drew over it. */
 .pg[data-layout=phone] .phone-home>*{flex:none!important}
 .pg[data-layout=phone] .phone-home>.upd-chip{align-self:flex-start;margin:0}
-.ph-head{display:flex;align-items:center;gap:12px;padding:4px 6px 2px}
-.ph-hi{flex:1;min-width:0}
-.ph-hi h1{margin:0;font-size:25px;font-weight:650;letter-spacing:-.02em;line-height:1.15}
-.ph-hi span{display:block;margin-top:3px;color:var(--ink2);font-size:14px;font-weight:500}
+/* The top (3.1.0): the greeting fills the width, sized by its length (--n) between 18 and 32 px; a theme with wider letters sets --gw. */
+.ph-head{display:flex;flex-direction:column;gap:2px;padding:2px 6px 2px;container-type:inline-size}
+.ph-greet{margin:0;font-size:clamp(18px,calc(100cqw / (var(--n) * var(--gw,.56))),32px);font-weight:650;letter-spacing:-.02em;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-top{display:flex;align-items:center;gap:12px;margin-top:2px}
+.ph-hi{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ph-hi>span{display:block;max-width:100%;color:var(--ink2);font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-clock{font-size:34px;font-weight:650;letter-spacing:-.02em;line-height:1.1}.ph-clock small{font-size:15px;font-weight:600;margin-left:4px;color:var(--ink2)}
+.ph-head>.tm-home.tm-chips{margin-top:8px}
 .ph-tools{display:flex;align-items:center;gap:8px}
 .ph-tools .vmic{margin:0;width:44px;height:44px}
 .ph-tools .logo.logo{display:grid;place-items:center;width:44px;height:44px;margin:0;border-radius:14px;align-self:center}
 .ph-rows{display:flex;flex-direction:column;gap:8px}
 .ph-row{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 12px 8px 8px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);text-align:left;color:inherit;font:inherit}
 .ph-row.ph-ok .ic{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+.ph-row.warn .ic{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .ph-row .ic{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;flex:none;background:var(--track);color:var(--ink2)}
 .status+.ph-rows,.ph-all+.ph-rows,.ph-rows+.ph-rows{margin-top:8px}
 .ph-row.lit .ic{background:rgba(var(--glow),.18);color:var(--accent)}
 .ph-row .t{flex:1;min-width:0}
 .ph-row b{display:block;font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-row.warn b{white-space:normal;line-height:1.25}
 .ph-row small{display:block;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ph-row .go{color:var(--ink3);display:grid}
 .ph-attn .alert{padding:8px 8px 8px 10px}

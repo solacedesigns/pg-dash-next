@@ -2,7 +2,7 @@
 // moves and closes it. The other screen savers are drawn in savers.js, in the same layer.
 import {icon} from './icons.js';
 import {esc, entityIcon} from './html.js';
-import {clockParts, timeText, whenText} from '../core/time.js';
+import {clockParts, timeText, whenText, usDate} from '../core/time.js';
 import {TIME_SIZES, TEXT_OPACITY, CLOCK_POS, CLOCK_IDLE, CLOCK_MAX_ACTIONS, LIGHTS_OFF, TIMER_ACTION, clockActions, tapCloses, isDial, secondsShown} from '../core/clock.js';
 import {analogFace} from './analog.js';
 import {clockTimers} from './timers.js';
@@ -10,7 +10,7 @@ import {hasService} from '../core/profiles.js';
 import {itemName} from './arrange.js';
 import {calendarMark, severalCalendars} from './calmark.js';
 import {weatherIcon, weatherLabel, alarmFor} from './home.js';
-import {SAVERS, SAVER_NAMES, SAVER_NOTES, SAVER_RULES_MAX, SAVER_FACES, FRUIT_TONES, BROKER_TONES, CUSTOM_ACCENTS, cleanSaver} from '../core/saver.js';
+import {SAVERS, SAVER_NAMES, SAVER_NOTES, SAVER_RULES_MAX, SAVER_FACES, FRUIT_TONES, BROKER_TONES, CUSTOM_ACCENTS, cleanSaver, SAVER_VIDEO_SECONDS} from '../core/saver.js';
 
 const MAX_EVENTS = 3;
 const whole = n => Math.round(n);
@@ -26,7 +26,7 @@ export function clockFace(ctx) {
   const {p, now, use24, weather} = ctx, c = p.clock, w = c.weather && weather?.entity;
   const alarm = clockAlarm(ctx);
   const sub = [
-    c.date ? `<span>${esc(now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'}))}</span>` : '',
+    c.date ? `<span>${esc(usDate(now, {weekday: 'long', month: 'long', day: 'numeric'}))}</span>` : '',
     w ? `<span>${icon(weatherIcon(w.state))}${w.temperature != null ? `<b class="num">${whole(w.temperature)}°</b>` : ''}${esc(weatherLabel(w.state))}</span>` : '',
     alarm ? `<span aria-label="Next alarm ${esc(alarm)}">${icon('bell')}<b class="num">${esc(alarm)}</b></span>` : '',
   ].join('');
@@ -122,7 +122,7 @@ export function clockCard(ctx) {
         ${picks}
       </section>
       ${edit ? `<section class="card" data-key="saver-opts">
-        <div class="card-h"><h3>${esc(SAVER_NAMES[edit])} Options</h3></div>
+        <div class="card-h"><h3>${esc(SAVER_NAMES[edit])} options</h3></div>
         ${edit === 'clock' ? nightClockRows(ctx) : saverRows(ctx, edit, sv.looks[edit])}
       </section>` : ''}
       <section class="card" data-key="saver-rules">
@@ -132,7 +132,7 @@ export function clockCard(ctx) {
         ${sv.rules.length ? '<p class="set-note">If you close it early, it comes back after 5 minutes without a tap.</p>' : ''}
       </section>
       <section class="card">
-        <div class="card-h"><h3>General Settings</h3></div>
+        <div class="card-h"><h3>General settings</h3></div>
         <p class="set-note">For every screen saver.</p>
         <div class="set-row"><div><b>Start by itself</b><span>${idle}</span></div>
           <div class="seg">${CLOCK_IDLE.map(v => `<button data-act="clock-set" data-k="idle" data-v="${v}" aria-pressed="${c.idle === v}">${idleWords(v)}</button>`).join('')}</div></div>
@@ -183,6 +183,11 @@ function saverRows(ctx, k, l) {
         <div class="set-row"><div><b>Photo blur</b><span>${{clear: 'None · the photo as it is', weak: 'A light blur', medium: 'A medium blur', strong: 'A strong blur · only colors and shapes'}[l.photoLook]}</span></div>
           <div class="seg">${[['clear', 'None'], ['weak', 'Weak'], ['medium', 'Medium'], ['strong', 'Strong']].map(([v, n]) => `<button ${set('photoLook', v)} aria-pressed="${l.photoLook === v}">${n}</button>`).join('')}</div></div>`
       : `<div class="set-row"><div><b>Photo</b><span>None yet · without one, a deep wash of the accent color</span></div><label class="chip">${icon('upload')}Upload a photo<input type="file" accept="image/*" data-clock-photo="custom" hidden></label></div>`}
+        ${l.video ? `<div class="set-row"><div><b>Video <span class="sv-exp">Experimental</span></b><span>Loops behind the clock${l.photo ? ' · in place of the photo' : ''}${ctx.motion?.mode === 'static' || ctx.motion?.mode === 'off' ? ' · holds still while motion is off' : ''}</span></div><button class="chip" data-act="saver-video-clear">Clear video</button></div>
+        <div class="set-row"><div><b>Video sound</b><span>${l.videoSound ? 'On · the video plays its sound' : 'Off · the video plays silently'}</span></div>
+          <div class="seg"><button ${set('videoSound', false)} aria-pressed="${!l.videoSound}">Off</button><button ${set('videoSound', true)} aria-pressed="${l.videoSound}">On</button></div></div>`
+      : `<div class="set-row"><div><b>Video <span class="sv-exp">Experimental</span></b><span>A short video that loops behind the clock · MP4 or WebM, up to ${SAVER_VIDEO_SECONDS} seconds and 16 MB</span></div><label class="chip">${icon('upload')}Upload a video<input type="file" accept="video/mp4,video/webm,video/quicktime" data-saver-video hidden></label></div>`}
+        <p class="set-note">The video is experimental, and not recommended for older or slower tablets: playing it all night takes much more power than a photo, and a weak tablet can run warm or stutter.</p>
         <div class="set-row"><div><b>Accent color</b><span>${TONE_NAMES[l.accent]} · on the date, the icons and the minute hand</span></div>
           <div class="sv-swatches" role="group" aria-label="Accent color">${CUSTOM_ACCENTS.map(v => `<button ${set('accent', v)} aria-pressed="${l.accent === v}" aria-label="${TONE_NAMES[v]}" style="--sw:${ACCENT_SWATCH[v]}"><i></i></button>`).join('')}</div></div>`;
   return own + timeRows(l, SAVER_FACES[k], set, ctx.motion);

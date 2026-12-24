@@ -12,6 +12,8 @@ import {carList} from './cars.js';
 import {attachPtz} from './ptz.js';
 import {fxResolver} from './lightfx.js';
 import {laundryDevices} from './laundry.js';
+import {remoteIndex, remoteFor} from './remote.js';
+import {usDate} from './time.js';
 
 const UNAVAILABLE = new Set(['unavailable', 'unknown']);
 const COLOR_MODES = new Set(['hs', 'xy', 'rgb', 'rgbw', 'rgbww', 'color_temp']);
@@ -58,6 +60,10 @@ export function hvacActivity(mode, a = {}) {
   const heat = /heatpump|auxheat|emergency|heat_?\d|furnace/i.test(eq), cool = /compcool|cool_?\d|compressor_?cool/i.test(eq);
   return heat === cool ? null : heat ? 'heat' : 'cool';
 }
+/** Air-quality device classes (GitHub #23): a room's own sensors of these are lines in its panel, and graphs in its sensor history. */
+export const AIR_CLASSES = new Set(['carbon_dioxide', 'pm25', 'pm10', 'pm1', 'volatile_organic_compounds', 'volatile_organic_compounds_parts', 'aqi', 'nitrogen_dioxide', 'ozone']);
+/** What an air reading is called on its own: "CO₂ 620 ppm". */
+export const AIR_SHORT = {carbon_dioxide: 'CO₂', pm25: 'PM2.5', pm10: 'PM10', pm1: 'PM1', volatile_organic_compounds: 'VOC', volatile_organic_compounds_parts: 'VOC', aqi: 'AQI', nitrogen_dioxide: 'NO₂', ozone: 'O₃'};
 const NOT_ROOM_SENSOR = /fridge|freezer|refrigerator|cooler|oven|cpu|battery|processor|chip|probe|water|pool|soil|aquarium|tank|nozzle|extruder|hotend|_bed_temp|target_temp|box_temp|body_temp/i;
 /** Outdoor-sounding names stay out too, unless the sensor was put in the room by itself (a helper, not a device's own reading). */
 const OUTDOOR_SENSOR = /outdoor|outside|weather/i;
@@ -157,7 +163,7 @@ export function buildModel(ha, opts = {}) {
     picture: typeof a.picture === 'string' && a.picture ? a.picture : null,
     // Renamed areas keep their original id ("office" → "Library"); entity names often still use it.
     names: [...new Set([a.name, idToName(a.area_id), ...(a.aliases || [])])],
-    lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {},
+    lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {}, air: [],
   };
 
   const entities = {}, shortcuts = [], deviceButtons = [], media = [], groups = [], mediaAll = [];
@@ -187,10 +193,15 @@ export function buildModel(ha, opts = {}) {
     const base = {id, domain, name, fullName, room: room ? roomId : null, state: s.state, available: stateless ? s.state !== 'unavailable' : !UNAVAILABLE.has(s.state),
       platform: reg.platform || null, device: reg.device_id || null};
 
-    // A sensor added by hand is a line in its room's panel, as well as anything else it counts for.
-    if (byHand && room && (domain === 'sensor' || domain === 'binary_sensor')) {
+    // A sensor added by hand is a line in its room's panel, as well as anything else it counts for. So is a room's own air-quality sensor (3.1.2).
+    const air = domain === 'sensor' && AIR_CLASSES.has(a.device_class) && !unlisted && !cars.has(reg.device_id);
+    if ((byHand || air) && room && (domain === 'sensor' || domain === 'binary_sensor')) {
       extra[id] = {...base, kind: 'reading', deviceClass: a.device_class || null, ...readingText(s, units), icon: a.icon || null};
       room.readings.push(id);
+    }
+    if (air && room) {   // and its history graph: kind `u:<unit>`, as a car's readings are drawn
+      const v = num(s.state), off = v == null && UNAVAILABLE.has(s.state);
+      if (v != null || off) { sensors[id] = {id, room: roomId, kind: `u:${a.unit_of_measurement || ''}`, air: a.device_class, name, fullName, left: null, unit: a.unit_of_measurement || '', value: v, available: v != null}; room.air.push(id); }
     }
 
     // A car's thermostat, locks, windows, doors and warnings aren't the house's. Kept apart, unless someone put one in a room by hand.
@@ -302,7 +313,7 @@ export function buildModel(ha, opts = {}) {
       item = {...base, kind: 'todo', left: num(s.state), features: a.supported_features || 0};
       todos.push(id);
     } else if (domain === 'calendar') {
-      calendars.push({id, name: a.friendly_name || id});
+      calendars.push({id, name: a.friendly_name || id, features: a.supported_features || 0});
       continue;
     } else if (domain === 'sensor' && room && a.device_class === 'timestamp' && /next_alarm/.test(id)) {
       room.alarms.push(id);
@@ -378,6 +389,9 @@ export function buildModel(ha, opts = {}) {
     const e = entities[playerOf[id] || id], v = entities[playerOf[from] || from];
     if (e?.kind === 'media' && v?.kind === 'media' && e !== v) e.volumeFrom = v.id;
   }
+  // A remote for each TV or streaming box that has one (remote.js, GitHub #10): the arrows, OK, Back and Home in its popup.
+  const remotes = remoteIndex(registry, ha.states || {});
+  for (const e of Object.values(entities)) if (e.kind === 'media') e.remote = remoteFor(e.id, registry, remotes);
   // Washers and dryers (laundry.js): their Power switch's tile shows the cycle, and comes into its room by itself.
   const laundry = laundryDevices(ha.states || {}, registry, devices, id => entities[id]?.room || null, opts.now || Date.now());
   for (const a of laundry) {
@@ -496,7 +510,7 @@ export function readingText(s, units = {}) {
   return {text: cleanState(s.state, a.device_class), lit: false};
 }
 const cleanState = (v, cls) => {
-  if (cls === 'timestamp' && Date.parse(v)) return new Date(v).toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'});
+  if (cls === 'timestamp' && Date.parse(v)) return usDate(new Date(v), {weekday: 'short', month: 'short', day: 'numeric'});
   return String(v).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase()).slice(0, 80);
 };
 

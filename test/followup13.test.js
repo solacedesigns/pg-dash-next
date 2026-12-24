@@ -9,7 +9,7 @@ import {proposePreset, quickPatch, quickTap, quickGroups, quickShortcuts, roomSh
 import {exportSettings, readSettings, planImport} from '../src/core/transfer.js';
 import {playerOrder, renderMedia} from '../src/ui/media.js';
 import {renderClimate} from '../src/ui/climate.js';
-import {renderTasks} from '../src/ui/tasks.js';
+import {renderTasks} from '../src/ui/family.js';
 import {renderSetup} from '../src/ui/setup.js';
 import {allSettings} from './settings-pages.js';
 
@@ -23,7 +23,7 @@ const keys = p => quickGroups(p, m).map(g => g.key);
 
 test('each preset suggests its pages and rooms', () => {
   const all = Object.keys(m.rooms);
-  for (const [key, services, want] of [['house', SERVICES, all], ['bedroom', SERVICES, all], ['kid', ['climate', 'calendar', 'tasks'], ['sams_room']], ['guest', ['media'], ['sams_room']]]) {
+  for (const [key, services, want] of [['house', SERVICES, all], ['bedroom', SERVICES, all], ['kid', ['climate', 'weather', 'calendar', 'tasks'], ['sams_room']], ['guest', ['media'], ['sams_room']]]) {
     const p = normalizeProfile(proposePreset(prof('sams_room'), key, m));
     assert.deepEqual([p.preset, p.services, rooms(p)], [key, services, want], key);
   }
@@ -42,7 +42,7 @@ test('room presets offer the Home room’s shortcuts, but never replace ones alr
 
 test('Kids’ Room has Media when its room has a speaker or TV, with that room’s players only', () => {
   const p = normalizeProfile(proposePreset(prof('den'), 'kid', m)), inDen = m.players.filter(id => m.entities[id].room === 'den');
-  assert.deepEqual(p.services, ['climate', 'media', 'calendar', 'tasks']);
+  assert.deepEqual(p.services, ['climate', 'weather', 'media', 'calendar', 'tasks']);
   assert.ok(inDen.length);
   assert.deepEqual(playerOrder(m, p).map(e => e.id).sort(), [...inDen].sort());
   assert.deepEqual(quickGroups(p, m).find(g => g.key === 'players').items.map(i => i.id).sort(), [...inDen].sort());
@@ -111,7 +111,8 @@ test('rooms apply to Rooms, Climate and Media alike', () => {
 test('thermostats and to-do lists can be hidden', () => {
   let p = quickTap(prof('kitchen'), m, 'item', {sec: 'thermostats', id: 'climate.upstairs'});
   assert.doesNotMatch(renderClimate({m, p, weather: null, arrange: null}), /data-key="ts-/);
-  const tasks = x => renderTasks({m, p: x, now: new Date(), todo: {}});
+  // Family (3.1.0, was Tasks): a list called Chores is the chores card, so here it's turned off to stay an ordinary list.
+  const tasks = x => renderTasks({m, p: {...x, choresList: 'off'}, now: new Date(), todo: {}, states: {}});
   p = quickTap(p, m, 'item', {sec: 'todos', id: 'todo.groceries'});
   assert.match(tasks(p), /Chores/); assert.doesNotMatch(tasks(p), /Groceries/);
   assert.match(tasks(quickTap(p, m, 'item', {sec: 'todos', id: 'todo.chores'})), /No to-do lists are on for this display/);
@@ -134,7 +135,7 @@ test('switching presets changes pages and rooms only, and nothing until it is sa
 test('hiding the Default Page falls back to Home, the review says so, and the choice returns with the page', () => {
   const mine = prof('kitchen', {defaultPage: 'security'}), draft = proposePreset(mine, 'guest', m);
   assert.deepEqual([startPage(mine), startPage(draft), draft.defaultPage], ['security', 'home', 'security']);
-  assert.match(renderSetup(withDraft({...startQuick(mine), step: 'review', preset: 'guest'}, mine, m), {m, p: mine}), /Security is this display’s Default Page\. While it’s off, Home opens instead/);
+  assert.match(renderSetup(withDraft({...startQuick(mine), step: 'review', preset: 'guest'}, mine, m), {m, p: mine}), /Security is this display’s default page\. While it’s off, Home opens instead/);
   assert.equal(startPage(proposePreset(draft, 'house', m)), 'security');
 });
 
@@ -143,13 +144,13 @@ test('a new display ends with Quick Setup; one already in use does not, and find
   let x = ['android', 'tablet', 'medium', 'sams_room'].reduce(setupPick, {...startSetup(fresh, {rooms: m.rooms}), deviceName: 'Sam’s tablet', step: 'os'});
   assert.equal(x.step, 'preset');
   assert.equal(setupMove(x, 1), x, 'a preset is needed');
-  assert.match(renderSetup(x, {m, p: fresh}), /Whole Home[\s\S]*Bedroom[\s\S]*Kids’ Room[\s\S]*Climate, Calendar and Tasks, for Sam.{1,6}s Room only[\s\S]*Guest/);
+  assert.match(renderSetup(x, {m, p: fresh}), /Whole Home[\s\S]*Bedroom[\s\S]*Kids’ Room[\s\S]*Climate, Calendar and Family, for Sam.{1,6}s Room only[\s\S]*Guest/);
   x = withDraft(setupPick(x, 'kid'), fresh, m);
   assert.ok(setupIsLast(x) && setupDone(x));
   assert.match(renderSetup(x, {m, p: fresh}), /Review Kids’ Room[\s\S]*Finish</);
   // Back and forward keeps what was adjusted; another preset or Home room starts a new suggestion.
   const tapped = {...x, draft: quickTap(x.draft, m, 'page', {id: 'media'})}, back = setupMove(tapped, -1);
-  assert.deepEqual(withDraft(setupPick(back, 'kid'), fresh, m).draft.services, ['climate', 'media', 'calendar', 'tasks']);
+  assert.deepEqual(withDraft(setupPick(back, 'kid'), fresh, m).draft.services, ['climate', 'weather', 'media', 'calendar', 'tasks']);
   assert.deepEqual(withDraft(setupPick(back, 'guest'), fresh, m).draft.services, ['media']);
   const moved = withDraft(setupMove(setupPick({...tapped, step: 'room'}, 'kitchen'), 1), fresh, m);
   assert.deepEqual([moved.step, rooms(moved.draft)], ['review', ['kitchen']]);
@@ -176,7 +177,7 @@ test('two displays keep different presets, after a reload and through Home Assis
   const a = await open(A); await a.save({...a.current(() => 'one'), room: 'sams_room', ...quickPatch(proposePreset(prof('sams_room'), 'kid', m))});
   const b = await open(B); await b.save({...b.current(() => 'two'), room: 'kitchen', ...quickPatch(quickTap(proposePreset(prof('kitchen'), 'house', m), m, 'room', {id: 'shed'}))});
   const [a2, b2] = [(await open(A)).current(), (await open(B)).current()];
-  assert.deepEqual([a2.id, a2.preset, a2.services, a2.rooms], ['one', 'kid', ['climate', 'calendar', 'tasks'], []]);
+  assert.deepEqual([a2.id, a2.preset, a2.services, a2.rooms], ['one', 'kid', ['climate', 'weather', 'calendar', 'tasks'], []]);
   assert.deepEqual([b2.id, b2.preset, b2.services, b2.roomsOff], ['two', 'house', SERVICES, ['shed']]);
 });
 

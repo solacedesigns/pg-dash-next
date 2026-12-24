@@ -3,7 +3,8 @@
 // and holds are PG Dash's own: a light is a `data-tile` like every device tile, anything else names an existing action and menu.
 import {icon} from './icons.js';
 import {esc, entityIcon, glowOf, menuSwitch} from './html.js';
-import {clockParts, greetingFor, whenText, timeText, agoText, alarmWhen, untilText} from '../core/time.js';
+import {swActive, swElapsed, swText} from '../core/stopwatch.js';
+import {clockParts, greetingFor, whenText, timeText, agoText, alarmWhen, untilText, usDate} from '../core/time.js';
 import {weatherIcon, weatherLabel, setpointText, coverStatus, fanStatus, speedLabel, avatar, primaryName, shortcutButton, thermostatName, alarmFor, roomDeviceIds} from './home.js';
 import {shownClimate} from '../core/units.js';
 import {fanStep, helperChange, alarmModes, volumeControl, volumePlayer} from '../core/actions.js';
@@ -19,8 +20,9 @@ import {timerLeft, leftText, TIMER_PRESETS} from '../core/timers.js';
 import {alarmsComing} from '../core/alarms.js';
 import {laundryText} from '../core/laundry.js';
 import {shortcutItem} from '../core/lightfx.js';
+import {haTileView, haMenuRows} from './hacards.js';
 import {roomOf} from '../core/spaces.js';
-import {CARD_REG, cardOf, cardSizes, cardExists, addChoices, startScreens, isSingle, HELPER_WORDS} from '../core/cardreg.js';
+import {CARD_REG, cardOf, cardSizes, cardExists, addChoices, withHaNew, startScreens, isSingle, HELPER_WORDS} from '../core/cardreg.js';
 import {tilesOn, tileLayout, screensFor, cleanTiles, TILE_SIZE_NAMES} from '../core/tileset.js';
 import {analogFace} from './analog.js';
 import {shownTiles, suggestSwap, tileFits, packTiles, dimAxis, tilesFit} from '../core/tiles.js';
@@ -64,9 +66,11 @@ function dayArc(ctx) {
 const tlHour = (ctx, at) => { const hr = new Date(at).getHours(); return ctx.use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
 /** Running timers and appliances as small pills (the clock's), with a countdown that ticks by itself (data-end). */
 function watchPills(ctx, max) {
-  const run = watchingNow(ctx).filter(w => w.state === 'running' || w.state === 'paused');
+  const run = watchingNow(ctx).filter(w => w.state === 'running' || w.state === 'paused'), sw = ctx.sw;
+  // The stopwatch too (3.1.0), while it runs or holds a time: it counts up by itself (data-sw-from).
+  if (swActive(sw)) run.push({open: 'sw-open', id: '', key: 'sw', icon: 'stopwatch', name: 'Stopwatch', text: swText(swElapsed(sw, +ctx.now)), from: sw.run ? sw.run - sw.acc : 0});
   if (!run.length) return '';
-  const pill = w => `<button class="tt-pill" data-act="${w.open}" data-id="${esc(w.id)}" data-key="tp-${esc(w.key)}">${icon(w.icon)}${esc(w.name)} <b class="num"${w.endsAt && w.state === 'running' ? ` data-end="${w.endsAt}"` : ''}>${esc(w.text)}</b></button>`;
+  const pill = w => w.key === 'sw' ? `<button class="tt-pill" data-act="sw-open" data-key="tp-sw">${icon('stopwatch')}Stopwatch <b class="num"${w.from ? ` data-sw-from="${w.from}"` : ''}>${esc(w.text)}</b></button>` : `<button class="tt-pill" data-act="${w.open}" data-id="${esc(w.id)}" data-key="tp-${esc(w.key)}">${icon(w.icon)}${esc(w.name)} <b class="num"${w.endsAt && w.state === 'running' ? ` data-end="${w.endsAt}"` : ''}>${esc(w.text)}</b></button>`;
   return `<div class="tt-pills">${run.slice(0, max).map(pill).join('')}${run.length > max ? `<span class="tt-pill">+${run.length - max}</span>` : ''}</div>`;
 }
 
@@ -93,12 +97,12 @@ export const TILE_VIEWS = {
       body: `${tlHd('music', 'Now Playing')}<div><div class="tt-n tt-clip">${esc(active ? a.media_title : 'Nothing playing')}</div>${active && a.media_artist ? `<div class="tt-s">${esc(a.media_artist)}</div>` : ''}</div>`};
   },
   clock: (ctx, id, z) => {
-    const c = clockParts(ctx.now, ctx.use24), date = ctx.now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
+    const c = clockParts(ctx.now, ctx.use24), date = usDate(ctx.now, {weekday: 'long', month: 'long', day: 'numeric'});
     const alarm = z === 'l' || z === 'w' ? alarmLines(ctx, z === 'l' ? 3 : 1) : '';
     const t = cleanTiles(ctx.p.tiles), look = t.clock, secs = t.clockSec && ctx.motion?.mode === 'on', label = `${c.time}${c.ampm ? ` ${c.ampm}` : ''}, ${date}`;
-    const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? (look === 'digital' ? 2 : 1) : 0);
+    const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? 1 : 0);
     const greet = `${alarm}<div><div class="tt-greet">${esc(greetingFor(ctx.now.getHours(), primaryName(ctx)))}</div><div class="tt-s">${esc(date)}</div></div>`;
-    // Beside a dial or the stacked numbers on a wide tile, there's room for the date, one alarm and one pill.
+    // Beside a dial, the stacked numbers or the one-line time on a wide tile, there's room for the date, one alarm and one pill.
     const side = `<div class="tt-clk-side"><div class="tt-s">${esc(date)}</div>${alarm}${pills}</div>`;
     if (look !== 'digital' && look !== 'stacked') {   // a dial; Bolt is too small to read on a small tile, so it gets the plain dial there
       const lk = look === 'character' && z === 's' ? 'plain' : look;
@@ -108,8 +112,10 @@ export const TILE_VIEWS = {
     const sec = secs ? `<span class="tt-sec" data-tsec>:${String(ctx.now.getSeconds()).padStart(2, '0')}</span>` : '';
     const [hh, mm] = c.time.split(':');
     if (look === 'stacked') return {cls: 'clk tt-stk', label, body: `${dayArc(ctx)}<div class="tt-clock tt-stack num"><span>${hh}</span><span>${mm}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</span></div>${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
+    // Wide: the time beside its side column, as the stacked numbers have it. Under the time, the date, alarm and pills were cut off.
+    if (z === 'w') return {cls: 'clk tt-dw', label, body: `${dayArc(ctx)}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>${side}`};
     return {cls: 'clk', label, body: `${dayArc(ctx)}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
-      ${z === 'l' ? greet : z === 'w' ? `<div class="tt-s">${esc(date)}</div>${alarm}` : ''}
+      ${z === 'l' ? greet : ''}
       ${pills}`};
   },
   status: (ctx, id, z) => {
@@ -157,7 +163,7 @@ export const TILE_VIEWS = {
       <div><div class="tt-v num">${tlR(c.current)}°</div><div class="tt-s">${esc(say)}${z === 'w' && c.humidity != null ? ` · ${tlR(c.humidity)}% humidity` : ''}</div></div>`};
   },
   reading: (ctx, id, z) => {
-    const s = ctx.m.sensors?.[id] || ctx.m.readings?.[id];
+    const s = (ctx.m.sensors?.[id]?.air && ctx.m.readings?.[id]) || ctx.m.sensors?.[id] || ctx.m.readings?.[id];   // an air reading: its text, in its unit
     if (!s) return null;
     const v = s.kind === 'reading' ? s.text : s.value != null ? `${tlR(s.value)}${s.kind === 'humidity' ? '%' : '°'}` : '–', name = tlName(ctx, id, s.name);
     return {cls: '', label: `${name}: ${v}`, body: `${tlHd(s.kind === 'humidity' ? 'droplet' : 'thermo', name)}<div><div class="tt-v num">${esc(v ?? '–')}</div><div class="tt-s">${esc(ctx.m.rooms[s.room]?.name || (s.available === false ? 'Offline' : ''))}</div></div>`};
@@ -303,9 +309,13 @@ export const TILE_VIEWS = {
     const ids = roomDeviceIds(ctx, rid), lit = ids.filter(x => ctx.m.entities[x]?.kind === 'light' && ctx.m.entities[x].on && !ctx.m.entities[x].members).length, name = tlName(ctx, id, R.name);
     const t = R.temperature, hum = R.humidity, scenes = (R.scenes || []).filter(x => ctx.m.entities[x]).slice(0, z === 'l' ? 4 : 2);
     const off = lit ? `<button class="tt-pill" data-act="room-off" data-room="${esc(rid)}">${icon('power')}All off</button>` : '';
-    return {cls: 'tt-room', label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}°` : ''}`, body: `${roomGlow(ctx, ids)}${tlHd('sofa', name)}
+    // A bigger tile does more (GitHub #19, 3.1.0): Wide adds a chip for each light that's on (a tap turns it off), Large one for every
+    // light, fan and switch in the room (a tap toggles it). Chips that don't fit wrap out of sight, whole.
+    const devs = z === 's' ? [] : ids.map(x => ctx.m.entities[x]).filter(e => e?.available && !e.members && (z === 'l' ? ['light', 'fan', 'switch'].includes(e.kind) : e.kind === 'light' && e.on));
+    const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}${esc(e.name)}</button>`;
+    return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}°` : ''}`, body: `${roomGlow(ctx, ids)}${tlHd('sofa', name)}
       <div>${t != null ? `<div class="tt-v num">${tlR(t)}°${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
-      ${z !== 's' ? `<div class="tt-chips">${off}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}">${esc(ctx.m.entities[x].name)}</button>`).join('')}</div>` : ''}</div>`};
+      ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}">${esc(ctx.m.entities[x].name)}</button>`).join('')}</div>` : ''}</div>`};
   },
   people: ctx => {
     const ps = ctx.m.people, home = ps.filter(x => x.home).length;
@@ -318,7 +328,7 @@ export const TILE_VIEWS = {
     return {cls: '', label: `${name}: ${x.label}`, body: `${tlHd('people', name)}<div class="tt-row tt-bot">${avatar(x, ctx.hassUrl)}<div class="tt-grow"><div class="tt-n tt-clip">${esc(x.where || (x.home ? 'Home' : x.label))}</div>${x.battery != null ? `<div class="tt-s">Phone ${tlR(x.battery)}%</div>` : ''}</div></div>`};
   },
   agenda: (ctx, id, z) => {
-    const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, z === 'l' ? 5 : z === 'w' ? 2 : 1);
+    const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, 8);   // as many as the tile has room for (CSS keeps the whole rows)
     return {cls: 'tt-ag', label: evs.length ? `Up next: ${evs[0].title}, ${whenText(evs[0], ctx.now, ctx.use24)}` : 'Up next: nothing', body: `${evs[0] ? tlBg(ctx, 'tt-wash', `--c:${evs[0].color}`) : ''}${tlHd('calendar', 'Up next')}
       <div class="tt-evs">${evs.length ? evs.map(e => `<div class="tt-ev" style="--c:${esc(e.color)}"><span>${esc(e.title)}</span><em>${esc(whenText(e, ctx.now, ctx.use24))}</em></div>`).join('') : '<div class="tt-s">Nothing on the calendar this week</div>'}</div>`};
   },
@@ -326,7 +336,7 @@ export const TILE_VIEWS = {
     const d = ctx.now, y = d.getFullYear(), mo = d.getMonth(), lead = new Date(y, mo, 1).getDay(), len = new Date(y, mo + 1, 0).getDate();
     const dots = day => [...new Set((ctx.events || []).filter(e => { const s = new Date(e.start); return s.getFullYear() === y && s.getMonth() === mo && s.getDate() === day; }).map(e => e.color))].slice(0, 3);
     const cells = [...Array(lead).fill('<i></i>'), ...Array.from({length: len}, (_, i) => `<i class="${i + 1 === d.getDate() ? 'td' : ''}"><b>${i + 1}</b><u>${dots(i + 1).map(c => `<s style="background:${esc(c)}"></s>`).join('')}</u></i>`)];
-    return {cls: 'tt-mon', label: `Calendar: ${d.toLocaleDateString('en-US', {month: 'long'})}`, body: `${tlHd('calendar', d.toLocaleDateString('en-US', {month: 'long', year: 'numeric'}))}<div class="tt-month">${'SMTWTFS'.split('').map(x => `<em>${x}</em>`).join('')}${cells.join('')}</div>`};
+    return {cls: 'tt-mon', label: `Calendar: ${usDate(d, {month: 'long'})}`, body: `${tlHd('calendar', usDate(d, {month: 'long', year: 'numeric'}))}<div class="tt-month">${'SMTWTFS'.split('').map(x => `<em>${x}</em>`).join('')}${cells.join('')}</div>`};
   },
   todo: (ctx, id, z) => {
     const e = ctx.m.entities[id];
@@ -360,6 +370,7 @@ export const TILE_VIEWS = {
       <div class="tt-row tt-bot"><div class="tt-grow"><div class="tt-n num"${w.endsAt && w.state === 'running' ? ` data-end="${w.endsAt}"` : ''}>${esc(w.text)}</div><div class="tt-s">${esc(w.sub || '')}</div></div>
       ${done ? `<button class="tt-rnd on" data-act="watch-got" data-id="${esc(w.key)}" aria-label="Got it, ${esc(w.name)}">${icon('check')}</button>` : ''}</div>`};
   },
+  hacard: (ctx, id) => haTileView(ctx, id),
   plain: (ctx, id) => {
     const e = ctx.m.entities[id];
     if (!e) return null;
@@ -373,7 +384,7 @@ export const TILE_VIEWS = {
 export function tileHtml(ctx, it, at, {came = false, preview = false} = {}) {
   const c = cardOf(it.card, ctx.m), arranging = ctx.arrange === 'tiles';
   if (!c || !cardExists(it.card, ctx)) return arranging ? `<div class="card tt tt-${it.size} tt-gone" data-move="${esc(at)}" data-key="tt-${esc(it.card)}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove">${icon('minus')}</span><div class="tt-s">Not available</div></div>` : '';
-  const view = (TILE_VIEWS[c.id] || TILE_VIEWS.plain)({...ctx, tileKey: it.card}, it.card, it.size);
+  const view = (TILE_VIEWS[c.id] || TILE_VIEWS.plain)({...ctx, tileKey: it.card, tileAt: at}, it.card, it.size);
   if (!view) return '';
   const key = `tt-${it.card}${preview ? '-pv' : ''}`;
   if (preview) return `<div class="card tt tt-${it.size} ${view.cls || ''}" style="${view.style || ''}" aria-hidden="true">${view.body}</div>`;
@@ -391,6 +402,7 @@ export function tileHtml(ctx, it, at, {came = false, preview = false} = {}) {
  */
 function tileTap(ctx, c, id) {
   const e = ctx.m.entities[id];
+  if (c.id === 'hacard') return '';   // its touches are the card's own
   if (c.id === 'weather') return `data-act="weather" data-id="${esc(ctx.weather?.entity?.id || '')}"`;
   if (c.id === 'lock') {
     const busy = e?.state === 'locking' || e?.state === 'unlocking', sure = !!e && e.available && !e.jammed && e.locked != null && !busy;
@@ -530,9 +542,10 @@ export function tileCardSheet(ctx, s) {
     month: row('data-act="nav" data-v="calendar"', 'calendar', 'Open the Calendar', ''),
     people: row('data-act="tiles-open" data-id="people"', 'people', 'Everyone', 'Where they are'),
     timers: row('data-act="timer-open"', 'clock', 'Start a timer', ''),
+    hacard: ctx.p.locked ? '' : haMenuRows(s.id, row),
     appliance: (a => (a?.status ? row(`data-act="state-history" data-id="${esc(a.status)}"`, 'clock', 'History', 'Its cycles, and when') + row(`data-act="more" data-id="${esc(a.status)}"`, 'settings', 'More settings', 'Home Assistant') : ''))((ctx.m.laundry || []).find(a => `wash.${a.id}` === s.id)),
   }[c?.id] || '';
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(c?.icon || 'grid')}</span><div><h2>${esc(c?.name || 'Card')}</h2><span>Card on Home</span></div>${close}</div>
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(c?.icon || 'grid')}</span><div><h2>${esc(c?.id === 'hacard' ? cardName(ctx, s.id) : c?.name || 'Card')}</h2><span>${c?.id === 'hacard' ? 'Home Assistant card on Home' : 'Card on Home'}</span></div>${close}</div>
     ${own ? `<div class="actions-list">${own}</div>` : ''}${c?.id === 'clock' && !ctx.p.locked ? `<div class="sect-t">Its look</div><div class="tt-clk-set">${clockTileRows(ctx)}</div>` : ''}`;
 }
 
@@ -561,12 +574,14 @@ export function tileAddSheet(ctx, s) {
 
 /** What's under the search box: what was found, a kind's cards, or the kinds with how many each has. Redrawn alone while typing. */
 export function tileAddList(ctx, s, now = tilesNow(ctx)) {
-  const groups = addChoices(ctx), seen = now.t.seen, q = (s.q || '').trim().toLowerCase();
+  const groups = s.change ? addChoices(ctx) : withHaNew(addChoices(ctx)), seen = now.t.seen, q = (s.q || '').trim().toLowerCase();
   const here = new Set((now.screens[s.to ?? s.screen ?? 0]?.items || []).map(x => x.card));
-  const pick = x => `<button class="pick${here.has(x.id) ? ' on' : ''}" ${here.has(x.id) ? 'disabled aria-disabled="true"' : `data-act="${s.change ? 'tile-change-do' : 'tile-add-card'}" data-id="${esc(x.id)}"`}><span class="ic">${icon(x.icon)}</span><span><b>${esc(x.name)}</b><small>${esc(here.has(x.id) ? 'Already on this screen' : x.sub || '')}</small></span></button>`;
+  const pick = x => `<button class="pick${here.has(x.id) ? ' on' : ''}" ${here.has(x.id) ? 'disabled aria-disabled="true"' : `data-act="${x.id === 'ha~new' ? 'hacard-new' : s.change ? 'tile-change-do' : 'tile-add-card'}" data-id="${esc(x.id)}"`}><span class="ic">${icon(x.icon)}</span><span><b>${esc(x.name)}</b><small>${esc(here.has(x.id) ? 'Already on this screen' : x.sub || '')}</small></span></button>`;
   if (q) {
-    const hits = groups.flatMap(g => g.cards).filter(x => `${x.name} ${x.sub}`.toLowerCase().includes(q)).slice(0, 60);
-    return `<div class="picker">${hits.map(pick).join('') || '<p class="hint">Nothing by that name.</p>'}</div>`;
+    // By name, room or entity ID (3.1.0): `cover.` lists the covers, `open_outer` finds script.open_outer_door; every word must match.
+    const words = q.split(/\s+/), hay = x => `${x.name} ${x.sub || ''} ${x.id}`.toLowerCase();
+    const hits = groups.flatMap(g => g.cards).filter(x => words.every(w => hay(x).includes(w))).slice(0, 80);
+    return `<div class="picker">${hits.map(pick).join('') || '<p class="hint">Nothing by that name or ID.</p>'}</div>`;
   }
   if (s.kind) return `<div class="picker">${(groups.find(x => x.kind === s.kind)?.cards || []).map(pick).join('')}</div>`;
   const isNew = kind => !!seen && CARD_REG.filter(c => c.kind === kind).some(c => !seen.includes(c.id));
@@ -575,7 +590,7 @@ export function tileAddList(ctx, s, now = tilesNow(ctx)) {
 }
 
 function tilePlaceSheet(ctx, s, now, close) {
-  const c = cardOf(s.card, ctx.m), sizes = cardSizes(c, s.card, ctx).split(''), size = sizes.includes(s.size) ? s.size : sizes.includes('w') && c.id !== 'light' ? sizes[0] : sizes[0];
+  const c = cardOf(s.card, ctx.m), sizes = cardSizes(c, s.card, ctx).split(''), size = sizes.includes(s.size) ? s.size : c.id === 'hacard' ? 'l' : sizes[0];
   const to = s.to ?? s.screen ?? 0, scr = now.screens[to], tiles = (scr?.items || []).filter(x => cardExists(x.card, ctx)).map(x => [x.card, x.size, !!x.keep]);
   const fits = scr ? tileFits(tiles, s.card, size, now.grid) : true, swap = fits ? null : s.swap ?? suggestSwap(tiles, s.card, size, now.grid);
   const name = addChoices(ctx).flatMap(g => g.cards).find(x => x.id === s.card)?.name || c.name;
@@ -611,7 +626,7 @@ export function helperText(ctx, e) {
   if (e.num != null) return String(e.num);
   if (e.domain === 'input_datetime' && e.value) {
     const [d, t] = e.hasDate ? e.value.split(' ') : [null, e.value], [y, mo, da] = (d || '').split('-').map(Number), [h, mi] = (t || '').split(':').map(Number);
-    const day = d && y ? new Date(y, mo - 1, da).toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '';
+    const day = d && y ? usDate(new Date(y, mo - 1, da), {month: 'short', day: 'numeric'}) : '';
     const time = e.hasTime && t ? (ctx.use24 ? `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}` : `${h % 12 || 12}:${String(mi).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`) : '';
     return [day, time].filter(Boolean).join(', ') || e.value;
   }
@@ -738,6 +753,7 @@ export function classicAddSheet(ctx, hidden) {
       ${m.cameras.length ? row('data-act="home-cam-open"', 'camera', 'A camera', 'Which one Home shows') : ''}
       ${(m.mediaAll || m.players).length ? row('data-act="home-add"', 'speaker', 'A speaker or TV', 'This display’s players') : ''}
       ${row('data-act="add-sc"', 'grid', 'A shortcut', 'Scripts, scenes, lights & more')}
+      ${row('data-act="hacard-new"', 'layout', 'A Home Assistant card', 'Any Lovelace card, in YAML')}
       ${!m.rooms[p.room] ? row('data-act="space-add"', 'plus', 'A device to the Custom Home room', 'Lights, locks, doors & more') : row('data-act="set-open" data-v="find"', 'search', 'A device to the room card', 'Find a Device, then Move to another room')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
     </div>`;

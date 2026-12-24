@@ -23,14 +23,14 @@ We're looking at a richer family map built into PG Dash, using your existing Hom
 ## Next up
 
 - **Doorbell popup.** When someone rings, their picture appears over whatever is on the display, with buttons to talk back and unlock the door. It isn't built yet. On Kiosk Satellite displays, its own UniFi Protect support covers this for UniFi doorbells in the meantime.
-- **More languages, starting with Italian.** PG Dash's own text in Italian, with the aim of following the language set in your Home Assistant profile. It's in American English today; units and the clock format can already be set for each display. Other languages can follow the same way. Requested in [issue 9](https://github.com/power-geek-tech/pg-dash-next/issues/9).
+- **More languages, starting with Italian.** PG Dash's own text in Italian, with the aim of following the language set in your Home Assistant profile. It's in American English today; units and the clock format can already be set for each display. Other languages can follow the same way. Requested in [issue 9](https://github.com/power-geek-tech/pg-dash-next/issues/9). **Norwegian** is planned next, asked for in [issue 22](https://github.com/power-geek-tech/pg-dash-next/issues/22).
 
 ## Later
 
 Ideas without a date:
 
 - **A remote for TVs and streaming boxes.** A pad with arrows, OK, Home and Back, plus volume, for Apple TV, Roku, Fire TV and the others Home Assistant can control, so a phone or tablet can drive the TV. Suggested in [issue #10](https://github.com/power-geek-tech/pg-dash-next/issues/10).
-- **Tap a day for its full forecast.** Each day in the weather popup opens its own details, such as hour by hour, rain and wind. A Weather page of its own may follow. Suggested in [issue #10](https://github.com/power-geek-tech/pg-dash-next/issues/10).
+- **Tap a day for its full forecast.** Each day in the weather popup opens its own details, such as hour by hour, rain and wind. The Weather page itself came in 3.1.0; tapping a day for its details is still to come. Suggested in [issue #10](https://github.com/power-geek-tech/pg-dash-next/issues/10).
 - **Sensor tiles on Home.** Put any sensor's reading on Home as a tile. Today only door and window sensors can go there, on a Custom Home room card, plus one temperature sensor as the Inside tile. Other sensors show as a line in a room's popup.
 - **Whose task is it?** Tasks and chores with the person they belong to, and a kid's own chores on their Home page.
 - **Almost anything as a shortcut,** and more than one Home section you name and fill yourself (2.15.0 has the first: a Custom Home room).

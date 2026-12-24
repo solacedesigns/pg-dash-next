@@ -13,23 +13,23 @@ import {micState, muteMicCalls} from './core/voice.js';
 import {motionState} from './core/motion.js';
 import {resolveLayout} from './core/layout.js';
 import {PAGES, createProfileStore, CLIMATE_SC_MAX, CAM_SC_MAX, cachedProfile, startLook, defaultProfile, hasService, togglePage, enabledPages, orderedPages, startPage, namedPage, MOVING_SKINS, MODE_SKINS, SKINS, dockOf, dockOrder, syncedDevices} from './core/profiles.js';
-import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, helperChange, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
-  fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoToggleCalls, todoAddCalls, todoClearCalls,
+import {coverStopCalls, coverPositionCalls, coverTiltCalls, tapCalls, helperChange, brightnessCalls, kelvinCalls, fanSpeedCalls, roomOffCalls, mediaOffCalls, fixCalls, mediaCalls, setpointCalls, bumpSetpoint, dragSetpoint, hvacModeCalls,
+  fanModeCalls, lockCalls, coverCalls, sensitiveAction, alarmNeedsCode, volumeCalls, powerCalls, todoClearCalls,
   fanPresetCalls, fanOscillateCalls, fanDirectionCalls, colorCalls, effectCalls, presetCalls, volumeStepCalls, muteCalls, playMediaCalls,
   browseSources, shuffleCalls, repeatCalls, nextRepeat, seekCalls, stopCalls, mediaPickCalls, pauseAllCalls, volumeControl, volumePlayer} from './core/actions.js';
 import {phaseOf, isEvening, eventTimes} from './core/time.js';
 import {CSS} from './ui/styles.js';
 import {icon} from './ui/icons.js';
-import {esc, morph, hsToRgb, setData} from './ui/html.js';
+import {esc, morph, hsToRgb, setData, numberDock} from './ui/html.js';
 import {homeKind, homeArrangement, keepHidden} from './core/homelayout.js';
 import {createAttention, newAttention, seenAll} from './core/attention.js';
 import {groupable, joinCalls, unjoinCalls} from './core/groups.js';
 
 import {renderHome, renderNowPlayingHome, homeCardSheet, addBoxSheet, sourceSheet, homeCardName, colorFor, speedLabel, roomDeviceIds, hasCard, showsCard, homeCamId} from './ui/home.js';
 import {energyParts, energySeries, ENERGY_HOURS, ENERGY_REFRESH} from './core/energy.js';
-import {zoomPress, zoomOpen, zoomClose, zoomsHere} from './ui/zoom.js';
+import {zoomPress, zoomOpen, zoomClose, zoomsHere, ZOOM_IN_MS, ZOOM_OUT_MS} from './ui/zoom.js';
 import {renderTiles, tilesNow, tileGroup, withTileGroup, tileCardSheet, tileAddSheet, tileAddList, tilePopSheet, classicAddSheet, cardName, paintBlurs} from './ui/tiles.js';
-import {tilesOn, TILE_EDITS, tilesPatch, cleanTiles} from './core/tileset.js';
+import {tilesOn, TILE_EDITS, tilesPatch, cleanTiles, tileLayout} from './core/tileset.js';
 import {cardOf, startScreens, CARD_REG} from './core/cardreg.js';
 import {HOME_CARD_INFO} from './ui/cards.js';
 import {watchingNow, watchClearPatch} from './core/watching.js';
@@ -51,6 +51,8 @@ import {renderSetup} from './ui/setup.js';
 import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, lessonText, renderLesson} from './ui/lesson.js';
 import {roomOf, homeSpace, spaceNamePatch, spaceTogglePatch} from './core/spaces.js';
 import {spaceAddSheet, spaceAddList, spaceNameSheet} from './ui/spaces.js';
+import {haConfig, haCustomTag, haKey, haCardOf, haCardName, newHaId, MAX_HA_CARDS, haDashboards, haDashMessage, haDashCards, haCopyYaml} from './core/hacards.js';
+import {haEditSheet, haMenuSheet, haCopySheet} from './ui/hacards.js';
 import {findList, BROWSE_PAGE, foundSheet, pickRoomSheet, roomSensorSheet, contactSheet, moveInfo} from './ui/finder.js';
 import {displayUnits, shows24, weatherIn, convertTemp, shownClimate} from './core/units.js';
 import {isLockedAct, isLockedHold} from './core/lock.js';
@@ -60,19 +62,25 @@ import {hasDevice, detectDevice, screenPixels, uiScale, densityFor, startSetup, 
 import {quickPatch, quickTap, withDraft, shownRooms} from './core/quick.js';
 import {renderRooms} from './ui/rooms.js';
 import {renderClimate, dial, dialFrame, dialValue, climatePicker, thermostatCard} from './ui/climate.js';
-import {artworkSheet, renderMedia, pickPlayer, playerOrder, mmss, playerSheet} from './ui/media.js';
-import {renderSecurity, liveCameraCard} from './ui/security.js';
-import {renderCalendar, calDaySheet, calEventSheet} from './ui/calendar.js';
+import {artworkSheet, renderMedia, pickPlayer, playerOrder, mmss, playerSheet, remoteSheet} from './ui/media.js';
+import {renderSecurity, liveCameraCard, protectSheet} from './ui/security.js';
+import {protectPlan, protectChosen, cleanProtect, isSecureNow, sentText, PROTECT_ARM} from './core/protect.js';
+import {renderCalendar, calDaySheet, calEventSheet, calEditSheet, keyDay} from './ui/calendar.js';
+import {remoteCall} from './core/remote.js';
+import {calWritable, calCan, calDraft, draftOf, draftProblem, calCreateMsg, calUpdateMsg, calDeleteMsg, calError, CAL_CACHE_KEY, calCacheRead, calCacheText, calCacheKey, todoEvents, calPageShown} from './core/calextras.js';
 import {calRange, calStep, cleanCalView} from './core/calmonth.js';
-import {renderTasks} from './ui/tasks.js';
+import {renderTasks, famInfo, famItemSheet, famWhoSheet, choresSheet} from './ui/family.js';
+import {coinSound} from './ui/sound.js';
+import {TODO_NOTE, TODO_DUE_TIME, CHORES_AUTO_ID, ACTOR_MS, actorNow, cleanChore, cleanChores, choresAutomation, choresFrom, familyAddCalls, familyTickCalls, familyCommentCalls, familyRemoveCalls, coinSide} from './core/family.js';
 import {renderVehicles, carDetailsSheet, carMenuSheet, carRowMenuSheet, carPartMenuSheet, carMapSheet, carClimateSheet, carTiresSheet, carHistorySheet, carStartSheet, CAR_SAFETY} from './ui/vehicles.js';
 import {renderCovers, shadeRooms} from './ui/covers.js';
 import {homePlayers, homePlayersPatch, addPlayer} from './core/players.js';
 import {addPlayersSheet, addPlayersList, playerInfoSheet, homeRoomSheet, cameraPickSheet, homeCamSheet} from './ui/playerlist.js';
 import {playerPickerSheet, mediaPickSheet, groupSheet, browseSheet, volumeFromSheet, BROWSE_LIMIT} from './ui/player.js';
 import {browserInfo} from './core/browser.js';
-import {weatherSheet} from './ui/weather.js';
+import {weatherSheet, renderWeather, wxDaySheet} from './ui/weather.js';
 import {personSheet} from './ui/person.js';
+import {personRingDevices, allRingDevices, ringDefault, canRing, ringScriptReady, ringScriptOld, ringScript, ringCall, ringPhase, RING_SCRIPT_ID, RING_MAX_S} from './core/ringdevice.js';
 import {renderAlerts, issueMenuSheet, ignoredSheet, haPageSheet} from './ui/alerts.js';
 import {HA_INFO_MESSAGES, haInfoRows} from './core/hainfo.js';
 import {renderPhoneHome, moreSheet} from './ui/phone.js';
@@ -84,19 +92,19 @@ import {createBacklight} from './core/backlight.js';
 import {clockFace, clockControls, clockPicker, clockActionItems, clockLook} from './ui/clock.js';
 import {secondsDelay} from './ui/analog.js';
 import {saverBg, saverFace, saverLook, lookOf} from './ui/savers.js';
-import {SHOWN_SAVERS, saverDue, saverPatch, saverClock} from './core/saver.js';
+import {SHOWN_SAVERS, saverDue, saverPatch, saverClock, SAVER_VIDEO_MAX, SAVER_VIDEO_SECONDS, saverVideoName} from './core/saver.js';
 import {pgMenuSheet, pgPicker, pgLabel, pgButton} from './ui/pgbutton.js';
-import {lightsOn, lightsOnSheet, lightsOnMenu, lightMonPicker} from './ui/house.js';
+import {lightsOn, lightsOnSheet, lightsOnMenu, lightMonPicker, secureOn, secureOnSheet, secureOnMenu} from './ui/house.js';
 import {pgFromPick} from './core/pgbutton.js';
 import {tickerCals, tickerEvents, tickerShift, TICKER_STEP, TICKER_SPEED} from './core/ticker.js';
 import {tickerHtml} from './ui/ticker.js';
 import {phoneNav, navIndicator, backStep, backDepth, backLevel} from './core/phone.js';
 import {vehicleDevices} from './core/vehicles.js';
 import {renderSports, teamSheet, teamMenuSheet} from './ui/sports.js';
-import {renderAnnounce, annPickSheet, annPickList, annSpeakerSheet, annGroupSheet} from './ui/announce.js';
+import {renderAnnounce, annPickSheet, annPickList, annSpeakerSheet, annGroupSheet, annVoiceSheet} from './ui/announce.js';
 import {alarmsSheet} from './ui/alarms.js';
-import {cleanAlarm, alarmRings, alarmAutoId, alarmAutomation, alarmEntity, alarmOn, alarmTime, alarmPlaces} from './core/alarms.js';
-import {hasAnnounce, micSupport, readInfo, recType, choiceTargets, annError, annSentLine, annShown, withAllPlayers} from './core/announce.js';
+import {cleanAlarm, alarmRings, alarmAutoId, alarmAutomation, alarmEntity, alarmOn, alarmTime, alarmPlaces, alarmSays, alarmSoundName, alarmSoundId, mediaDir, ALARM_REC_MAX} from './core/alarms.js';
+import {hasAnnounce, micSupport, readInfo, recType, choiceTargets, annError, annSentLine, annShown, withAllPlayers, VOICE_SAMPLE, cleanVoice, voiceData, readEngines, readVoices, voiceSpot} from './core/announce.js';
 import {allTeams} from './core/sports.js';
 import {carDetailRows, carSections, carCardPatch, carControls, carStartCall, carStartOpts, carRunning} from './core/cars.js';
 import {defaultSensor, roomSensors, hiddenRoomSensors, historyMessage, parseHistory, downsample, rangeHours, pointAt} from './core/history.js';
@@ -104,7 +112,8 @@ import {historySheet, readoutText} from './ui/history.js';
 import {stateKind, stateHistoryMessage, logbookMessage, parseStateRows, whoDid} from './core/statehistory.js';
 import {stateHistorySheet} from './ui/statehistory.js';
 import {timerList, helperCalls, helperStart, leftText, timerTarget} from './core/timers.js';
-import {timerSheet} from './ui/timers.js';
+import {timerSheet, stopwatchSheet} from './ui/timers.js';
+import {cleanStopwatch, swToggle, swLap, swReset, swText, SW_KEY} from './core/stopwatch.js';
 import {createScene} from './ui/synthwave-scene.js';
 import {createSky} from './ui/skyscape.js';
 import {createThemeFiles, FILE_SKINS, OVER_FLAT_SKINS, themeFull} from './core/themefile.js';
@@ -118,9 +127,10 @@ const MODEL_SETTINGS = ['hidden', 'vehicleKinds', 'volumeFrom', 'mediaAdded', 'a
 const HOLD_MS = 480;
 const PRESS_MS = 180;   // a finger down this long is holding, not tapping: what's under it starts to sink in
 const IDLE_CHECK_MS = 5000;          // how often to check whether it's time to return to the default page (profile.idleHome seconds after the last tap)
+const PROTECT_CHECK_MS = 45000;      // Protect This House looks again this long after sending, and names what isn't secure yet
 const CLOCK_CONTROLS_MS = 6000;      // Clock Mode's buttons stay this long after a tap
 const HOLD_AGAIN_MS = 20000;         // how often a hold on Kiosk Satellite's screensaver is renewed
-const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles, sports: renderSports, covers: renderCovers, announce: renderAnnounce};
+const VIEWS = {alerts: renderAlerts, rooms: renderRooms, climate: renderClimate, weather: renderWeather, media: renderMedia, security: renderSecurity, calendar: renderCalendar, tasks: renderTasks, vehicles: renderVehicles, sports: renderSports, covers: renderCovers, announce: renderAnnounce};
 const REFRESH_MS = 1000;
 const HEALTH_MS = 30000;             // device health is re-read at least this often (so a grace period can run out)…
 const HEALTH_MIN_MS = 5000;          // …and at most this often while Home Assistant's states keep changing
@@ -182,6 +192,19 @@ async function blurPhoto(src, share) {
   } catch { return null; }
 }
 
+/** How long a chosen video runs, read from the file on this device; 0 when the browser can't tell (then only the size limit applies). */
+function videoSeconds(file) {
+  return new Promise(ok => {
+    const v = document.createElement('video'), url = URL.createObjectURL(file);
+    let t = 0;
+    const done = d => { if (t === null) return; clearTimeout(t); t = null; URL.revokeObjectURL(url); ok(Number.isFinite(d) ? d : 0); };
+    v.preload = 'metadata'; v.muted = true;
+    v.onloadedmetadata = () => done(v.duration); v.onerror = () => done(0);
+    t = setTimeout(() => done(0), 8000);
+    v.src = url;
+  });
+}
+
 class PgDash extends HTMLElement {
   static version = PG_DASH_VERSION;
 
@@ -208,6 +231,7 @@ class PgDash extends HTMLElement {
     this._cal = {month: new Date(now.getFullYear(), now.getMonth(), 1), at: new Date(now.getFullYear(), now.getMonth(), now.getDate()), day: null, events: [], loading: false};
     this._todo = {};               // to-do list id → items, kept live by subscriptions
     this._todoSubs = new Map();
+    this._annTts = {status: null, engines: null, voices: {}};   // Home Assistant's text-to-speech engines and their voices (3.1.0), asked for by the voice popup
     this._ann = {status: 'idle'};   // Announcements: HA-nnounce's info, a recording, the message being typed (src/ui/announce.js)
     this._sendLater = new Map();   // thermostat id → pending setpoint send
     this._lastTouch = Date.now();
@@ -249,6 +273,8 @@ class PgDash extends HTMLElement {
     this._hass = hass;
     this._mountCustomCards();
     if (this._mapCard) this._mapCard.hass = hass;   // the open person panel's map follows them
+    for (const card of this._haEls || []) if (card.isConnected) card.hass = hass; else this._haEls.delete(card);   // Home Assistant cards on Home (3.1.0)
+    this._sidebarSync();
     if (first) this._init();
     else if (this._model) this._followPageHelper(before);
     if (!first && this._model) this._schedule(this._pendingLevel === CHANGE_NOW ? CHANGE_NOW
@@ -314,7 +340,7 @@ class PgDash extends HTMLElement {
 
   disconnectedCallback() {
     this._flushSetpoints();
-    clearInterval(this._tkTimer); this._tkTimer = null;
+    clearInterval(this._tkTimer); this._tkTimer = null; clearTimeout(this._shapeT);
     clearInterval(this._carTimer); this._carTimer = null;
     this._ro?.disconnect();
     this._scene?.remove(); this._scene = null;
@@ -336,6 +362,12 @@ class PgDash extends HTMLElement {
     this._have = undefined;   // entries left behind are adopted (and taken away) when the card connects again
     this._stopTimers();
     this._unwatch();
+    // A removed card lets go of what only it could stop (3.1.1): an alarm recording's microphone, a sound playing, and the screen
+    // saver's video, read into memory, which nothing else frees until the page reloads.
+    if (this._alarmRecorder) this._alarmRecStop(false);
+    this._alarmAudio?.pause(); this._alarmAudio = null;
+    if (this._svVideo?.own) URL.revokeObjectURL(this._svVideo.url);
+    this._svVideo = null;
   }
 
   /** The live subscriptions: forecasts, to-do lists and registry changes. Started again when the card comes back. */
@@ -394,6 +426,8 @@ class PgDash extends HTMLElement {
       this._light.set(null);   // a reload while Clock Mode had the screen dimmed: its own brightness back
       this._view = this._askedPage() || startPage(this._profile);   // this display's default page, unless an automation or the address asks for another
       this._refresh();
+      const cam = this._askedCamera();
+      if (cam) { this._sheet = {type: 'camera', id: cam}; this._render(); }
       this._startTimers();
       if (this._view === 'calendar') this._loadMonth();
       this._loadEvents();
@@ -401,7 +435,7 @@ class PgDash extends HTMLElement {
       this._loadRepairs();
       this._versionCheck(true);
     } catch (err) {
-      this.shadowRoot.getElementById('view').innerHTML = `<div class="empty" style="padding:30px">PG Dash (Next) couldn't read Home Assistant: ${esc(err?.message || err)}</div>`;
+      this.shadowRoot.getElementById('view').innerHTML = `<div class="empty" style="padding:30px">PG Dash (Next) couldn’t read Home Assistant: ${esc(err?.message || err)}</div>`;
     }
   }
 
@@ -427,8 +461,29 @@ class PgDash extends HTMLElement {
     const ss = `:${String(new Date(now).getSeconds()).padStart(2, '0')}`;
     for (const el of this.shadowRoot?.querySelectorAll('.tt-sec[data-tsec]') || []) if (el.textContent !== ss) el.textContent = ss;   // the clock tile's seconds
     for (const el of this.shadowRoot?.querySelectorAll('[data-end]:not(.hchart)') || []) { const t = leftText(Math.max(0, Math.ceil((+el.dataset.end - now) / 1000))); if (el.textContent !== t) el.textContent = t; }   // a history graph's span has a data-end too: not a timer
+    for (const el of this.shadowRoot?.querySelectorAll('[data-sw-from]') || []) { const t = swText(now - +el.dataset.swFrom); if (el.textContent !== t) el.textContent = t; }   // the stopwatch's pills count up
   }
-  _stopTimers() { (this._timers || []).forEach(clearInterval); this._timers = []; }
+  // ── The stopwatch (3.1.0, core/stopwatch.js): this display's own, kept in localStorage ──
+  _swGet() {
+    if (!this._sw) { let v = null; try { v = JSON.parse(localStorage.getItem(SW_KEY) || 'null'); } catch { /* blocked or damaged */ } this._sw = cleanStopwatch(v); }
+    return this._sw;
+  }
+  _swSet(sw) {
+    this._sw = cleanStopwatch(sw);
+    try { if (sw.run || sw.acc) localStorage.setItem(SW_KEY, JSON.stringify(this._sw)); else localStorage.removeItem(SW_KEY); } catch { /* blocked: it still runs until a reload */ }
+    this._render();
+  }
+  /** The Stopwatch tab's tenths: ten times a second, only while it's open and running; it stops itself otherwise. */
+  _swFast() {
+    if (this._swIv || !this._sw?.run) return;
+    this._swIv = setInterval(() => {
+      const el = this._sheet?.type === 'stopwatch' && this._sw?.run && this.shadowRoot?.querySelector('[data-sw-big]');
+      if (!el) { clearInterval(this._swIv); this._swIv = null; return; }
+      const t = swText(Date.now() - +el.dataset.swBig, true);
+      if (el.textContent !== t) el.textContent = t;
+    }, 100);
+  }
+  _stopTimers() { (this._timers || []).forEach(clearInterval); this._timers = []; clearInterval(this._swIv); this._swIv = null; }
 
   async _reloadRegistries() {
     try { this._registries = await loadRegistries(this._hass.connection); this._regAt = Date.now(); this._unlisted = unlistedIds(this._registries.entities); this._refresh(); } catch { /* keep the last good copy */ }
@@ -441,7 +496,9 @@ class PgDash extends HTMLElement {
     if (this._pending && this._pendingLevel <= level) return;   // one at least as soon is on its way
     clearTimeout(this._pending);
     this._pendingLevel = level;
-    this._pending = setTimeout(() => { this._pending = null; this._pendingLevel = null; this._refresh(); }, wait);
+    // A popup zooming open or closed (GitHub #17) isn't interrupted by a rebuild: a change from Home Assistant waits the moment out.
+    const zooming = Math.max(0, (this._zoomUntil || 0) - Date.now());
+    this._pending = setTimeout(() => { this._pending = null; this._pendingLevel = null; this._refresh(); }, Math.max(wait, zooming));
   }
 
   _refresh() {
@@ -469,6 +526,48 @@ class PgDash extends HTMLElement {
 
   /** The units this display shows (Settings → This Device → Regional formats). */
   _units() { return displayUnits(this._profile, this._hass.config); }
+
+  /** Ring device (3.1.0) for one person: who may ring, the phones, the one picked, and how a ring started here is going. */
+  _ringInfo(id) {
+    const st = this._hass.states, user = this._hass.user || {}, admin = !!user.is_admin, f = this._finder();
+    const can = canRing({admin, userId: user.id, anyone: this._profile.ringAnyone}, st[id]?.attributes?.user_id);
+    const own = personRingDevices(id, {states: st, registry: f.registry, devices: f.devices, services: this._hass.services});
+    const chosen = this._store.household().ringDevice?.[id];
+    const all = own.length || !admin ? [] : allRingDevices(this._hass.services, f.devices);
+    const list = own.length ? own : all, pick = own.length ? ringDefault(own, chosen) : all.find(x => x.service === chosen) || null;
+    return {can, admin, own: !!own.length, list, pick, ready: ringScriptReady(st), phase: pick ? ringPhase(this._rings, pick.service, st) : null};
+  }
+
+  async _ring(id, stop) {
+    const r = this._ringInfo(id);
+    if (!r.can || !r.pick || !r.ready) return;
+    this._rings ||= {};
+    if (stop) {
+      try { await this._hass.callService(...ringCall(r.pick, '', 'stop')); } catch { return this._toast('Couldn’t stop it · Home Assistant didn’t answer', 'alert'); }
+      this._rings[r.pick.service] = {...this._rings[r.pick.service], stopped: true};
+      this._render();
+      return this._toast(`Stopped ringing ${r.pick.name}`, 'check');
+    }
+    if (r.admin && !this._ringChecked) {   // a script from an older PG Dash is written again first
+      this._ringChecked = true;
+      try { if (ringScriptOld(await this._hass.callApi('GET', `config/script/config/${RING_SCRIPT_ID}`))) await this._hass.callApi('POST', `config/script/config/${RING_SCRIPT_ID}`, ringScript()); } catch { /* ring with what's there */ }
+    }
+    const uid = this._hass.user?.id, me = uid && this._model.people.find(x => this._hass.states[x.id]?.attributes?.user_id === uid)?.name;   // who is looking, said on the phone
+    try { await this._hass.callService(...ringCall(r.pick, (me || this._hass.user?.name || 'Someone').split(' ')[0])); }
+    catch { return this._toast(`Couldn’t ring ${r.pick.name} · Home Assistant didn’t answer`, 'alert'); }
+    this._rings[r.pick.service] = {at: Date.now()};
+    for (const ms of [9000, RING_MAX_S * 1000 + 500]) setTimeout(() => this._sheet?.type === 'person' && this._render(), ms);
+    this._render();
+    this._toast(`Ringing ${r.pick.name} · until it’s found, Stop, or 10 minutes`, 'phone');
+  }
+
+  async _ringSetup() {
+    if (!this._hass.user?.is_admin) return;
+    try { await this._hass.callApi('POST', `config/script/config/${RING_SCRIPT_ID}`, ringScript()); this._ringChecked = true; }
+    catch { return this._toast('Couldn’t add the script · Home Assistant didn’t take it', 'alert'); }
+    this._toast('Ring device is ready on every display', 'check');
+    this._refresh();
+  }
 
   /** What Find a Device looks through. The lookup by entity id is kept until the registries reload. */
   _finder() {
@@ -522,8 +621,11 @@ class PgDash extends HTMLElement {
     const start = new Date(), end = new Date(Date.now() + 7 * 864e5);
     this._loadBdayEvents();
     const own = this._profile?.ticker?.on ? tickerCals(this._profile.ticker, this._model?.calendars) : null;   // the ticker's own calendars, if it has any
+    if (!this._events.length && !this._calKept) { const kept = this._calCacheGet().home; if (kept.length) { this._events = kept; this._render(); } }   // the last ones, until these arrive (item 85)
     const [events, tk] = await Promise.all([this._fetchEvents(start, end), own ? this._fetchEvents(start, end, own) : null]);
+    this._calKept = true;
     this._events = events;
+    this._calCachePut({home: events});
     this._tkEvents = tk;
     this._render();
   }
@@ -640,6 +742,7 @@ class PgDash extends HTMLElement {
     const name = id => this._hass.states[id]?.attributes?.friendly_name || id;
     const lists = await Promise.all(cals.map(id => this._hass.callApi('GET', `calendars/${id}?${q}`).then(evs => evs.map(e => ({
       ...eventTimes(e), key: `${id}|${e.uid || e.summary}|${JSON.stringify(e.start)}`, title: e.summary || 'Busy', where: e.location || '', description: e.description || '',
+      uid: e.uid || null, rid: e.recurrence_id || null,   // for changing or deleting it (item 85)
       calendar: name(id), calendarId: id, color: this._model?.calendars.find(c => c.id === id)?.color || colorFor(id),
     }))).catch(() => [])));
     return lists.flat().filter(e => e.start).sort((a, b) => a.start - b.start);
@@ -647,12 +750,58 @@ class PgDash extends HTMLElement {
 
   /** Events for what the Calendar page shows: the month's 6-week grid, the week, or the day (3.0.7). */
   async _loadMonth() {
-    const at = this._cal.at, view = cleanCalView(this._profile.calView), {from, to} = calRange(view, at);
-    this._cal = {...this._cal, loading: true};
+    const at = this._cal.at, view = cleanCalView(this._profile.calView), {from, to} = calRange(view, at), key = calCacheKey(view, from);
+    const kept = !this._cal.events.length && this._calCacheGet().page;   // what this range had last time, shown at once (item 85)
+    this._cal = {...this._cal, loading: true, ...(kept?.key === key && kept.events.length ? {events: kept.events} : {})};
+    if (kept?.key === key && kept.events.length) this._render();
     const events = await this._fetchEvents(from, to);
     if (this._cal.at !== at || cleanCalView(this._profile.calView) !== view) return;   // the day or view changed while loading
     this._cal = {...this._cal, events, loading: false};
+    this._calCachePut({page: {key, events}});
     this._render();
+  }
+
+  /** The last events kept in this browser (item 85): Home's week and the Calendar page's last range. Never in Home Assistant. */
+  _calCacheGet() {
+    if (!this._calCache) { let t = null; try { t = localStorage.getItem(CAL_CACHE_KEY); } catch { /* blocked */ } this._calCache = calCacheRead(t); }
+    return this._calCache;
+  }
+  _calCachePut(part) {
+    this._calCache = {...this._calCacheGet(), ...part};
+    try { localStorage.setItem(CAL_CACHE_KEY, calCacheText(this._calCache)); } catch { /* blocked or full: it loads as before */ }
+  }
+
+  /** The Calendar page's entries: the calendars on for this display, to-dos with a due date when shown (item 85), and `all` before its chips. */
+  _calPage(p) {
+    const base = this._calShown(this._cal.events), m = this._model;
+    const todos = p.calExtras?.todos ? todoEvents(this._todo, m.todos, id => m.entities[id]?.name || id) : [];
+    const all = todos.length ? [...base, ...todos].sort((a, b) => a.start - b.start) : base;
+    return {all, events: calPageShown(all, p.calPageOff)};
+  }
+
+  /** The event form's fields as typed, into the sheet's draft (before a choice redraws it). */
+  _calDraftRead() {
+    const s = this._sheet;
+    if (s?.type !== 'cal-edit') return null;
+    const d = {...s.draft};
+    for (const el of this.shadowRoot.querySelectorAll('[data-ce]')) d[el.dataset.ce] = el.value;
+    return d;
+  }
+
+  async _calSend(msg, done, what) {
+    const s = this._sheet;
+    if (s?.type === 'cal-edit') { this._sheet = {...s, busy: true}; this._render(); }
+    try {
+      await this._hass.connection.sendMessagePromise(msg);
+    } catch (err) {
+      if (this._sheet?.type === 'cal-edit') { this._sheet = {...this._sheet, busy: false, err: calError(err, what)}; return this._render(); }
+      return this._toast(calError(err, what), 'alert', null, 5000);
+    }
+    this._haptic();
+    this._sheet = null;
+    this._toast(done, 'check');
+    this._loadEvents();
+    return this._loadMonth();
   }
 
   /** Keeps one live subscription per to-do list (items arrive and change without polling). */
@@ -697,17 +846,33 @@ class PgDash extends HTMLElement {
 
   /**
    * Follow a helper (Settings → Layout & Pages): when this display's page helper changes to a page's key or name, that
-   * page opens, as if someone had tapped it. Clock Mode closes. Only a change counts, so people can still leave the page, and
+   * page opens, as if someone had tapped it; to a camera's entity ID, its live view opens (3.1.0). Clock Mode closes. Only a change counts, so people can still leave the page, and
    * Return to Default Page brings the display back as usual. Not while setting up or in the tutorial.
    */
   _followPageHelper(before) {
     const id = this._profile?.pageHelper, now = id && this._hass.states[id];
     if (!now || now.state === before?.[id]?.state || this._setup || this._lesson) return;
     const page = namedPage(now.state, this._profile);
-    if (!page) return;
+    const cam = !page && this._namedCamera(now.state);
+    if (!page && !cam) return;
     this._closeClock();
-    this._lastTouch = Date.now();   // Return to Default Page counts from now
+    this._lastTouch = Date.now();   // Return to the default page counts from now
+    if (cam) { this._arrange = null; this._sheet = {type: 'camera', id: cam}; return this._render(); }   // a camera's ID opens its live view, on any page (3.1.0)
     if (page !== this._view || this._sheet || this._arrange) this._go(page);
+  }
+
+  /** A camera Home Assistant has, by its entity ID (the page helper's value, or `?camera=`), or null. */
+  _namedCamera(v) {
+    const id = String(v ?? '').trim().toLowerCase();
+    return id.startsWith('camera.') && this._model?.cameras.includes(id) ? id : null;
+  }
+
+  /** The camera asked for as the dashboard opens: the page helper's, set in the last minute, else the address's `?camera=` (3.1.0). */
+  _askedCamera() {
+    const h = this._profile?.pageHelper && this._hass?.states?.[this._profile.pageHelper];
+    if (h && Date.now() - Date.parse(h.last_changed) < 60e3 && this._namedCamera(h.state)) return this._namedCamera(h.state);
+    let q = null; try { q = new URLSearchParams(window.location?.search || '').get('camera'); } catch { /* no address */ }
+    return this._namedCamera(q);
   }
 
   /** Notes the device this display is open on, once it's set up, so the same device at another address can find it (deviceMark). */
@@ -818,6 +983,9 @@ class PgDash extends HTMLElement {
   /** Takes the clock off the screen and stops everything it had running. */
   _endClock() {
     clearTimeout(this._clockTimer);
+    const vid = this.shadowRoot?.querySelector('video.ck-video');   // Custom's video stops with the saver, and lets its decoder go
+    if (vid) { vid.pause(); vid.removeAttribute('src'); vid.load(); vid.remove(); }
+    this.shadowRoot?.querySelector('.clockm')?.toggleAttribute('data-video', false);
     clearTimeout(this._revealTimer);
     if (this._clock) this._light.set(null);
     this._clock = null;
@@ -897,6 +1065,7 @@ class PgDash extends HTMLElement {
     root.classList.toggle('dim', night && this._darkHours(ctx.now) && !(ctx.p.clock.dim && window.kioskSatellite?.setBrightness));   // with the backlight down, full-strength text stays readable
     const own = night ? null : lookOf(ctx, c.kind);
     this._clockPhoto(root, night ? ctx.p.clock : c.kind === 'custom' ? own : {}, ctx.hassUrl);   // Night Clock's photo, or Custom's
+    this._clockVideo(root, c.kind === 'custom' ? own.video : null, !['static', 'off'].includes(ctx.motion?.mode), c.kind === 'custom' && own.videoSound);
     const look = night ? clockLook(ctx.p.clock) : saverLook(ctx, c.kind);
     if (root.dataset.pos !== look.pos) root.dataset.pos = look.pos;
     root.style.setProperty('--ck-scale', look.scale);
@@ -940,6 +1109,71 @@ class PgDash extends HTMLElement {
     root._photoUrl = url || '';
     root.toggleAttribute('data-photo', !!url);
     if (url) root.style.setProperty('--ck-photo', `url("${url}")`); else root.style.removeProperty('--ck-photo');
+  }
+
+  /**
+   * Custom's looping video (3.1.0, GitHub #2): read once from Home Assistant's media folder into this page, so it loops from memory
+   * (no signed link to run out mid-loop, nothing fetched again each time round). Muted, as a browser only plays a silent video by
+   * itself. With motion off on this display, it holds on its first frame. Under the clock and the shade, over a photo.
+   */
+  _clockVideo(root, id, play, sound = false) {
+    let v = root.querySelector('video.ck-video');
+    if (!id) {
+      // No video now (another screen saver, or it was cleared): its decoder stops, and the copy in memory goes (3.1.1).
+      if (v) { v.pause(); v.removeAttribute('src'); v.load(); v.remove(); root.toggleAttribute('data-video', false); }
+      if (this._svVideo?.own) URL.revokeObjectURL(this._svVideo.url);
+      this._svVideo = null;
+      return;
+    }
+    if (this._svVideo?.id !== id) {
+      if (this._svVideo?.own) URL.revokeObjectURL(this._svVideo.url);
+      const want = this._svVideo = {id, url: null};
+      this._hass.connection.sendMessagePromise({type: 'media_source/resolve_media', media_content_id: id})
+        .then(r => (/^(blob|data):/.test(r.url) ? r.url : fetch(this._hass.hassUrl ? this._hass.hassUrl(r.url) : r.url).then(f => { if (!f.ok) throw new Error(String(f.status)); return f.blob(); })))
+        .then(b => { if (this._svVideo !== want) return; want.url = typeof b === 'string' ? b : URL.createObjectURL(b); want.own = typeof b !== 'string'; if (this._clock) this._render(); })
+        .catch(() => { if (this._svVideo === want) want.failed = true; });   // gone from the media folder: the photo or the wash shows instead
+    }
+    const url = this._svVideo.url;
+    if (!url) return;
+    if (!v) {
+      v = Object.assign(document.createElement('video'), {muted: true, loop: true, playsInline: true, defaultMuted: true});
+      v.className = 'ck-video'; v.setAttribute('aria-hidden', 'true'); v.disablePictureInPicture = true;
+      root.querySelector('.ck-photo').after(v);
+    }
+    if (v.src !== url) v.src = url;
+    root.toggleAttribute('data-video', true);
+    // Its sound only when chosen. A browser may refuse sound nobody tapped for: then it plays silently rather than not at all.
+    if (!sound) { v.muted = true; v._soundRefused = false; } else if (!v._soundRefused) v.muted = false;
+    if (play && v.paused) v.play().catch(() => { if (!v.muted) { v.muted = true; v._soundRefused = true; v.play().catch(() => {}); } });
+    else if (!play && !v.paused) v.pause();
+  }
+
+  /** Custom's video, from this device into Home Assistant's media folder (as an alarm's recording goes). Administrators only. */
+  async _saverVideoUp(file) {
+    if (!file) return;
+    if (this._profile.locked) return this._toast('Interface lock is on · turn it off in Settings to change this', 'lock', null, 4000);
+    if (!/^video\//.test(file.type || '') && !/\.(mp4|webm|mov|m4v)$/i.test(file.name || '')) return this._toast('That isn’t a video · choose an MP4 or WebM', 'alert');
+    const secs = await videoSeconds(file);
+    if (secs > SAVER_VIDEO_SECONDS + 0.5) return this._toast(`That video is ${Math.round(secs)} seconds long · choose one of ${SAVER_VIDEO_SECONDS} seconds or less`, 'alert', null, 6000);
+    if (file.size > SAVER_VIDEO_MAX) return this._toast(`That video is ${(file.size / 1048576).toFixed(0)} MB · Home Assistant takes up to 16 MB, so choose a shorter or smaller one`, 'alert', null, 6000);
+    if (!this._hass.user?.is_admin) return this._toast('Only an administrator can upload to Home Assistant’s media folder', 'alert');
+    if (!mediaDir(this._hass.config)) return this._toast('Home Assistant has no media folder to keep the video in', 'alert');
+    const was = lookOf({p: this._profile}, 'custom').video, name = saverVideoName(file);
+    const busy = this._toast('Uploading the video…', 'upload', null, 60000);
+    try {
+      const body = new FormData();
+      body.append('media_content_id', 'media-source://media_source/local');
+      body.append('file', new File([file], name, {type: file.type || 'video/mp4'}));
+      const r = await this._hass.fetchWithAuth('/api/media_source/local_source/upload', {method: 'POST', body});
+      busy();
+      if (!r.ok) throw new Error(String(r.status));
+      await this._save({saver: saverPatch(this._profile.saver, 'look', {saver: 'custom', k: 'video', v: `media-source://media_source/local/${name}`})});
+      if (was) this._hass.connection.sendMessagePromise({type: 'media_source/local_source/remove', media_content_id: was}).catch(() => {});
+      this._toast('Video set · it plays behind the Custom screen saver', 'check');
+    } catch (err) {
+      busy();
+      this._toast(String(err?.message) === '401' || String(err?.message) === '403' ? 'Only an administrator can upload to Home Assistant’s media folder' : `The video didn’t upload · Home Assistant didn’t take it${String(err?.message) === '413' ? ' (too large)' : ''}`, 'alert');
+    }
   }
 
   /**
@@ -1053,7 +1287,7 @@ class PgDash extends HTMLElement {
     const words = `${leftText(sec)}${name ? ` · ${name}` : ''}`;
     if (ks) {
       const ok = await window.kioskSatellite.startTimer({hours: Math.floor(sec / 3600), minutes: Math.floor(sec / 60) % 60, seconds: sec % 60, name});
-      return ok ? this._toast(`Timer started · ${words}`, 'clock') : this._toast("The timer didn't start · Home Assistant didn't answer", 'alert');
+      return ok ? this._toast(`Timer started · ${words}`, 'clock') : this._toast("The timer didn’t start · Home Assistant didn’t answer", 'alert');
     }
     if (!helper) return this._toast('No timer helper to start', 'alert');
     this._call(helperStart(helper, sec));
@@ -1161,10 +1395,12 @@ class PgDash extends HTMLElement {
     if (id.startsWith('page.custom-')) return;
     if (id.startsWith('issue:')) { this._sheet = {type: 'issue', key: id.slice(6)}; return this._render(); }   // an issue on the Alerts page
     if (id.startsWith('card.')) { this._sheet = {type: 'homecard', id: id.slice(5)}; return this._render(); }   // one of Home's own cards
+    if (section === 'home-ha') { this._sheet = {type: 'hacard-menu', id}; return this._render(); }   // a Home Assistant card on Classic's or a phone's Home
     if (id.startsWith('player.')) { this._sheet = {type: 'player-info', id: id.slice(7)}; return this._render(); }   // a speaker or TV in Settings
     if (id.startsWith('tile.')) { this._sheet = {type: 'source', which: id.slice(5)}; return this._render(); }   // Outside or Inside on Home
     if (id.startsWith('page.')) { this._sheet = {type: 'page', page: id.slice(5)}; return this._render(); }
-    if (section === 'lights-on') { this._sheet = {type: 'lon-menu', id, back: this._sheet?.type === 'lights-on' ? this._sheet : null}; return this._render(); }   // a light in the Lights on popup (3.0.6)
+    if (section === 'lights-on') { this._sheet = {type: 'lon-menu', id, back: this._sheet?.type === 'lights-on' ? this._sheet : null}; return this._render(); }
+    if (section === 'secure-on') { this._sheet = {type: 'son-menu', id, back: this._sheet?.type === 'secure-on' ? this._sheet : null}; return this._render(); }   // a lock or garage door in the Locks & garage popup (3.1.0)   // a light in the Lights on popup (3.0.6)
     if (id === 'pg.button') { this._sheet = {type: 'pg-menu'}; return this._render(); }   // holding the PG button (3.0.0)   // an open part of a page
     if (id === 'addbox.media') { this._sheet = {type: 'addbox'}; return this._render(); }   // Home's Add a speaker or TV box
     if (/^car-card:/.test(section || '')) { this._sheet = {type: 'car-part', id, car: section.slice(9)}; return this._render(); }   // a part of a car's card
@@ -1382,7 +1618,7 @@ class PgDash extends HTMLElement {
 
   // Alerts is a page this display can turn off (Settings → Layout & Pages), but it sits apart: directly above Settings.
   // Vehicles is in the navigation only while Home Assistant has a car.
-  _tabs() { return orderedPages(this._profile, this._customPageTabs()).filter(([k]) => (k !== 'vehicles' || this._model?.cars?.length) && (k !== 'covers' || this._model?.shades) && (k !== 'sports' || allTeams(this._hass?.states, this._profile).length > 0) && (k !== 'announce' || hasAnnounce(this._hass)) && (k === 'home' || hasService(this._profile, k) || this._customPages.has(k))); }
+  _tabs() { return orderedPages(this._profile, this._customPageTabs()).filter(([k]) => (k !== 'vehicles' || this._model?.cars?.length) && (k !== 'covers' || this._model?.shades) && (k !== 'weather' || this._model?.weather?.length > 0) && (k !== 'sports' || allTeams(this._hass?.states, this._profile).length > 0) && (k !== 'announce' || hasAnnounce(this._hass)) && (k === 'home' || hasService(this._profile, k) || this._customPages.has(k))); }
 
   // ── rendering ─────────────────────────────────────────────────────────
 
@@ -1391,7 +1627,9 @@ class PgDash extends HTMLElement {
     const tf = this._hass.locale?.time_format;
     if (tf === '24') return true;
     if (tf === '12') return false;
-    try { return !new Intl.DateTimeFormat(this._hass.locale?.language, {hour: 'numeric'}).resolvedOptions().hour12; } catch { return false; }
+    const lang = this._hass.locale?.language;   // the language's own habit, worked out once (it's asked on every redraw)
+    if (this._h24?.lang !== lang) { let v = false; try { v = !new Intl.DateTimeFormat(lang, {hour: 'numeric'}).resolvedOptions().hour12; } catch { /* not a language this browser knows */ } this._h24 = {lang, v}; }
+    return this._h24.v;
   }
 
   /**
@@ -1501,6 +1739,7 @@ class PgDash extends HTMLElement {
       this._render();
     }});
     const file = FILE_SKINS.includes(skin);
+    if (file) this._themeFiles.keep(skin);
     if (file) this._themeFiles.load(skin);
     const ready = file && this._themeFiles.state(skin) === 'ready', css = ready ? this._themeFiles.css(skin) : '';
     const style = this.shadowRoot.getElementById('theme-file');
@@ -1523,16 +1762,17 @@ class PgDash extends HTMLElement {
       return {label: use24 ? `${hr}:00` : `${hr % 12 || 12}${hr < 12 ? 'a' : 'p'}`, condition: h.condition, temperature: h.temperature};
     });
     return {
-      m, p, now, use24, nowPlaying, haSidebarShown: new URLSearchParams(window.location.search).has('disable_km'), sports: this._customPages.get('custom-sports'), carousel: this._configuredPage(this._homeCarouselId, true), tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
-      timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null,
-      services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
+      m, p, now, use24, nowPlaying, haSidebarShown: new URLSearchParams(window.location.search).has('disable_km'), carousel: this._configuredPage(this._homeCarouselId, true), tabs: this._tabs(), arrange: this._arrange, user: this._hass.user || null, kiosk: !!window.kioskSatellite, kioskName: this._kioskName, events: this._calShown(this._events), tickerEvents: this._tickerList(), states: this._hass.states,
+      timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
+      services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
-      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...(this._cal.events.length ? {events: this._calShown(this._cal.events)} : {})}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, this._updateEdition()), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, this._updateEdition(), true), updStatus: updateStatus(this._hass.states, this._updateEdition()), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
-      hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u),
+      hassUrl: u => (this._hass.hassUrl ? this._hass.hassUrl(u) : u), ringFor: id => this._ringInfo(id),
       layout: this._layoutInfo || this._resolve(this._screen()),
+      famActor: this._famPicked?.until > +now ? this._famPicked.id || null : null, coin: this._coin || null,
       motion: this._motion(), skinNow: this._skinNow(), thOpen: this._thOpen, themeFile: id => this._themeFiles?.state(id), bday: this._bday(now, m, p),
       energy: {rates: this._registries.energy || null, hist: this._energyHist || null},
       climateUi: {wait: new Set(this._sendLater.keys()), frame: this._dialDrag ? {id: this._dialDrag.id, ...this._dialDrag.frame} : null},
@@ -1595,6 +1835,19 @@ class PgDash extends HTMLElement {
   }
 
   /** Events from the calendars this display shows (a calendar switched off disappears at once, before the refetch). */
+  /**
+   * Home Assistant's sidebar (3.1.0, GitHub #18): hidden on this display when Settings → Layout & Pages says so. It's Home Assistant's own
+   * "always hidden" (its menu button at the top still opens it), set in this browser the way its frontend sets it, so nothing else changes.
+   */
+  _sidebarSync(off = false) {
+    const h = this._hass;
+    if (!h || !('dockedSidebar' in h)) return;
+    const want = off ? 'docked' : this._profile?.hideSidebar ? 'always_hidden' : null;
+    if (!want || h.dockedSidebar === want || this._sidebarAsked === `${want}|${h.dockedSidebar}`) return;
+    this._sidebarAsked = `${want}|${h.dockedSidebar}`;   // once for each change, in case Home Assistant doesn't take it
+    this.dispatchEvent(new CustomEvent('hass-dock-sidebar', {detail: {dock: want}, bubbles: true, composed: true}));
+  }
+
   _calShown(events) {
     const off = this._profile?.calendarsOff || [];
     return off.length ? events.filter(e => !off.includes(e.calendarId)) : events;
@@ -1607,6 +1860,8 @@ class PgDash extends HTMLElement {
     if (this._carPending && Object.keys(this._carPending).length) this._carCheck();
     if ((this._view === 'announce' || this._section === 'announce' || this._sheet?.type === 'alarms') && hasAnnounce(this._hass)) this._annLoad();
     const ctx = this._ctx(), pg = this.shadowRoot.querySelector('.pg'), p = this._profile;
+    this._shape = this._homeShape(this._layoutInfo);
+    if (this._sheetFirst(ctx, pg)) return;
     if (this._view === 'home') this._syncEnergy(ctx);
     if (this._statusNews({...ctx, issues: hasService(p, 'security') ? ctx.issues : []})) ctx.p = {...p, statusOpen: true};
     const skin = ctx.skinNow.skin;
@@ -1643,7 +1898,10 @@ class PgDash extends HTMLElement {
     // Moving the dock's icons (hold one): the pages wiggle and drag; the logo, Settings and More stay put and do nothing.
     const docking = this._arrange === 'dock';
     const done = '<button class="navbtn dock-done" data-act="arrange-done"><span class="pill">' + icon('check') + '</span>Done</button>';
-    const nav = (v, label, ic) => docking && v === 'settings' ? done : `<button class="navbtn${docking && v !== 'settings' ? ' wiggle' : ''}" ${docking ? (v === 'settings' ? '' : `data-move="page.${v}"`) : `data-act="nav" data-v="${v}"`} ${this._view === v ? 'aria-current="page"' : ''}><span class="pill">${icon(ic)}</span>${label}${v === 'security' && alerts ? '<span class="dot"></span>' : ''}</button>`;
+    // Weather's button shows the temperature outside in place of its icon (3.1.0), and the icon while there's no temperature.
+    const wxT = ctx.weather?.entity?.temperature, outside = Number.isFinite(wxT) ? `${Math.round(wxT)}°` : '';
+    const pill = (v, ic) => (v === 'weather' && outside ? `<span class="pill wx-temp num">${outside}</span>` : `<span class="pill">${icon(ic)}</span>`);
+    const nav = (v, label, ic) => docking && v === 'settings' ? done : `<button class="navbtn${docking && v !== 'settings' ? ' wiggle' : ''}" ${docking ? (v === 'settings' ? '' : `data-move="page.${v}"`) : `data-act="nav" data-v="${v}"`} ${this._view === v ? 'aria-current="page"' : ''}${v === 'weather' && outside ? ` aria-label="Weather: ${outside} outside"` : ''}>${pill(v, ic)}${label}${v === 'security' && alerts ? '<span class="dot"></span>' : ''}</button>`;
     // Last in the order, as it starts out, the bell sits directly above Settings. It has the usual color when all is well, red while anything needs attention.
     const n = ctx.alerts.count;
     const bell = `<button class="navbtn bell ${n ? 'alerting' : ''}${docking ? ' wiggle' : ''}" ${docking ? 'data-move="page.alerts"' : 'data-act="nav" data-v="alerts"'} ${this._view === 'alerts' ? 'aria-current="page"' : ''} aria-label="${n ? `Alerts: ${n} need${n === 1 ? 's' : ''} attention` : 'Alerts: all clear'}"><span class="pill">${icon('bell')}</span>Alerts</button>`;
@@ -1660,6 +1918,7 @@ class PgDash extends HTMLElement {
       // Scrolling navigation: every button in one sliding row, and a thin bar in the rail's own padding that shows how much of it is in view.
       rail = p.navScroll ? `<div class="navscroll" data-section="dock">${bar.map(item).join('')}</div><i class="navind" aria-hidden="true"><b><s></s></b></i>` : bar.map(item).join('') + moreBtn;
     } else this._more = [];
+    rail = numberDock(rail);
     const railEl = this.shadowRoot.querySelector('.rail');
     railEl.dataset.section = 'dock';
     if (railEl._html !== rail) { morph(railEl, rail); railEl._html = rail; }
@@ -1697,6 +1956,7 @@ class PgDash extends HTMLElement {
     this._mountCameraStreams();
     this._renderSheet(ctx);
     this._mountCameraStreams();
+    this._mountHaCards();
     paintBlurs(this.shadowRoot);
     for (const g of this.shadowRoot.querySelectorAll('.tt .an-sec > g')) if (!g.style.animationDelay) g.style.animationDelay = secondsDelay();   // a new seconds hand on the clock tile starts at the real second
     this._watchCamera();
@@ -1797,6 +2057,67 @@ class PgDash extends HTMLElement {
     if (bounds.top < Math.min(view.bottom, window.innerHeight) && bounds.bottom > Math.max(view.top, 0)) this._stepHomeCarousel(1);
   }
 
+  /**
+   * A popup opening or closing (GitHub #17): only the popup is drawn now, so its zoom starts at once and plays without the page being
+   * rebuilt under it (on a slow tablet that rebuild took longer than a frame, before the popup moved and again as it closed). The page
+   * catches up once the zoom is over; under the popup nothing of it shows, and on the way out what the popup changed lands as it ends.
+   * Only for a page already drawn, with nothing else on screen: not the setup questions, the lesson or the screen saver.
+   */
+  _sheetFirst(ctx, pg) {
+    const open = !!this._sheet, was = this._sheetShown;
+    this._sheetShown = open;
+    if (was === undefined || open === was || this._html == null || this._clock || this._setup || this._lesson) return false;
+    if (!zoomsHere(ctx.motion?.mode, ctx.layout?.name) && !open) return false;   // nothing animates on the way out: draw it all now
+    this._renderSheet(ctx);
+    pg.toggleAttribute('data-sheet', open);
+    this._syncBack();
+    const ms = open ? ZOOM_IN_MS : ZOOM_OUT_MS;
+    this._zoomUntil = Date.now() + ms;
+    clearTimeout(this._afterZoom);
+    this._afterZoom = setTimeout(() => { this._afterZoom = null; this._render(); }, ms);
+    return true;
+  }
+
+  /**
+   * Home Assistant cards (3.1.0, item 83): each `.ha-host` gets the card its YAML describes, made with Home Assistant's own card helpers
+   * (as the live camera and the map are). The editor's preview (`draft`) reads the popup's YAML. A host is rebuilt only when its YAML
+   * changes, or when the card asks (`ll-rebuild`, once a custom card's code has loaded). A custom type that isn't installed says so, and
+   * shows itself the moment it's defined.
+   */
+  _mountHaCards() {
+    for (const host of this.shadowRoot.querySelectorAll('.ha-host[data-hacard]')) {
+      const key = host.dataset.hacard, yaml = key === 'draft' ? (this._sheet?.type === 'hacard-edit' ? this._sheet.shown : null) : haCardOf(this._profile, key)?.yaml;
+      if (yaml == null || host._yaml === yaml) continue;
+      host._yaml = yaml;
+      this._buildHaCard(host, yaml);
+    }
+  }
+
+  async _buildHaCard(host, yaml) {
+    const say = (title, text) => { host.innerHTML = `<div class="ha-msg">${icon('alert')}<div><b>${esc(title)}</b>${esc(text)}</div></div>`; };
+    const r = haConfig(yaml);
+    if (r.error) return say('This card’s YAML can’t be read', `${r.line ? `Line ${r.line}: ` : ''}${r.error}. Edit the card to fix it.`);
+    const tag = haCustomTag(r.config);
+    if (tag && !customElements.get(tag)) {
+      say(`${r.config.type} isn’t installed`, 'Install it in Home Assistant from Settings → Marketplace, then reload this page. If it is installed, check its name in the type: line.');
+      customElements.whenDefined(tag).then(() => { if (host.isConnected && host._yaml === yaml) { host._yaml = null; this._mountHaCards(); } });
+      return;
+    }
+    try {
+      const helpers = window.loadCardHelpers ? await window.loadCardHelpers() : null;
+      if (!helpers?.createCardElement) throw new Error('Home Assistant card helpers are not available');
+      const card = await helpers.createCardElement(r.config);
+      if (!host.isConnected || host._yaml !== yaml) return;
+      card.hass = this._hass;
+      card.addEventListener('ll-rebuild', ev => { ev.stopPropagation(); if (host._yaml === yaml) { host._yaml = null; this._mountHaCards(); } });
+      host.replaceChildren(card);
+      (this._haEls ||= new Set()).add(card);
+    } catch (err) {
+      console.warn('PG Dash (Next): Home Assistant card unavailable', err);
+      if (host._yaml === yaml) say('This card couldn’t be shown', String(err?.message || err));
+    }
+  }
+
   // HA's picture-entity card owns playback and releases its stream when the host is removed. (Its plain picture card
   // ignores camera_view and draws nothing, which left the snapshot showing: item 44.)
   _mountCameraStreams() {
@@ -1808,7 +2129,7 @@ class PgDash extends HTMLElement {
       Promise.resolve().then(async () => {
         const helpers = window.loadCardHelpers ? await window.loadCardHelpers() : null;
         if (!helpers?.createCardElement) throw new Error('Home Assistant card helpers are not available');
-        const card = await helpers.createCardElement(liveCameraCard(id));
+        const card = await helpers.createCardElement(liveCameraCard(id, !host.closest('#sheet-root')));
         if (!host.isConnected) return;
         card.hass = this._hass;
         host.appendChild(card);
@@ -1869,6 +2190,7 @@ class PgDash extends HTMLElement {
     } else if (s.type === 'room') html = roomSheet(ctx, s.room || ctx.p.room, s);
     else if (s.type === 'hidden') html = hiddenSheet(ctx, s.sections || s.section);
     else if (s.type === 'confirm') html = confirmSheet(s);
+    else if (s.type === 'protect') html = protectSheet(ctx);
     else if (s.type === 'car' || s.type.startsWith('car-')) {
       // A car's popups: Details, its press-and-hold menu, the map, Climate, Tires and a reading's history. Gone from Home Assistant: back out.
       const draw = {'car-start': carStartSheet, car: carDetailsSheet, 'car-menu': carMenuSheet, 'car-row': carRowMenuSheet, 'car-part': carPartMenuSheet, 'car-map': carMapSheet, 'car-climate': carClimateSheet, 'car-tires': carTiresSheet}[s.type];
@@ -1885,6 +2207,9 @@ class PgDash extends HTMLElement {
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }
     }
     else if (s.type === 'alarms') html = alarmsSheet(ctx, s);
+    else if (s.type === 'fam-item') html = famItemSheet(ctx, s);
+    else if (s.type === 'fam-who') html = famWhoSheet(ctx);
+    else if (s.type === 'chores') html = choresSheet(ctx, s);
     else if (s.type === 'ann-grp') {
       html = annGroupSheet(ctx, s);
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }
@@ -1892,6 +2217,12 @@ class PgDash extends HTMLElement {
     else if (s.type === 'ann-spk') {
       html = annSpeakerSheet(ctx, s);
       if (!html) { this._sheet = null; return this._renderSheet(ctx); }   // hidden, or HA-nnounce no longer offers it
+    }
+    else if (s.type === 'ann-voice') {
+      html = annVoiceSheet(ctx, s);
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
+      const {key, eng, lang} = voiceSpot(this._annTts.engines || [], s, this._ann.info?.ttsEngine, ctx.hassLang, ctx.country);
+      if (eng && !(key in this._annTts.voices)) queueMicrotask(() => this._annVoicesLoad(eng.id, lang));
     }
     else if (s.type === 'ann-pick') {
       html = annPickSheet(ctx, s);
@@ -1923,6 +2254,9 @@ class PgDash extends HTMLElement {
     else if (s.type === 'tile-card') html = tileCardSheet(ctx, s);
     else if (s.type === 'tile-add') html = tileAddSheet(ctx, s);
     else if (s.type === 'classic-add') html = classicAddSheet(ctx, this._hiddenHomeCards(ctx));
+    else if (s.type === 'hacard-edit') html = haEditSheet(ctx, s);
+    else if (s.type === 'hacard-menu') html = haMenuSheet(ctx, s);
+    else if (s.type === 'hacard-copy') html = haCopySheet(ctx, s);
     else if (s.type === 'tile-pop') {
       const e = ctx.m.entities[s.id];
       html = tilePopSheet(ctx, s, e?.kind === 'climate' ? {thermostat: thermostatCard(e, {attrs: ''}, ctx.p.aliases?.[e.id], ctx.climateUi)} : {});
@@ -1933,6 +2267,11 @@ class PgDash extends HTMLElement {
     else if (s.type === 'page') html = pageMenuSheet(ctx, s.page);
     else if (s.type === 'pg-menu') html = pgMenuSheet(ctx, this._tabs());
     else if (s.type === 'lights-on') html = lightsOnSheet(ctx, s);
+    else if (s.type === 'secure-on') html = secureOnSheet(ctx, s);
+    else if (s.type === 'son-menu') {
+      html = secureOnMenu(ctx, s.id);
+      if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }
+    }
     else if (s.type === 'lon-menu') {
       html = lightsOnMenu(ctx, s.id);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
@@ -1959,6 +2298,11 @@ class PgDash extends HTMLElement {
       if (e?.kind !== 'media') { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone from Home Assistant while it was open
       html = playerSheet(e, {...ctx, release: this._mediaRelease(e)});
     }
+    else if (s.type === 'remote') {
+      const e = ctx.m.entities[s.id];
+      if (!e?.remote) { this._sheet = s.back || null; return this._renderSheet(ctx); }
+      html = remoteSheet(e, ctx);
+    }
     else if (s.type === 'players') html = playerPickerSheet(ctx, s);
     else if (s.type === 'add-players') html = addPlayersSheet(ctx, s);
     else if (s.type === 'player-info') {
@@ -1978,6 +2322,7 @@ class PgDash extends HTMLElement {
       html = browseSheet(ctx, s);
     }
     else if (s.type === 'weather') html = weatherSheet(ctx, s.id);
+    else if (s.type === 'wx-day') { html = wxDaySheet(ctx, s); if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); } }
     else if (s.type === 'person') {
       if (!ctx.m.people.some(x => x.id === s.id)) { this._sheet = null; return this._renderSheet(ctx); }
       html = personSheet(ctx, s.id, s.map);
@@ -1986,7 +2331,9 @@ class PgDash extends HTMLElement {
       if (!s.id.startsWith('area.') && !ctx.m.entities[s.id] && !ctx.m.sensors?.[s.id] && !ctx.m.readings?.[s.id] && !ctx.m.ptzItems?.[s.id] && !ctx.m.fxItem?.(s.id)) { this._sheet = null; return this._renderSheet(ctx); }
       html = menuSheet(ctx, s);
     } else if (s.type === 'timer') html = timerSheet(ctx, s);
+    else if (s.type === 'stopwatch') { html = stopwatchSheet(ctx); this._swFast(); }
     else if (s.type === 'cal-day') html = calDaySheet(ctx, s);
+    else if (s.type === 'cal-edit') html = calEditSheet(ctx, s);
     else if (s.type === 'cal-event') {
       html = calEventSheet(ctx, s);
       if (!html) { this._sheet = s.back || null; return this._renderSheet(ctx); }   // gone after a refresh
@@ -2005,7 +2352,7 @@ class PgDash extends HTMLElement {
     const fresh = !root.querySelector('.sheet');
     if (fresh) root.innerHTML = '<div class="scrim" data-act="close-sheet"></div><div class="sheet" role="dialog"></div>';
     const sheet = root.querySelector('.sheet');
-    sheet.className = `sheet s-${s.type} ${artwork ? 'artwork-sheet' : s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? 'wx-sheet' : s.type === 'person' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' ? 'hist-sheet' : ''}`;
+    sheet.className = `sheet s-${s.type} ${artwork ? 'artwork-sheet' : s.type === 'room' ? 'room-sheet' : s.type === 'browse' ? 'browse-sheet' : s.type === 'weather' ? `wx-sheet${hasService(this._profile, 'weather') ? ' wx-lite' : ''}` : s.type === 'person' || s.type === 'car-map' ? 'person-sheet' : s.type === 'hapage' ? 'hapage-sheet' : s.type === 'mic' ? 'mic-sheet' : s.type === 'more' ? 'more-sheet' : s.type === 'history' || s.type === 'car-hist' ? 'hist-sheet' : ''}`;
     if (html !== this._sheetHtml) { morph(sheet, html); this._sheetHtml = html; }
     if (artwork) {
       sheet.setAttribute('aria-label', 'Full-screen artwork');
@@ -2074,7 +2421,7 @@ class PgDash extends HTMLElement {
 
   _resolve(scr) {
     const p = this._profile;
-    return resolveLayout({...scr, layout: p.layout, zoom: p.zoom, deviceType: p.deviceType, scale: uiScale(p, scr, screen)});
+    return resolveLayout({...scr, layout: p.layout, deviceType: p.deviceType, scale: uiScale(p, scr, screen)});
   }
 
   _layout() {
@@ -2103,6 +2450,19 @@ class PgDash extends HTMLElement {
     this._layoutInfo = L;
     if (changed) { this._scene?.sync(); for (const s of this._skies || []) s.sync(); }
     if (changed && this._view === 'settings' && this._model && !this._inLayout) { this._inLayout = true; this._render(); this._inLayout = false; }
+    // Home redraws once the window settles when its shape changes (3.1.0): Tiles ⇄ Classic, or the tile grid. It waited for the next state change.
+    if (changed && this._view === 'home' && this._model && this._homeShape(L) !== this._shape) {
+      clearTimeout(this._shapeT);
+      this._shapeT = setTimeout(() => { if (this._view === 'home' && this._homeShape(this._layoutInfo) !== this._shape) this._render(); }, 150);
+    }
+  }
+
+  /** What Home's markup depends on in the layout: Classic, or the tile grid and its arrangement. */
+  _homeShape(L) {
+    if (!L || this._view !== 'home') return '';
+    if (L.name === 'phone' || !tilesOn(this._profile, L)) return `c:${L.name}`;
+    const {grid, cls} = tileLayout(L, dockOf(this._profile, L.name, L.width > L.height), cleanTiles(this._profile.tiles).space);
+    return `t:${grid.cols}x${grid.rows}:${cls}`;
   }
 
   // ── actions ───────────────────────────────────────────────────────────
@@ -2193,6 +2553,7 @@ class PgDash extends HTMLElement {
     const kill = () => { t.classList.add('out'); setTimeout(() => t.remove(), 300); };
     if (undo) t.querySelector('button').onclick = () => { undo(); kill(); };
     setTimeout(kill, ms || (undo ? 4500 : 2600));
+    return kill;   // to take it away sooner (an upload that's finished)
   }
 
   _haptic() { try { navigator.vibrate?.(8); } catch { /* not supported */ } }
@@ -2203,26 +2564,93 @@ class PgDash extends HTMLElement {
   // ── Alarms (3.0, src/core/alarms.js): Home Assistant automations written by an administrator, listed for every display ──
 
   _alarmOpen(draft = null, edit = null) {
+    this._alarmRecStop(false);
     this._sheet = draft ? {type: 'alarms', draft, edit} : {type: 'alarms'};
     this._render();
   }
   _alarmDraft(id = null) {
     const a = id ? (this._store.household().alarms || []).find(x => x.id === id) : null;
     return a ? {...a, days: [...a.days], speakers: [...a.speakers], sats: [...a.sats], phones: [...a.phones]}
-      : {time: '07:00', name: '', days: [1, 2, 3, 4, 5], person: this._profile.person || null, speakers: [], sats: [], phones: [], chime: null, repeat: 1};
+      : {time: '07:00', name: '', days: [1, 2, 3, 4, 5], person: this._profile.person || null, speakers: [], sats: [], phones: [], chime: null, repeat: 1, voice: null, say: 'time', message: '', sound: null};
+  }
+  /** A recording the alarm no longer plays: taken out of the media folder. A failure leaves it there, harmless. */
+  _alarmSoundGone(sound) { this._hass.connection.sendMessagePromise({type: 'media_source/local_source/remove', media_content_id: alarmSoundId(sound)}).catch(() => {}); }
+  /** Records the alarm's message (3.1.0): until Stop or ALARM_REC_MAX seconds. It's kept in the form until the alarm is saved. */
+  async _alarmRec() {
+    const s = this._sheet;
+    if (s?.type !== 'alarms' || !s.draft || s.rec?.on || this._annCan() !== 'voice') return;
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); } catch (e) {
+      this._sheet = {...this._sheet, rec: {...this._sheet.rec, denied: e?.name === 'NotAllowedError' || e?.name === 'SecurityError'}, error: e?.name === 'NotAllowedError' ? null : 'The microphone didn’t start. Check that one is connected and not in use.'};
+      return this._render();
+    }
+    const fmt = recType(t => MediaRecorder.isTypeSupported(t)), chunks = [];
+    let rec;
+    try { rec = new MediaRecorder(stream, fmt.type ? {mimeType: fmt.type} : undefined); } catch { rec = new MediaRecorder(stream); }
+    const r = {start: Date.now(), rec, stream, keep: false};
+    rec.ondataavailable = e => { if (e.data?.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      stream.getTracks().forEach(x => x.stop());
+      clearInterval(r.tick);
+      if (!r.keep || this._sheet?.type !== 'alarms' || !chunks.length) return;
+      const blob = new Blob(chunks, {type: (rec.mimeType || fmt.type || 'audio/webm').split(';')[0]});
+      if (this._sheet.rec?.url) URL.revokeObjectURL(this._sheet.rec.url);
+      this._sheet = {...this._sheet, rec: {blob, url: URL.createObjectURL(blob), ext: fmt.ext}};
+      this._render();
+    };
+    r.tick = setInterval(() => {
+      const left = ALARM_REC_MAX - (Date.now() - r.start) / 1000, el = this.shadowRoot.querySelector('[data-alarm-left]');
+      if (left <= 0 || this._sheet?.type !== 'alarms') return this._alarmRecStop(left <= 0);
+      if (el) el.textContent = `${Math.ceil(left)} s left`;
+    }, 250);
+    rec.start(250);
+    this._alarmRecorder = r;
+    this._sheet = {...this._sheet, rec: {on: true, left: ALARM_REC_MAX}, error: null};
+    this._haptic();
+    this._render();
+  }
+  _alarmRecStop(keep) {
+    const r = this._alarmRecorder;
+    if (!r) return;
+    this._alarmRecorder = null;
+    r.keep = keep;
+    if (!keep && this._sheet?.type === 'alarms' && this._sheet.rec?.on) this._sheet = {...this._sheet, rec: null};
+    try { if (r.rec.state !== 'inactive') r.rec.stop(); else r.rec.onstop(); } catch { r.stream.getTracks().forEach(x => x.stop()); clearInterval(r.tick); }
+  }
+  /** Plays the new recording here, or the saved one from Home Assistant. */
+  async _alarmRecPlay() {
+    const s = this._sheet;
+    let url = s?.rec?.url;
+    if (!url && s?.draft?.sound) { try { url = (await this._hass.connection.sendMessagePromise({type: 'media_source/resolve_media', media_content_id: alarmSoundId(s.draft.sound)})).url; url = this._hass.hassUrl ? this._hass.hassUrl(url) : url; } catch { /* it's gone */ } }
+    if (!url) return this._toast('That recording isn’t there any more · record it again', 'alert');
+    try { this._alarmAudio?.pause(); this._alarmAudio = new Audio(url); await this._alarmAudio.play(); } catch { this._toast('It didn’t play on this display', 'alert'); }
   }
   /** Saves an alarm: its automation first (so a failure leaves the list as it was), then the household's list. Admins only. */
   async _alarmSave() {
     const s = this._sheet;
     if (!s?.draft || s.busy || !this._hass.user?.is_admin) return;
-    const a = cleanAlarm({...s.draft, id: s.edit || Date.now().toString(36), on: true});
+    const id = s.edit || Date.now().toString(36), rec = s.rec?.blob ? s.rec : null;
+    let a = cleanAlarm({...s.draft, id, on: true, sound: s.rec?.cleared ? null : s.draft.sound});
     if (!a || !alarmRings(a)) { this._sheet = {...s, error: 'Choose a time and at least one place for it to ring.'}; return this._render(); }
+    if (!alarmSays(a, !!rec)) { this._sheet = {...s, error: a.say === 'text' ? 'Type the message first.' : 'Record the message first.'}; return this._render(); }
     this._sheet = {...s, busy: true, error: null};
     this._render();
+    const old = (this._store.household().alarms || []).find(x => x.id === id)?.sound || null;
     try {
+      // A new recording goes into Home Assistant's media folder first, under a new name (so nothing plays an old copy).
+      if (a.say === 'rec' && rec) {
+        const dir = mediaDir(this._hass.config), name = alarmSoundName(id, rec.ext), body = new FormData();
+        if (!dir) throw new Error('Home Assistant has no media folder to keep the recording in');
+        body.append('media_content_id', 'media-source://media_source/local');
+        body.append('file', new File([rec.blob], name, {type: rec.blob.type || 'audio/webm'}));
+        const r = await this._hass.fetchWithAuth('/api/media_source/local_source/upload', {method: 'POST', body});
+        if (!r.ok) throw new Error(`the recording wasn’t saved (${r.status})`);
+        a = {...a, sound: {name, dir}};
+      }
       await this._hass.callApi('POST', `config/automation/config/${alarmAutoId(a)}`, alarmAutomation(a, {use24: this._use24()}));
       const list = this._store.household().alarms || [];
       await this._store.setAlarms(s.edit ? list.map(x => (x.id === a.id ? a : x)) : [...list, a]);
+      if (old && (a.say !== 'rec' || a.sound?.name !== old.name)) this._alarmSoundGone(old);   // the recording it no longer plays
       const ent = alarmEntity(a, this._hass.states);
       if (ent && this._hass.states[ent].state === 'off') await this._hass.callService('automation', 'turn_on', {entity_id: ent}).catch(() => {});
       this._toast(`Alarm set for ${alarmTime(a.time, this._use24())}`, 'bell');
@@ -2253,8 +2681,100 @@ class PgDash extends HTMLElement {
       if (alarmEntity(a, this._hass.states)) { this._sheet = {...s, sure: false, error: `Home Assistant didn’t delete it: ${e?.body?.message || e?.message || 'no answer'}`}; return this._render(); }
     }
     await this._store.setAlarms(list.filter(x => x.id !== id));
+    if (a.sound) this._alarmSoundGone(a.sound);
     this._toast(`${a.name || 'Alarm'} deleted`, 'trash');
     this._alarmOpen();
+  }
+
+  // ── Family (3.1.0, src/core/family.js): who did what goes in each to-do item's description; chores are one automation ──
+
+  /** Runs `go(person)` with who's acting, asking Who's this? first on a shared display. A list without notes records no name, so it never asks. */
+  _famAs(list, go) {
+    if (!(this._model.entities[list]?.features & TODO_NOTE)) return go(null, false);
+    const people = famInfo(this._ctx()).people;
+    const who = actorNow({mode: this._profile.familyWho, phone: this._layoutInfo?.name === 'phone', people, userId: this._hass.user?.id, picked: this._famPicked});
+    if (who !== undefined) { if (this._famPicked?.until > Date.now()) this._famPicked = {...this._famPicked, until: Date.now() + ACTOR_MS}; return go(who, true); }
+    this._sheet = {type: 'fam-who', go, back: this._sheet};
+    this._render();
+  }
+  _famItem(list, uid) { return (this._todo[list] || []).find(i => i.uid === uid) || null; }
+  _famTick(list, uid) {
+    const item = this._famItem(list, uid);
+    if (!item) return;
+    this._famAs(list, (who, note) => {
+      this._haptic();
+      this._call(familyTickCalls(list, item, {who, note}));
+      this._todo = {...this._todo, [list]: this._todo[list].map(i => (i === item ? {...i, status: i.status === 'completed' ? 'needs_action' : 'completed'} : i))};
+      this._render();
+    });
+  }
+  /** The chores editor: its chores are read back from the automation, so any administrator's display has the same list. */
+  async _choresOpen() {
+    this._sheet = {type: 'chores', chores: this._sheet?.type === 'chores' ? this._sheet.chores : null, loading: true};
+    this._render();
+    if (!this._hass.user?.is_admin) return;
+    let chores = [];
+    try { chores = choresFrom(await this._hass.callApi('GET', `config/automation/config/${CHORES_AUTO_ID}`)); } catch { /* none yet */ }
+    if (this._sheet?.type === 'chores') { this._sheet = {type: 'chores', chores}; this._render(); }
+  }
+  async _choresWrite(chores, after) {
+    const s = this._sheet, info = famInfo(this._ctx()), list = info.chores;
+    if (!list || !this._hass.user?.is_admin) return;
+    this._sheet = {...s, busy: true, error: null};
+    this._render();
+    try {
+      if (chores.length) {
+        await this._hass.callApi('POST', `config/automation/config/${CHORES_AUTO_ID}`, choresAutomation(chores, {list, people: info.people, timed: !!(this._model.entities[list]?.features & TODO_DUE_TIME)}));
+        // Today's chores go on the list now: the automation runs once (it skips any already there). Its entity can take a moment to appear.
+        for (let i = 0; i < 10; i++) {
+          const ent = Object.keys(this._hass.states).find(k => k.startsWith('automation.') && this._hass.states[k].attributes?.id === CHORES_AUTO_ID);
+          if (ent) { if (this._hass.states[ent].state === 'off') await this._hass.callService('automation', 'turn_on', {entity_id: ent}).catch(() => {}); await this._hass.callService('automation', 'trigger', {entity_id: ent, skip_condition: true}).catch(() => {}); break; }
+          await new Promise(ok => setTimeout(ok, 500));
+        }
+      } else await this._hass.callApi('DELETE', `config/automation/config/${CHORES_AUTO_ID}`).catch(() => {});
+      this._toast(after, 'check');
+      this._sheet = {type: 'chores', chores};
+    } catch (e) {
+      this._sheet = {...this._sheet, busy: false, error: `Home Assistant didn’t save it: ${e?.body?.message || e?.message || e?.error || 'no answer'}`};
+    }
+    this._render();
+  }
+  _choreSave() {
+    const s = this._sheet, c = cleanChore({...s.draft, id: s.edit || Date.now().toString(36)});
+    if (!c) { this._sheet = {...s, error: 'Give it a name and at least one day.'}; return this._render(); }
+    const list = cleanChores(s.chores || []);
+    return this._choresWrite(s.edit ? list.map(x => (x.id === c.id ? c : x)) : [...list, c], s.edit ? `${c.name} changed` : `${c.name} added`);
+  }
+  _choreDelete(id) {
+    const s = this._sheet;
+    if (!s.sure) { this._sheet = {...s, sure: true}; return this._render(); }
+    const c = (s.chores || []).find(x => x.id === id);
+    return this._choresWrite(cleanChores(s.chores).filter(x => x.id !== id), `${c?.name || 'Chore'} deleted`);
+  }
+  /** Makes a Local To-do list called Chores (administrators), through Home Assistant's integration setup. */
+  async _famMakeList() {
+    const s = this._sheet;
+    if (!this._hass.user?.is_admin || s?.busy) return;
+    this._sheet = {...s, busy: true, error: null};
+    this._render();
+    try {
+      const flow = await this._hass.callApi('POST', 'config/config_entries/flow', {handler: 'local_todo', show_advanced_options: false});
+      const done = await this._hass.callApi('POST', `config/config_entries/flow/${flow.flow_id}`, {todo_list_name: 'Chores'});
+      if (done?.type !== 'create_entry') throw new Error(done?.errors ? Object.values(done.errors).join(', ') : 'it wasn’t made');
+      this._toast('Chores list made', 'check');
+      for (let i = 0; i < 10 && !famInfo(this._ctx()).chores; i++) await new Promise(ok => setTimeout(ok, 500));
+      return this._choresOpen();
+    } catch (e) {
+      this._sheet = {...this._sheet, busy: false, error: `Home Assistant didn’t make it: ${e?.body?.message || e?.message || 'no answer'}`};
+      this._render();
+    }
+  }
+  _coinFlip() {
+    const side = coinSide(), still = this._motion() !== 'on';
+    this._coin = {side, n: (this._coin?.n || 0) + 1};
+    this._haptic();
+    if (this._profile.sounds) coinSound(still ? 0.25 : 1.05);
+    this._render();
   }
 
   _annCan() {
@@ -2309,14 +2829,60 @@ class PgDash extends HTMLElement {
     this._ann = {...a, busy: 'sending', result: null};
     this._render();
     try {
-      const r = await this._hass.connection.sendMessagePromise({type: 'hannounce/say', message: text, targets: ids, ...this._annOpts(), ...(force ? {force: true} : {})});
+      const r = await this._hass.connection.sendMessagePromise({type: 'hannounce/say', message: text, targets: ids, ...this._annOpts(), ...voiceData(this._profile.announceVoice), ...(force ? {force: true} : {})});
       return this._annDone({ok: true, text: annSentLine(r?.targets || ids, a.info.speakers)});   // the text stays, so Send sends it again
     } catch (e) {
       if (e?.code === 'unknown_command') {
-        try { await this._hass.callService('hannounce', 'announce', {message: text, ...this._annOpts()}, {entity_id: ids}); return this._annDone({ok: true, text: annSentLine(ids, a.info.speakers)}); } catch (e2) { return this._annDone({ok: false, code: e2?.code, text: annError(e2?.code, e2?.message)}); }
+        try { await this._hass.callService('hannounce', 'announce', {message: text, ...this._annOpts(), ...voiceData(this._profile.announceVoice)}, {entity_id: ids}); return this._annDone({ok: true, text: annSentLine(ids, a.info.speakers)}); } catch (e2) { return this._annDone({ok: false, code: e2?.code, text: annError(e2?.code, e2?.message)}); }
       }
-      return this._annDone({ok: false, code: e?.code, text: annError(e?.code, e?.message)});
+      return this._annDone({ok: false, code: e?.code, text: this._annVoiceErr(e)});
     }
+  }
+  /** A failure to read the text out, when this display chose its own voice: say where to change it. */
+  _annVoiceErr(e) {
+    const t = annError(e?.code, e?.message);
+    return cleanVoice(this._profile.announceVoice) && /^tts_/.test(e?.code || '') ? `${t} Or choose another voice.` : t;
+  }
+  /** The display's language for picking an engine's language: Home Assistant's for this user, else the browser's. */
+  _annLang() { return this._hass?.locale?.language || this._hass?.language || navigator.language || 'en'; }
+  /** Home Assistant's text-to-speech engines, once (Try again asks again). */
+  async _annTtsLoad(force = false) {
+    const t = this._annTts;
+    if (!force && (t.status === 'loading' || t.status === 'ready')) return;
+    this._annTts = {...t, status: 'loading', ...(force ? {voices: {}} : {})};
+    try {
+      const engines = readEngines(await this._hass.connection.sendMessagePromise({type: 'tts/engine/list'}), this._hass.states);
+      this._annTts = {...this._annTts, status: 'ready', engines};
+    } catch { this._annTts = {...this._annTts, status: 'error', engines: null}; }
+    this._render();
+  }
+  /** One engine's voices for one language; [] when it has none to choose. */
+  async _annVoicesLoad(engine, lang) {
+    const key = `${engine}|${lang || ''}`;
+    if (key in this._annTts.voices) return;
+    this._annTts = {...this._annTts, voices: {...this._annTts.voices, [key]: 'loading'}};
+    let v;
+    try { v = lang ? readVoices(await this._hass.connection.sendMessagePromise({type: 'tts/engine/voices', engine_id: engine, language: lang})) : []; } catch { v = 'error'; }
+    this._annTts = {...this._annTts, voices: {...this._annTts.voices, [key]: v}};
+    this._render();
+  }
+  /** The voice a row of the voice popup stands for: null for the house voice. */
+  _annVoiceOf(el) {
+    return el.dataset.house ? null : cleanVoice({engine: el.dataset.engine, language: el.dataset.lang || null, voice: el.dataset.voice || null, name: el.dataset.name || ''});
+  }
+  /** Hear a voice: a short sample on the speakers ticked on the page (or the alarm's), with this message's chime and volume left to HA-nnounce. */
+  async _annVoiceTest(el) {
+    const s = this._sheet, v = this._annVoiceOf(el), ids = s.forAlarm ? s.back?.draft?.speakers || [] : this._annTargets().ids;
+    if (!ids.length || s.testing) return;
+    const k = v ? `${v.engine}|${v.language || ''}|${v.voice || ''}` : '|||';
+    this._sheet = {...s, testing: k, result: null};
+    this._render();
+    let result;
+    try {
+      const r = await this._hass.connection.sendMessagePromise({type: 'hannounce/say', message: VOICE_SAMPLE, targets: ids, ...voiceData(v)});
+      result = {ok: true, text: annSentLine(r?.targets || ids, this._ann.info?.speakers || [])};
+    } catch (e) { result = {ok: false, text: annError(e?.code, e?.message)}; }
+    if (this._sheet?.type === 'ann-voice') { this._sheet = {...this._sheet, testing: null, result}; this._render(); }
   }
   async _annReplay() {
     const a = this._ann, ids = this._annTargets().ids;
@@ -2438,9 +3004,9 @@ class PgDash extends HTMLElement {
   }
 
   _setAlias(id, name) {
-    const haName = this._haName(id).trim();
     const aliases = {...this._profile.aliases};
-    if (!name || name === haName) delete aliases[id]; else aliases[id] = name;
+    // A name typed here is kept as written, even the Home Assistant name itself: PG Dash may show that one with the room taken out (GitHub #23)
+    if (!name) delete aliases[id]; else aliases[id] = name;
     this._sheet = this._sheet?.back || null;
     this._toast(aliases[id] ? `Renamed to “${aliases[id]}” on this display` : 'Using the Home Assistant name', 'check');
     return this._save({aliases});
@@ -2483,6 +3049,12 @@ class PgDash extends HTMLElement {
     if (e.kind === 'cover' && !tapCalls(e).length) return this._openCover(e);   // nothing safe to do at a tap: its panel has the buttons
     const calls = tapCalls(e);
     if (!calls.length) return;
+    if (e.kind !== 'cover' && (this._profile.askFirst || []).includes(e.id)) {   // Ask before running (3.1.0): from its hold menu, per display
+      const verb = e.domain === 'script' || e.domain === 'scene' || e.domain === 'button' ? 'Run' : e.on ? 'Turn off' : 'Turn on', name = e.fullName || e.name;
+      const back = this._sheet && this._sheet.type !== 'menu' ? this._sheet : null;
+      this._sheet = {type: 'confirm', title: `${verb} ${name}?`, detail: 'Are you sure? This display asks first for this one.', ok: verb, ic: 'shield', calls, done: `${verb === 'Run' ? 'Running' : verb === 'Turn off' ? 'Turning off' : 'Turning on'} ${name}…`, back};
+      return this._render();
+    }
     if (e.kind === 'cover') { this._call(calls); this._haptic(); const s = calls[0].service; if (s !== 'stop_cover') this._optimistic(e.id, {state: s === 'open_cover' ? 'opening' : 'closing'}); return; }
     this._call(calls);
     if (['light', 'fan', 'switch', 'input_boolean', 'automation'].includes(e.domain)) this._optimistic(e.id, {on: !e.on});
@@ -2578,7 +3150,7 @@ class PgDash extends HTMLElement {
   /** Opens the media browser on a player, through its first library (more than one shows as tabs). */
   _openBrowse(id) {
     const e = this._model.entities[id], sources = browseSources(e);
-    if (!sources.length) return this._toast(`${e?.name || 'This player'} can't browse media`, 'alert');
+    if (!sources.length) return this._toast(`${e?.name || 'This player'} can’t browse media`, 'alert');
     const back = this._sheet?.type === 'room' ? this._sheet : null;
     this._sheet = {type: 'browse', id, via: sources[0].id, stack: [], node: null, thumbs: {}, back};
     return this._browseFetch();
@@ -2593,7 +3165,7 @@ class PgDash extends HTMLElement {
     try {
       node = await this._hass.connection.sendMessagePromise({type: 'media_player/browse_media', entity_id: s.via,
         ...(top ? {media_content_id: top.id, media_content_type: top.type} : {})});
-    } catch (err) { error = `Couldn't open this: ${err?.message || err?.code || err}`; }
+    } catch (err) { error = `Couldn’t open this: ${err?.message || err?.code || err}`; }
     if (this._sheet?.type !== 'browse' || this._sheet.req !== req) return;
     this._sheet = {...this._sheet, node, error, loading: false};
     this._render();
@@ -2694,7 +3266,6 @@ class PgDash extends HTMLElement {
     const {ok, profile: saved, synced} = await this._store.replace(profile);
     if (!ok) return false;
     this._replaced = (this._replaced || 0) + 1;
-    clearTimeout(this._zoomSave);
     Object.assign(this, {_profile: saved, _synced: synced, _sheet: null, _arrange: null, _selPlayer: null, _setupLater: false, _lesson: null, _scrolls: {}, _html: null});
     this._refresh();
     this._loadEvents();
@@ -2808,6 +3379,25 @@ class PgDash extends HTMLElement {
     if (this._profile.confirmSecurity) this._sheet = {type: 'confirm', ...s};
     else this._runSensitive(s);
     this._render();
+  }
+
+  /**
+   * Protect This House: sends only lock.lock, cover.close_cover and alarm_arm_* for what's not secure yet, then looks again
+   * after 45 seconds and names anything that still isn't locked, closed or armed.
+   */
+  _protect() {
+    const {go, skip} = protectPlan(this._model, this._profile, this._hass.states);
+    if (!go.length) { this._render(); return this._toast('Everything chosen is already secure', 'shield'); }
+    this._call(go.map(x => x.call));
+    for (const x of go) if (this._model.entities[x.id] && x.kind !== 'alarm') this._optimistic(x.id, {state: x.kind === 'cover' ? 'closing' : 'locking'});
+    const left = skip.filter(x => x.why !== 'already' && x.why !== 'moving').length;
+    this._toast(`Protecting the house: ${sentText(go)}${left ? ` · ${left} left alone` : ''}`, 'shield');
+    clearTimeout(this._protectTimer);
+    this._protectTimer = setTimeout(() => {
+      this._protectTimer = null;
+      const missed = go.filter(x => !isSecureNow(x, this._hass?.states?.[x.id]));
+      this._toast(missed.length ? `Not secure yet: ${missed.map(x => x.name).join(', ')}` : 'The house is protected', missed.length ? 'alert' : 'shield', null, missed.length ? 8000 : undefined);
+    }, PROTECT_CHECK_MS);
   }
 
   _runSensitive(s) {
@@ -2959,14 +3549,39 @@ class PgDash extends HTMLElement {
         return this._render();
       }
       case 'open-room': this._sheet = {type: 'room', room: el.dataset.room}; return this._render();
-      // The hold menu's Don't include in All off / Include in All off (3.0.0): the menu stays open, its row flips.
+      // The hold menu's Exclude from All off / Include in All off (3.0.0; speakers and TVs for All Media Off, 3.1.0): the menu stays open, its row flips.
       // Lights on (3.0.6): Around the house's lights line opens it; a tap on a light turns it off, and nothing else.
       case 'lights-on': this._sheet = {type: 'lights-on', ids: lightsOn(m, this._profile).map(x => x.id)}; return this._render();
+      // Locks & garage (3.1.0): Around the house's line opens it; a tap locks or closes one (the same 'lock' and 'garage-close' as Security), the top button all.
+      case 'secure-on': this._sheet = {type: 'secure-on', ids: secureOn(this._ctx()).map(x => x.id)}; return this._render();
+      case 'son-all': {
+        const list = secureOn(this._ctx()), locks = list.filter(x => x.kind === 'lock'), gars = list.filter(x => x.kind !== 'lock');
+        if (!list.length) return this._toast('Everything is already locked and closed', 'shield');
+        this._haptic();
+        this._call([...(locks.length ? [{domain: 'lock', service: 'lock', data: {entity_id: locks.map(x => x.id)}}] : []), ...(gars.length ? [{domain: 'cover', service: 'close_cover', data: {entity_id: gars.map(x => x.id)}}] : [])]);
+        for (const x of list) this._optimistic(x.id, {state: x.kind === 'lock' ? 'locking' : 'closing'});
+        return this._toast([locks.length ? `Locking ${locks.length === 1 ? locks[0].fullName : `${locks.length} locks`}` : '', gars.length ? `closing ${gars.length === 1 ? gars[0].fullName : `${gars.length} garage doors`}` : ''].filter(Boolean).join(', ').replace(/^c/, 'C') + '…', 'lock');
+      }
+      case 'son-exclude': {   // the popup's hold menu, or Settings → Security
+        const before = this._profile.secureIgnored || [], out = before.includes(id), nm = itemName(m, id);
+        await this._save({secureIgnored: out ? before.filter(x => x !== id) : [...before, id]});
+        if (this._sheet?.type === 'son-menu') this._sheet = this._sheet.back;
+        this._haptic(); this._render();
+        return this._toast(out ? `Around the house watches ${nm} again` : `Around the house no longer watches ${nm}`, out ? 'shield' : 'eyeoff', () => this._save({secureIgnored: before}));
+      }
       case 'lon-off': {
         if (!e?.on) return;
         this._haptic();
         this._call([{domain: 'light', service: 'turn_off', data: {entity_id: e.id}}]);
         return this._optimistic(id, {on: false});
+      }
+      case 'lon-all-off': {   // All lights off at the top of the Lights on popup (3.1.0): what it counts, less those held out of All off
+        const skip = new Set(this._profile.allOffSkip || []), lit = lightsOn(m, this._profile), ids = lit.filter(x => !skip.has(x.id)).map(x => x.id), kept = lit.length - ids.length;
+        this._haptic();
+        if (!ids.length) return this._toast(kept ? `Nothing turned off · ${kept} left on, not in All off` : 'Every light is already off', 'power');
+        this._call([{domain: 'light', service: 'turn_off', data: {entity_id: ids}}]);
+        for (const id2 of ids) this._optimistic(id2, {on: false});
+        return this._toast(`Turned off ${ids.length} light${ids.length === 1 ? '' : 's'}${kept ? ` · ${kept} left on` : ''}`, 'power', () => this._call([{domain: 'light', service: 'turn_on', data: {entity_id: ids}}]));
       }
       case 'lon-exclude': case 'lon-include': {   // the popup's hold menu, or Settings → Rooms → Lights
         const before = this._profile.lightsIgnored || [], out = before.includes(id), nm = itemName(m, id);
@@ -2979,12 +3594,20 @@ class PgDash extends HTMLElement {
       case 'lon-add': this._sheet = {type: 'picker', target: 'lightmon', group: 'Lights', q: ''}; return this._render();
       case 'alloff-toggle': {
         const list = (this._profile.allOffSkip || []).filter(x => m.entities[x]), out = list.includes(id), before = this._profile.allOffSkip;
-        const nm = itemName(m, id), shade = e?.kind === 'cover';
+        const nm = itemName(m, id), shade = e?.kind === 'cover', media = id.startsWith('media_player.');
         this._save({allOffSkip: out ? list.filter(x => x !== id) : [...list, id]});
         this._haptic();
-        return this._toast(out ? `${nm} is back in ${shade ? 'Open all and Close all' : 'All off'}`
-          : shade ? `${nm} stays where it is when every shade in its room opens or closes` : `${nm} stays on when All off, All lights off or the screen saver’s Lights off is tapped`,
+        return this._toast(out ? `${nm} is back in ${shade ? 'Open all and Close all' : media ? 'All media off' : 'All off'}`
+          : shade ? `${nm} stays where it is when every shade in its room opens or closes` : media ? `${nm} stays on when All media off is tapped` : `${nm} stays on when All off, All lights off or the screen saver’s Lights off is tapped`,
           out ? 'power' : 'hand', () => this._save({allOffSkip: before}));
+      }
+      case 'media-off': {   // All media off (3.1.0): the players this display's Media page lists, except those held out
+        const r = mediaOffCalls(playerOrder(m, this._profile), this._profile.allOffSkip);
+        this._haptic();
+        if (!r.count) return this._toast(r.kept ? `Nothing turned off · ${r.kept} left on, not in All media off` : 'Every speaker and TV is already off', 'power');
+        this._call(r.calls);
+        for (const id2 of r.off) this._optimistic(id2, {state: 'off'});
+        return this._toast(`Turned off ${r.count} speaker${r.count === 1 ? '' : 's'} & TV${r.count === 1 ? '' : 's'}${r.kept ? ` · ${r.kept} left on` : ''}`, 'power');
       }
       case 'laundry-open': return this._moreInfo(id);   // a washer or dryer's row on Home: its status in Home Assistant
       case 'house-off': {
@@ -3110,11 +3733,20 @@ class PgDash extends HTMLElement {
       case 'car-photo-reset': { const dev = el.dataset.v, was = this._store.household().carPhotos?.[dev];
         await this._store.setCarPhoto(dev, null); this._refresh();
         return this._toast('Back to the car’s own picture', 'check', was ? async () => { await this._store.setCarPhoto(dev, was); this._refresh(); } : null); }
-      case 'ask-unlock':
-        return this._sensitive(e, 'unlock');
+      case 'protect-ask': this._sheet = {type: 'protect'}; return this._render();   // always asks: it moves garage doors
+      case 'protect-go': this._sheet = null; return this._protect();
+      case 'protect-pick': case 'protect-arm': {   // Settings → Security → Protect This House
+        const cur = cleanProtect(this._profile.protect), ids = protectChosen(this._model, this._profile).map(x => x.id), v = el.dataset.id;
+        if (a === 'protect-arm') return PROTECT_ARM.includes(el.dataset.v) ? this._save({protect: {...cur, arm: el.dataset.v}}) : undefined;
+        return this._save({protect: {...cur, ids: ids.includes(v) ? ids.filter(x => x !== v) : [...ids, v]}});
+      }
+      case 'ask-unlock': case 'ask-garage-open': {   // from a history popup, Cancel or the answer comes back to it (3.1.0)
+        const from = ['state-history', 'secure-on'].includes(this._sheet?.type) ? this._sheet : null;
+        this._sensitive(e, a === 'ask-unlock' ? 'unlock' : 'open');
+        if (from && this._sheet?.type === 'confirm') { this._sheet.back = from; this._render(); }
+        return;
+      }
       case 'garage-close': this._call(coverCalls(e, false)); this._toast(`Closing ${e.fullName}…`, 'garage'); return this._optimistic(id, {state: 'closing'});
-      case 'ask-garage-open':
-        return this._sensitive(e, 'open');
       case 'ask-alarm': {
         const st = el.dataset.v, label = el.textContent.trim();
         if (!e || e.state === st) return;
@@ -3146,15 +3778,54 @@ class PgDash extends HTMLElement {
       }
       case 'cal-day': this._sheet = {type: 'cal-day', day: el.dataset.v}; return this._render();
       case 'cal-event': this._sheet = {type: 'cal-event', key: el.dataset.v, back: this._sheet?.type === 'cal-day' ? this._sheet : null}; return this._render();
-      case 'todo-tick': {
-        const item = (this._todo[id] || []).find(i => i.uid === el.dataset.uid);
-        if (!item) return;
-        this._call(todoToggleCalls(id, item));
-        this._todo = {...this._todo, [id]: this._todo[id].map(i => (i === item ? {...i, status: i.status === 'completed' ? 'needs_action' : 'completed'} : i))};
-        this._haptic();
+      // Adding, changing and deleting events (item 85), where the calendar allows it; Interface lock blocks them.
+      case 'cal-add': {
+        const cals = calWritable(this._model, this._profile.calendarsOff), view = cleanCalView(this._profile.calView), n = new Date();
+        if (!cals.length) return;
+        const day = el.dataset.v ? keyDay(el.dataset.v) : view === 'day' ? this._cal.at : n;
+        const off = this._profile.calPageOff || [], cal = (cals.find(c => !off.includes(c.id)) || cals[0]).id;
+        this._sheet = {type: 'cal-edit', key: null, draft: calDraft(cal, day, n), err: null, back: this._sheet?.type === 'cal-day' ? this._sheet : null};
         return this._render();
       }
+      case 'cal-edit': {
+        const e = this._cal.events.find(x => x.key === el.dataset.v) || this._events.find(x => x.key === el.dataset.v);
+        if (!e || !calCan(this._model, e.calendarId, 'update')) return;
+        this._sheet = {type: 'cal-edit', key: e.key, rid: !!e.rid, draft: draftOf(e), err: null, back: this._sheet};
+        return this._render();
+      }
+      case 'cal-edit-set': {
+        const d = this._calDraftRead();
+        if (!d) return;
+        const k = el.dataset.k, v = k === 'allDay' ? el.dataset.v === 'true' : el.dataset.v;
+        if (k === 'allDay' && v && d.endDate < d.date) d.endDate = d.date;
+        this._sheet = {...this._sheet, draft: {...d, [k]: v}, err: null};
+        return this._render();
+      }
+      case 'cal-edit-save': {
+        const s = this._sheet, d = this._calDraftRead();
+        if (!d || s.busy) return;
+        const bad = draftProblem(d);
+        if (bad) { this._sheet = {...s, draft: d, err: bad}; return this._render(); }
+        this._sheet = {...s, draft: d};
+        if (!s.key) return this._calSend(calCreateMsg(d), `Added to ${this._model.calendars.find(c => c.id === d.cal)?.name || 'the calendar'}`, 'added');
+        const e = this._cal.events.find(x => x.key === s.key) || this._events.find(x => x.key === s.key);
+        if (!e) { this._sheet = {...s, draft: d, err: 'This event isn’t on the calendar any more'}; return this._render(); }
+        return this._calSend(calUpdateMsg(e, d), 'Event saved', 'saved');
+      }
+      case 'cal-delete': {
+        const s = this._sheet, e = this._cal.events.find(x => x.key === el.dataset.v) || this._events.find(x => x.key === el.dataset.v);
+        if (s?.type !== 'cal-event' || !e || !calCan(this._model, e.calendarId, 'delete')) return;
+        if (el.dataset.sure !== 'go') { this._sheet = {...s, sure: el.dataset.sure}; return this._render(); }   // a second tap deletes
+        return this._calSend(calDeleteMsg(e, el.dataset.range || ''), `${e.title} deleted`, 'deleted');
+      }
+      case 'cal-todo-done': this._sheet = this._sheet?.back || null; return this._famTick(id, el.dataset.uid);   // a to-do on its day: done, as on the Family page
+      case 'cal-page-cal': {   // the page's chips: this page only (Home's Up next keeps it)
+        const off = this._profile.calPageOff || [], v = el.dataset.v;
+        return this._save({calPageOff: off.includes(v) ? off.filter(x => x !== v) : [...off, v]});
+      }
+      case 'todo-tick': return this._famTick(id, el.dataset.uid);   // Home's to-do tile too: who ticked it off goes in its note, as on the Family page
       case 'todo-clear': return this._call(todoClearCalls(id));
+      case 'wx-day': this._sheet = {type: 'wx-day', id, i: +el.dataset.v || 0, back: this._sheet?.type === 'weather' ? this._sheet : null}; return this._render();   // a day's forecast (GitHub #10)
       case 'close-sheet':
         if (this._sheet?.type === 'tile-add' && !this._profile.locked && (cleanTiles(this._profile.tiles).seen || []).length < CARD_REG.length) { const t = cleanTiles(this._profile.tiles); this._sheet = null; return this._save({tiles: {...t, seen: CARD_REG.map(c => c.id)}}); }   // the Add panel has been seen: nothing in it is New any more
         if (this._sheet?.type === 'hapage') { this._healthCache = null; this._loadRepairs(); }   // a repair or backup may have been dealt with
@@ -3182,8 +3853,40 @@ class PgDash extends HTMLElement {
         return this._call(ptzPatrolCalls(e, e.ptz.patrol.stop));
       }
       case 'ptz-track': if (e?.ptz?.tracking) { this._haptic(); return this._call(ptzTrackCalls(e, !e.ptz.tracking.on)); } return;
-      case 'alarms-open': return this._alarmOpen();
+      case 'alarms-open': this._clockTab = 'alarm'; return this._alarmOpen();
       case 'alarms-ks': window.open('ks://alarms', '_blank'); return;
+      // Family (3.1.0)
+      case 'fam-tick': return this._famTick(id, el.dataset.uid);
+      case 'fam-item': this._sheet = {type: 'fam-item', id, uid: el.dataset.uid}; return this._render();
+      case 'fam-del': {
+        const s = this._sheet, item = this._famItem(id, el.dataset.uid);
+        if (!item) return;
+        if (!s?.sure) { this._sheet = {...s, sure: true}; return this._render(); }
+        this._call(familyRemoveCalls(id, item));
+        this._sheet = null;
+        return this._toast(`${item.summary} deleted`, 'trash');
+      }
+      case 'fam-who-pick': {
+        const s = this._sheet, people = famInfo(this._ctx()).people, who = people.find(x => x.id === id) || null;
+        if (s?.type !== 'fam-who') return;
+        this._famPicked = {id: who?.id || null, until: Date.now() + ACTOR_MS};
+        this._sheet = s.back || null;
+        s.go(who, true);
+        return this._render();
+      }
+      case 'fam-who-forget': this._famPicked = null; return this._render();
+      case 'coin-flip': return this._coinFlip();
+      case 'chores-open': return this._choresOpen();
+      case 'chore-new': this._sheet = {...this._sheet, draft: {name: '', who: null, days: [0, 1, 2, 3, 4, 5, 6], time: null}, edit: null, sure: false, error: null}; return this._render();
+      case 'chore-edit': { const c = (this._sheet?.chores || []).find(x => x.id === id); if (c) this._sheet = {...this._sheet, draft: {...c, days: [...c.days]}, edit: id, sure: false, error: null}; return this._render(); }
+      case 'chore-day': { const d = this._sheet.draft, v = +el.dataset.v; this._sheet = {...this._sheet, draft: {...d, days: d.days.includes(v) ? d.days.filter(x => x !== v) : [...d.days, v].sort()}}; return this._render(); }
+      case 'chore-save': return this._choreSave();
+      case 'chore-del': return this._choreDelete(id);
+      case 'fam-make-list': return this._famMakeList();
+      case 'alarm-say': this._sheet = {...this._sheet, draft: {...this._sheet.draft, say: el.dataset.v}, error: null}; return this._render();
+      case 'alarm-rec': return this._alarmRecorder ? this._alarmRecStop(true) : this._alarmRec();
+      case 'alarm-rec-play': return this._alarmRecPlay();
+      case 'alarm-rec-clear': { const r = this._sheet?.rec; if (r?.url) URL.revokeObjectURL(r.url); this._sheet = {...this._sheet, rec: {cleared: true}}; return this._render(); }
       case 'alarm-new': return this._alarmOpen(this._alarmDraft());
       case 'alarm-edit': return this._alarmOpen(this._alarmDraft(id), id);
       case 'alarm-back': return this._alarmOpen();
@@ -3202,6 +3905,24 @@ class PgDash extends HTMLElement {
         return this._render();
       }
       case 'ann-load': return this._annLoad(true);
+      // The voice for typed messages (3.1.0): this display's, or (alarm-voice) one alarm's. The house voice stays HA-nnounce's own.
+      case 'ann-voice': case 'alarm-voice': {
+        const info = this._ann.info;
+        if (!info) { this._annLoad(true); return; }
+        const forAlarm = el.dataset.act === 'alarm-voice', cur = cleanVoice(forAlarm ? this._sheet?.draft?.voice : this._profile.announceVoice);
+        this._sheet = {type: 'ann-voice', forAlarm, back: forAlarm ? this._sheet : null, engine: cur?.engine || info.ttsEngine, language: cur?.language || null};
+        this._annTtsLoad();
+        return this._render();
+      }
+      case 'ann-voice-engine': this._sheet = {...this._sheet, engine: el.dataset.v, language: null, result: null}; return this._render();
+      case 'ann-voice-reload': return this._annTtsLoad(true);
+      case 'ann-voice-test': return this._annVoiceTest(el);
+      case 'ann-voice-pick': {
+        const s = this._sheet, v = this._annVoiceOf(el);
+        if (s.forAlarm) { this._sheet = {...s, back: {...s.back, draft: {...s.back.draft, voice: v}}}; return this._render(); }
+        return this._save({announceVoice: v});
+      }
+      case 'ann-voice-done': this._sheet = this._sheet?.forAlarm ? this._sheet.back : null; return this._render();
       // The page's speaker list (one tick per speaker; a room is only a heading), its groups on top, Clear all and Save group.
       case 'ann-sel': { const ids = this._annTargets().ids, next = ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]; this._ann = {...this._ann, result: null}; return this._save({announceLast: next.length ? {kind: 'pick', ids: next} : null}); }
       case 'ann-group': { const g = (this._store.household().announceSets || []).find(x => x.id === id), hid = this._profile.hidden.ann || []; return g && this._save({announceLast: {kind: 'pick', ids: g.ids.filter(x => !hid.includes(x))}}); }
@@ -3285,6 +4006,7 @@ class PgDash extends HTMLElement {
       case 'run': {
         if (!e) return;
         this._toggle(e);
+        if (this._sheet?.type === 'confirm') return;   // it asks first: the answer says what happened
         if (e.domain !== 'input_boolean') this._toast(e.domain === 'scene' ? `${e.name} on` : `${e.name}`, 'sparkle');
         return;
       }
@@ -3330,6 +4052,9 @@ class PgDash extends HTMLElement {
         this._haptic(); this._call(mediaPickCalls(e, k, el.dataset.v));
         return this._optimistic(id, {ctl: {...e.ctl, [k]: {...c, now: el.dataset.v}}});
       }
+      // The remote (GitHub #10): its popup from the player, and each key, sent to the TV's or box's own remote
+      case 'remote-open': if (e?.remote) { this._keepPlayer(); this._sheet = {type: 'remote', id, back: this._sheet?.type === 'player' ? this._sheet : null}; } return this._render();
+      case 'rc-key': { const c = e?.remote && remoteCall(e.remote, el.dataset.k); if (c) { this._haptic(); this._call([c]); } return; }
       case 'vol-step': if (e) { this._call(volumeStepCalls(e, el.dataset.v === 'up')); this._haptic(); } return;
       case 'mute': if (e) { this._call(muteCalls(e, !e.muted)); this._haptic(); this._optimistic(id, {muted: !e.muted}); } return;
       case 'home-add': this._sheet = {type: 'players', mode: 'add'}; return this._render();
@@ -3411,6 +4136,18 @@ class PgDash extends HTMLElement {
       // The Home weather row's outside half: the expanded forecast. A person's photo: their panel and map.
       case 'weather': this._sheet = {type: 'weather', id}; return this._render();
       case 'person': this._sheet = {type: 'person', id}; return this._render();
+      case 'ring-go': return this._ring(id, false);
+      case 'ring-stop': return this._ring(id, true);
+      case 'ring-pick': await this._store.setRingDevice(id, el.dataset.v); return this._refresh();
+      case 'ring-setup': return this._ringSetup();
+      case 'ring-anyone': if (!this._hass.user?.is_admin) return; return this._save({ringAnyone: !this._profile.ringAnyone});
+      case 'cal-extra': {   // Settings → Calendar: to-dos and the forecast on the page (item 85)
+        const x = this._profile.calExtras || {};
+        return this._save({calExtras: {...x, [el.dataset.k]: !x[el.dataset.k]}});
+      }
+      case 'cal-person':   // Settings → Calendar → Photos: a person for every display ('' = none)
+        await this._store.setCalPerson(el.dataset.id, el.dataset.v || null);
+        return this._render();
       case 'cal-color':   // Settings → Calendar: a color for every display ('' = automatic)
         await this._store.setCalColor(el.dataset.id, el.dataset.v || null);
         return this._refresh();
@@ -3641,6 +4378,77 @@ class PgDash extends HTMLElement {
       case 'tiles-screen-name': return this._tileEdit('renameScreen', {screen: +el.dataset.v, name: el.dataset.name});
       case 'watch-got': { const w = watchingNow(this._ctx()).find(x => x.key === id); if (!w) return; this._haptic(); await this._store.setWatchCleared(watchClearPatch(this._store.household(), w)); return this._render(); }
       case 'classic-add': this._sheet = {type: 'classic-add'}; return this._render();
+      // Home Assistant cards (3.1.0): the editor (new, from Add a card, or an existing one), its preview, saving and deleting.
+      case 'hacard-menu': return this._openMenu(id, el.dataset.sec);
+      case 'hacard-new': {
+        if ((this._profile.haCards || []).length >= MAX_HA_CARDS) return this._toast(`A display can have ${MAX_HA_CARDS} Home Assistant cards · delete one first`, 'layout', null, 4000);
+        const back = this._sheet?.type === 'tile-add' ? this._sheet : null;
+        this._sheet = {type: 'hacard-edit', id: null, name: '', yaml: 'type: ', shown: null, back};
+        return this._render();
+      }
+      case 'hacard-edit': {
+        const c = haCardOf(this._profile, id);
+        if (!c) return;
+        this._sheet = {type: 'hacard-edit', id: c.id, name: c.name, yaml: c.yaml, shown: c.yaml, back: null};
+        return this._render();
+      }
+      case 'hacard-preview':
+      case 'hacard-save': {
+        const s = this._sheet;
+        if (s?.type !== 'hacard-edit') return;
+        const root = this.shadowRoot, yaml = root.querySelector('[data-ha-yaml]')?.value ?? s.yaml, name = (root.querySelector('[data-ha-name]')?.value ?? s.name).trim().slice(0, 60);
+        const r = haConfig(yaml);
+        if (a === 'hacard-preview' || r.error) { this._sheet = {...s, yaml, name, shown: yaml}; return this._render(); }
+        const list = this._profile.haCards || [], cid = s.id || newHaId(list), card = {id: cid, name, yaml};
+        const haCards = s.id ? list.map(c => (c.id === s.id ? card : c)) : [...list, card];
+        if (s.id) { this._sheet = null; this._toast('Card saved', 'check'); return this._save({haCards}); }
+        // A new one: on Tiles, choose its size and screen next; on Classic and phones it goes last on Home (shown again if they were hidden).
+        const tiles = this._layoutInfo?.name !== 'phone' && tilesOn(this._profile, this._layoutInfo);
+        this._sheet = tiles ? {...(s.back || {type: 'tile-add', screen: this._tilePage || 0, q: ''}), card: haKey(cid), size: null, swap: null} : null;
+        if (!tiles) this._toast(`${haCardName(card, r.config)} added to Home`, 'check');
+        return this._save({haCards, ...(tiles ? {} : hidePatch(this._profile, HOME_CARDS, 'card.hacards', false))});
+      }
+      // Copy from a dashboard (item 86): the editor as it is goes in `back`, so Close returns to it with what was typed.
+      case 'hacard-copy': {
+        const s = this._sheet;
+        if (s?.type === 'hacard-copy') { this._sheet = {...s, path: undefined, cards: null}; return this._render(); }   // its back arrow: the list again
+        if (s?.type !== 'hacard-edit') return;
+        const root = this.shadowRoot, back = {...s, yaml: root.querySelector('[data-ha-yaml]')?.value ?? s.yaml, name: root.querySelector('[data-ha-name]')?.value ?? s.name};
+        const sheet = this._sheet = {type: 'hacard-copy', dashes: null, path: undefined, cards: null, back};
+        this._render();
+        let dashes;
+        try { dashes = haDashboards(await this._hass.connection.sendMessagePromise({type: 'lovelace/dashboards/list'})); } catch { dashes = 'error'; }
+        if (this._sheet !== sheet) return;
+        this._sheet = {...sheet, dashes};
+        return this._render();
+      }
+      case 'hacard-copy-dash': {
+        const s = this._sheet;
+        if (s?.type !== 'hacard-copy') return;
+        const path = el.dataset.v || null, sheet = this._sheet = {...s, path, title: el.dataset.name || 'Dashboard', cards: null};
+        this._render();
+        let cards;
+        try { cards = haDashCards(await this._hass.connection.sendMessagePromise(haDashMessage(path))); }
+        catch (err) { cards = {error: err?.code === 'config_not_found' ? 'Home Assistant makes this dashboard by itself, so it has no cards of its own to copy. Take control of it in Home Assistant (its ⋮ → Edit dashboard) and its cards show here.' : 'Home Assistant didn’t give this dashboard’s cards. Try again, or paste the YAML instead.'}; }
+        if (this._sheet !== sheet) return;
+        this._sheet = {...sheet, cards};
+        return this._render();
+      }
+      case 'hacard-copy-pick': {
+        const s = this._sheet, cfg = s?.type === 'hacard-copy' && s.cards?.all?.[+el.dataset.v];
+        if (!cfg) return;
+        const yaml = haCopyYaml(cfg);
+        this._sheet = {...s.back, yaml, shown: yaml, err: null};
+        this._toast('Card copied · check the preview, then save', 'copy');
+        return this._render();
+      }
+      case 'hacard-delete': {
+        const before = this._profile.haCards || [], c = haCardOf(this._profile, id);
+        if (!c) return;
+        this._sheet = null;
+        this._toast(`${haCardName(c, haConfig(c.yaml).config)} deleted`, 'trash', () => this._save({haCards: before}));
+        return this._save({haCards: before.filter(x => x.id !== c.id)});
+      }
       case 'arrange-done': this._arrange = null; this._html = null; return this._render();
       case 'alarms': return this._openAlarms(id);
       case 'hide-item': {
@@ -3734,6 +4542,12 @@ class PgDash extends HTMLElement {
       case 'fan-preset': this._call(fanPresetCalls(e, el.dataset.v)); this._haptic(); return this._optimistic(id, {on: true, preset: el.dataset.v});
       case 'fan-osc': this._call(fanOscillateCalls(e, !e.oscillating)); this._haptic(); return this._optimistic(id, {oscillating: !e.oscillating});
       case 'fan-dir': this._call(fanDirectionCalls(e, el.dataset.v)); this._haptic(); return this._optimistic(id, {direction: el.dataset.v});
+      case 'ask-first': {   // the hold menu's Ask before running (3.1.0): the menu stays open, its tick flips
+        if (!e) return;
+        const before = this._profile.askFirst || [], on = !before.includes(id);
+        await this._save({askFirst: on ? [...before, id] : before.filter(x => x !== id)});
+        return this._toast(on ? `${e.name} asks before it runs` : `${e.name} runs at a tap again`, on ? 'shield' : 'check');
+      }
       case 'shortcut-toggle': {
         // One Home Assistant hides has to be read before it can be a shortcut: it's added by hand, in no room.
         if (!e && !this._profile.placed[id] && this._hass.states[id]) await this._save({placed: {...this._profile.placed, [id]: ''}});
@@ -3804,6 +4618,7 @@ class PgDash extends HTMLElement {
       case 'sched-move': return this._save({themeSchedule: shiftRule(this._profile.themeSchedule, +el.dataset.i, +el.dataset.v)});
       case 'set':
         if (el.dataset.k === 'animations') return this._save({animations: el.dataset.v === 'true'});
+        if (el.dataset.k === 'hideSidebar') { const on = el.dataset.v === 'true'; await this._save({hideSidebar: on}); this._sidebarAsked = null; return this._sidebarSync(!on); }
         if (el.dataset.k === 'statusOpen' && el.dataset.v === 'false') { const c = this._ctx(); this._attn ||= createAttention(); seenAll(this._attn, c.issues, +c.now); }
         if (el.dataset.k === 'locked') {
           const on = el.dataset.v === 'true';
@@ -3811,13 +4626,17 @@ class PgDash extends HTMLElement {
           this._toast(on ? 'Interface lock is on · turn it off here any time' : 'Interface lock is off', on ? 'lock' : 'unlock');
           return this._save({locked: on});
         }
-        if (['nowPlayingOpen', 'nowPlayingIdleOpen', 'mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
+        if (['sounds', 'nowPlayingOpen', 'nowPlayingIdleOpen', 'mediaAdd', 'confirmSecurity', 'showIds', 'navScroll', 'timersOn', 'accentSliders', 'climateOpen', 'statusCard', 'statusOpen', 'statusAuto', 'agendaOpen', 'shortcutsOpen', 'houseOpen', 'peopleOpen', 'energyOpen', 'shadesOpen', 'mediaOpen', 'cameraOpen', 'sportsOpen', 'sportsLogos', 'sportsTeamTracker', 'sportsWrestling'].includes(el.dataset.k)) return this._save({[el.dataset.k]: el.dataset.v === 'true'});
         if (el.dataset.k === 'skin') return this._pickSkin(el.dataset.v);
         if (el.dataset.k === 'alarm') return this._save({alarm: el.dataset.v || null});
         if (el.dataset.k === 'energy') return this._save({energy: el.dataset.v || null});   // the Energy card switch: 'auto', or off   // the Alarm clock switch: 'off', or back to Automatic
         return this._save({[el.dataset.k]: el.dataset.k === 'idleHome' || el.dataset.k === 'carLow' ? +el.dataset.v : el.dataset.v});
       case 'clock': this._haptic(); if (this._sheet?.type === 'more') this._sheet = null; return this._openClock({tapped: true, kind: el.dataset.v || null});   // data-v: a Preview of that saver
       case 'saver': { const [op, i] = (el.dataset.op || '').split(':'); return this._save({saver: saverPatch(this._profile.saver, op, {kind: el.dataset.v, i: +i, saver: el.dataset.s, k: el.dataset.k, v: el.dataset.v})}); }
+      case 'saver-video-clear': { const was = lookOf({p: this._profile}, 'custom').video;
+        await this._save({saver: saverPatch(this._profile.saver, 'look', {saver: 'custom', k: 'video', v: null})});
+        if (was) this._hass.connection.sendMessagePromise({type: 'media_source/local_source/remove', media_content_id: was}).catch(() => {});   // the file goes too
+        return; }
       case 'clock-exit': return this._closeClock();
       case 'copy-id': {   // the ID at the bottom of the press-and-hold menu
         const ok = await copyText(el.dataset.v);
@@ -3827,7 +4646,16 @@ class PgDash extends HTMLElement {
         return this._toast('Couldn’t copy here · it’s selected', 'alert');
       }
       // Timers (core/timers.js): the Timer popup, its custom length, starting one, and a running timer's buttons.
-      case 'timer-open': this._sheet = {type: 'timer', min: this._sheet?.type === 'timer' ? this._sheet.min : 10}; return this._render();
+      case 'timer-open': this._clockTab = 'timer'; this._sheet = {type: 'timer', min: this._sheet?.type === 'timer' ? this._sheet.min : 10}; return this._render();
+      // The clock's popup (3.1.0): a tap on the clock opens the tab used last (Timer at first), and the stopwatch's buttons.
+      case 'clock-tools': {
+        const tab = this._clockTab === 'timer' && this._profile.timersOn === false ? 'alarm' : this._clockTab || (this._profile.timersOn === false ? 'alarm' : 'timer');
+        return this._act({dataset: {act: tab === 'alarm' ? 'alarms-open' : tab === 'stopwatch' ? 'sw-open' : 'timer-open'}});
+      }
+      case 'sw-open': this._clockTab = 'stopwatch'; this._alarmRecStop(false); this._sheet = {type: 'stopwatch'}; return this._render();
+      case 'sw-go': this._haptic(); return this._swSet(swToggle(this._swGet()));
+      case 'sw-lap': this._haptic(); return this._swSet(swLap(this._swGet()));
+      case 'sw-reset': return this._swSet(swReset());
       case 'clock-timer': this._closeClock(); this._sheet = {type: 'timer', min: 10}; return this._render();
       case 'timer-min': if (this._sheet?.type === 'timer') this._sheet = {...this._sheet, min: Math.min(1439, Math.max(1, (this._sheet.min || 10) + +el.dataset.v)), name: this.shadowRoot.querySelector('[data-timer-name]')?.value || ''}; return this._render();
       case 'timer-start': return this._startTimer(+el.dataset.v);
@@ -3993,7 +4821,7 @@ class PgDash extends HTMLElement {
       if (!el || (el.closest('.tile,.tt[data-tile]') && !el.classList.contains('rm'))) return;   // tiles handle their own taps
       if (ev.target.closest('.vrow') && !el.closest('.vrow')) return;   // a volume slider inside a card that's a button itself
       // A menu row that acts on the item closes the menu (Rename/Move/Hide manage the sheet themselves).
-      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'ann-rename', 'move', 'hide-item', 'tile-size', 'tile-move', 'tile-keep', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
+      if (el.closest('.actions-list') && !el.classList.contains('gsw') && !['rename', 'ann-rename', 'move', 'hide-item', 'tile-size', 'tile-move', 'tile-keep', 'color', 'light-sheet', 'fan-sheet', 'lesson-pick', 'place-open', 'car-row-rename', 'car-card', 'car-menu', 'team-rename', 'team-open', 'reading-rooms', 'contact-open', 'volume-from-open', 'hacard-copy-dash', 'hacard-copy-pick'].includes(el.dataset.act) && !(this._sheet?.type === 'found' && ['shortcut-toggle', 'unhide-item', 'place-undo'].includes(el.dataset.act))) this._sheet = this._sheet?.back || null;
       this._act(el);
     });
     root.addEventListener('keydown', ev => {
@@ -4042,11 +4870,18 @@ class PgDash extends HTMLElement {
     root.addEventListener('pointerdown', ev => { this._lastTouch = Date.now(); zoomPress(this._zoom ||= {}, ev.target); this._down(ev); });
     root.addEventListener('click', ev => { if (!ev.detail) zoomPress(this._zoom ||= {}, ev.target); }, true);   // Enter or Space on a focused button
     root.addEventListener('submit', ev => {
-      const f = ev.target.closest('[data-todo-add]');
-      if (!f) return;
-      ev.preventDefault();
-      const input = f.querySelector('input'), calls = todoAddCalls(f.dataset.todoAdd, input.value);
-      if (calls.length) { this._call(calls); input.value = ''; this._haptic(); }
+      const fa = ev.target.closest('[data-fam-add]'), fc = ev.target.closest('[data-fam-comment]');
+      if (fa || fc) {
+        ev.preventDefault();
+        const input = (fa || fc).querySelector('input'), text = input.value, list = (fa || fc).dataset[fa ? 'famAdd' : 'famComment'];
+        if (!text.trim()) return;
+        input.value = '';
+        return this._famAs(list, (who, note) => {
+          const item = fc && this._famItem(list, fc.dataset.uid);
+          const calls = fa ? familyAddCalls(list, text, {who, note}) : item ? familyCommentCalls(list, item, text, who) : [];
+          if (calls.length) { this._call(calls); this._haptic(); }
+        });
+      }
     });
     root.addEventListener('pointermove', ev => this._move(ev));
     root.addEventListener('pointerup', ev => this._up(ev));
@@ -4083,10 +4918,21 @@ class PgDash extends HTMLElement {
       } else if (t.matches('[data-ann-search]')) {
         this._sheet = {...this._sheet, q: t.value};
         root.querySelector('[data-ann-list]').innerHTML = annPickList(this._ann.info ? this._annInfo().speakers : [], new Set(this._sheet.ids), t.value.trim().toLowerCase(), {p: this._profile, arrange: this._arrange});
+      } else if (t.matches('[data-chore-name], [data-chore-time], [data-chore-who]') && this._sheet?.type === 'chores' && this._sheet.draft) {
+        const k = t.matches('[data-chore-name]') ? 'name' : t.matches('[data-chore-time]') ? 'time' : 'who';
+        this._sheet = {...this._sheet, draft: {...this._sheet.draft, [k]: t.value || (k === 'name' ? '' : null)}};
+        if (k === 'name') { const b = root.querySelector('[data-act=chore-save]'); if (b) b.disabled = !t.value.trim() || !this._sheet.draft.days.length; }
+      } else if (t.matches('[data-alarm-message]') && this._sheet?.type === 'alarms' && this._sheet.draft) {
+        this._sheet = {...this._sheet, draft: {...this._sheet.draft, message: t.value}};   // no redraw while typing: Save follows here
+        const b = root.querySelector('[data-act=alarm-save]');
+        if (b) b.disabled = !t.value.trim() || !alarmRings(this._sheet.draft);
       } else if (t.matches('[data-alarm-time], [data-alarm-name], [data-alarm-person]') && this._sheet?.draft) {
         const k = t.matches('[data-alarm-time]') ? 'time' : t.matches('[data-alarm-name]') ? 'name' : 'person';
         this._sheet = {...this._sheet, draft: {...this._sheet.draft, [k]: k === 'person' ? t.value || null : t.value}};
         if (k === 'time') this._render();   // Save follows the time
+      } else if (t.matches('[data-ann-vlang]') && this._sheet?.type === 'ann-voice') {
+        this._sheet = {...this._sheet, language: t.value, result: null};
+        this._render();
       } else if (t.matches('[data-ann-vol]')) {   // the volume bar: the number follows the thumb; the choice is kept on release
         const n = root.querySelector('[data-ann-volnum]');
         if (n) n.textContent = `${t.value}%`;
@@ -4118,11 +4964,6 @@ class PgDash extends HTMLElement {
       } else if (t.matches('[data-find-search]')) {
         this._findQ = t.value;
         root.querySelector('[data-find-list]').innerHTML = findList(this._ctx(), t.value);
-      } else if (t.matches('[data-set=zoom]')) {
-        this._profile = {...this._profile, zoom: +t.value};
-        this._layout();
-        clearTimeout(this._zoomSave);
-        this._zoomSave = setTimeout(() => this._save({zoom: +t.value}), 400);
       }
     });
     root.addEventListener('change', ev => {
@@ -4138,6 +4979,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-set=timer]')) this._save({timer: t.value || null});
       else if (t.matches('[data-set=weather],[data-set=inside]')) this._setSource(t.dataset.set, t.value);
       else if (t.matches('[data-set=alarmPanel]')) this._save({alarmPanel: t.value || null});
+      else if (t.matches('[data-set=choresList]')) this._save({choresList: t.value || null});
       else if (t.matches('[data-set=deviceSize]')) this._save({deviceSize: t.value});
       else if (t.matches('[data-set=defaultPage]')) this._save({defaultPage: t.value});
       else if (t.matches('[data-set=pageHelper]')) this._save({pageHelper: t.value || null});
@@ -4151,6 +4993,7 @@ class PgDash extends HTMLElement {
       else if (t.matches('[data-bd]')) this._save({birthdays: editBirthday(this._profile.birthdays, t.dataset.bd, t.dataset.f, t.value)});
       else if (t.matches('[data-bd-photo]')) { this._bdayPhoto(t.dataset.bdPhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-flat-photo]')) { this._flatPhoto(t.files?.[0]); t.value = ''; }
+      else if (t.matches('[data-saver-video]')) { this._saverVideoUp(t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-clock-photo]')) { this._flatPhoto(t.files?.[0], t.dataset.clockPhoto === 'custom' ? 'custom' : true); t.value = ''; }
       else if (t.matches('[data-car-photo]')) { this._carPhoto(t.dataset.carPhoto, t.files?.[0]); t.value = ''; }
       else if (t.matches('[data-set=bdayCalendar]')) { this._save({birthdays: {...normalizeBirthdays(this._profile.birthdays), calendar: t.value || null}}); this._loadBdayEvents(); }
@@ -4280,6 +5123,7 @@ class PgDash extends HTMLElement {
   }
 
   _down(ev) {
+    if (ev.target.closest?.('.ha-host')) return;   // a Home Assistant card's own touches are its own (3.1.0); its menu is on the strip above
     this._rise(this._g);   // a second finger takes over
     if (this._clock || Date.now() - (this._clockClosedAt || 0) < 350) return;   // Clock Mode has plain buttons only
     // A horizontal swipe over an embedded score advances it; a stationary hold still opens the card menu.

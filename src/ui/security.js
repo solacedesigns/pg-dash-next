@@ -6,9 +6,11 @@ import {alarmModes} from '../core/actions.js';
 import {arranged, isHidden} from '../core/arrange.js';
 import {securityLists} from '../core/quick.js';
 import {lockSettling} from '../core/issues.js';
+import {stateKind} from '../core/statehistory.js';
 import {itemBits, sectionAttr} from './arrange.js';
 import {padColumns, isStacked} from '../core/pagelayout.js';
 import {pageGrid, cardRuns} from './pagegrid.js';
+import {protectPlan, planLine, SKIP_TEXT} from '../core/protect.js';
 
 const ALARM_TEXT = {disarmed: 'Disarmed', armed_home: 'Armed home', armed_away: 'Armed away', armed_night: 'Armed night', armed_vacation: 'Armed vacation',
   arming: 'Arming…', pending: 'Entry delay', triggered: 'Triggered!', disarming: 'Disarming…'};
@@ -23,7 +25,8 @@ export const ago = (t, now) => {
 
 /** Home Assistant's card for a camera's live video: picture-entity with camera_view live. Name and state are off (the tile
  * shows its own), and taps reach the tile underneath. Its plain picture card ignores camera_view and draws nothing. */
-export const liveCameraCard = id => ({type: 'picture-entity', entity: id, camera_view: 'live', show_name: false, show_state: false, tap_action: {action: 'none'}, hold_action: {action: 'none'}});
+// `fill`: a tile's live picture is cropped to fill it, as its snapshot is (3.1.0), with HA's fit_mode; the popup shows all of it.
+export const liveCameraCard = (id, fill = false) => ({type: 'picture-entity', entity: id, camera_view: 'live', show_name: false, show_state: false, tap_action: {action: 'none'}, hold_action: {action: 'none'}, ...(fill ? {fit_mode: 'cover'} : {})});
 
 function camTile(e, ctx) {
   const {hassUrl, camTick} = ctx, b = itemBits(ctx, 'cameras', e.id);
@@ -42,7 +45,7 @@ const rowOpen = (cls, e, b, key) => `<div class="lockrow ${cls}${b.cls}" ${b.on 
 const rowEnd = (b, buttons) => `${b.on ? b.grip : buttons}</div>`;
 
 function lockRow(e, b) {
-  if (!e.available) return `${rowOpen('bad', e, b, 'lr')}<span class="ic">${icon('shieldalert')}</span><div><b>${esc(e.fullName)}</b><span>Offline · can't confirm it's locked</span></div>${rowEnd(b, `<button class="chip" data-act="more" data-id="${esc(e.id)}">View</button>`)}`;
+  if (!e.available) return `${rowOpen('bad', e, b, 'lr')}<span class="ic">${icon('shieldalert')}</span><div><b>${esc(e.fullName)}</b><span>Offline · can’t confirm it’s locked</span></div>${rowEnd(b, `<button class="chip" data-act="more" data-id="${esc(e.id)}">View</button>`)}`;
   if (e.jammed) return `${rowOpen('bad', e, b, 'lr')}<span class="ic">${icon('shieldalert')}</span><div><b>${esc(e.fullName)}</b><span>Jammed · check the door</span></div>${rowEnd(b, `<button class="chip" data-act="more" data-id="${esc(e.id)}">View</button>`)}`;
   const busy = e.state === 'locking' || e.state === 'unlocking';
   return `${rowOpen(`${e.locked ? 'ok' : 'bad'} ${busy ? 'busy' : ''}`, e, b, 'lr')}<span class="ic">${icon(e.locked ? 'lock' : 'unlock')}</span>
@@ -51,7 +54,7 @@ function lockRow(e, b) {
 }
 
 function garageRow(e, b) {
-  if (!e.available) return `${rowOpen('bad', e, b, 'gr')}<span class="ic">${icon('garage')}</span><div><b>${esc(e.fullName)}</b><span>Offline · can't confirm it's closed</span></div>${rowEnd(b, '')}`;
+  if (!e.available) return `${rowOpen('bad', e, b, 'gr')}<span class="ic">${icon('garage')}</span><div><b>${esc(e.fullName)}</b><span>Offline · can’t confirm it’s closed</span></div>${rowEnd(b, '')}`;
   const open = e.state !== 'closed', moving = e.state === 'opening' || e.state === 'closing';
   return `${rowOpen(`${open ? 'bad' : 'ok'} ${moving ? 'busy' : ''}`, e, b, 'gr')}<span class="ic">${icon('garage')}</span>
     <div><b>${esc(e.fullName)}</b><span>${moving ? (e.state === 'opening' ? 'Opening…' : 'Closing…') : open ? 'Open' : 'Closed'}</span></div>
@@ -64,7 +67,7 @@ export function openingRow(e, now, b) {
   const inside = e.where === 'inside', open = e.available && e.open;
   const cls = !e.available ? `unknown${inside ? '' : ' bad'}` : open ? `open${inside ? '' : ' bad'}` : 'ok';
   const ic = e.where === 'window' ? 'window' : open ? 'dooropen' : 'door';
-  const state = !e.available ? "Offline · can't confirm it's closed" : open ? 'Open' : 'Closed';
+  const state = !e.available ? "Offline · can’t confirm it’s closed" : open ? 'Open' : 'Closed';
   const since = open && e.since ? `<span class="open-for" title="Open for ${ago(e.since, now)}">${ago(e.since, now)}</span>` : '';
   return `${rowOpen(`opening ${cls}${inside ? ' inside' : ''}`, e, b, 'op')}<span class="ic">${icon(ic)}</span>
     <div><b>${esc(e.name)}</b><span>${state}</span></div>${rowEnd(b, since)}`;
@@ -96,10 +99,17 @@ const shownCameras = ({m, p}) => arranged(p, 'cameras', m.cameras.filter(id => m
 /** Security's blocks: the cameras, the summary (with the alarm panel and what needs attention), and each list that has something in it. */
 export function securityBlocks(ctx) {
   const {m, p, layout} = ctx, {locks, outside, inside, safety} = securityLists(m), cams = shownCameras(ctx).length ? [CAMS] : [];
-  const lists = [...(summaryShown(p) ? [SUMMARY] : []), ...[['locks', locks], ['doors-out', outside], ['doors-in', inside], ['safety', safety]].filter(([sec, ids]) => arranged(p, sec, ids).length).map(([sec]) => `card.${sec}`)];
-  return {items: {[CAMS]: {name: 'Cameras', icon: 'camera', weight: 1.55}, [SUMMARY]: {name: 'Security status', icon: 'shield', sec: SEC_CARDS}, 'card.locks': {name: 'Locks & garage', icon: 'lock'}, 'card.doors-out': {name: 'Outside doors & windows', icon: 'door'},
-    'card.doors-in': {name: 'Inside doors', icon: 'dooropen'}, 'card.safety': {name: 'Smoke, CO & leaks', icon: 'flame'}},
+  const lists = [...(summaryShown(p) ? [SUMMARY] : []), ...[['locks', locks], ['doors-out', outside], ['doors-in', inside], ['safety', safety]].filter(([sec, ids]) => !isHidden(p, SEC_CARDS, `card.${sec.replace('-', '_')}`) && arranged(p, sec, ids).length).map(([sec]) => `card.${sec}`)];
+  return {items: {[CAMS]: {name: 'Cameras', icon: 'camera', weight: 1.55}, [SUMMARY]: {name: 'Security status', icon: 'shield', sec: SEC_CARDS}, 'card.locks': {name: 'Locks & garage', icon: 'lock', sec: SEC_CARDS}, 'card.doors-out': {name: 'Outside doors & windows', icon: 'door', sec: SEC_CARDS, hide: 'card.doors_out'},
+    'card.doors-in': {name: 'Inside doors', icon: 'dooropen', sec: SEC_CARDS, hide: 'card.doors_in'}, 'card.safety': {name: 'Smoke, CO & leaks', icon: 'flame', sec: SEC_CARDS}},
   std: isStacked(layout?.name) ? [[...cams, ...lists]] : padColumns([cams, lists].filter(c => c.length), layout?.name === 'wide' ? 3 : 2)};
+}
+
+// Needs attention (3.1.0): a row that says Tap to lock or Tap to close does it (Home's Lock and Close chips' 'fix'); the rest open the device's history.
+function attnAct(i, m) {
+  if (i.action === 'lock' || i.action === 'close') return `data-act="fix" data-issue="${esc(i.key)}" role="button" tabindex="0"`;
+  const e = m.entities[i.entities?.[0]];
+  return e && stateKind(e) ? `data-act="state-history" data-id="${esc(e.id)}" role="button" tabindex="0"` : '';
 }
 
 export function renderSecurity(ctx) {
@@ -121,10 +131,12 @@ export function renderSecurity(ctx) {
     <button class="iconbtn sec-hfold" data-act="sec-fold" data-v="summary" aria-expanded="${sumOpen}" aria-label="${sumOpen ? 'Collapse' : 'Expand'} security status">${icon(sumOpen ? 'up' : 'down')}</button></div>`;
   const panelCtl = panel && panel.available && modes.length > 1
     ? `<div class="seg alarmseg">${modes.map(([st, label]) => `<button data-act="ask-alarm" data-id="${esc(panel.id)}" data-v="${st}" aria-pressed="${panel.state === st}">${esc(label)}</button>`).join('')}</div>` : '';
-  const cameras = cams.length ? `<div class="cams" data-n="${cams.length > 5 ? 'many' : cams.length}" data-key="cams" ${sectionAttr('cameras')}>${cams.map(e => camTile(e, ctx)).join('')}</div>` : '';
+  // Protect This House (3.1.0): only while something this display chose would lock, close or arm. Always asks first.
+  const todo = ctx.states ? protectPlan(m, ctx.p, ctx.states).go.length : 0;
+  const protect = todo ? `<button class="btn primary sec-protect" data-act="protect-ask" data-key="sec-protect">${icon('shield')}Protect This House</button>` : '';
   const parts = {
-    [SUMMARY]: !summaryShown(ctx.p) ? '' : !sumOpen ? hero : `${hero}${panelCtl}
-    ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}`,
+    [SUMMARY]: !summaryShown(ctx.p) ? '' : !sumOpen ? hero : `${hero}${protect}${panelCtl}
+    ${real.length ? `<div class="status" style="margin-bottom:6px">${real.map(i => `<div class="alert ${i.severity}" ${attnAct(i, m)} data-key="si-${esc(i.key)}"><span class="ic">${icon(i.severity === 'bad' ? 'shieldalert' : 'alert')}</span><div><b>${esc(i.title)}</b><span>${esc(i.detail)}</span></div></div>`).join('')}</div>` : ''}`,
     'card.locks': lockRows ? `${foldTitle(ctx, 'locks', 'Locks &amp; garage', lockIds, e => !e.available || e.jammed || (e.kind === 'lock' ? !e.locked : e.state !== 'closed'))}${lockRows.trim()}` : '',
     'card.doors-out': outRows ? `${foldTitle(ctx, 'doors-out', 'Outside doors &amp; windows', outside, e => !e.available || e.open)}${outRows.trim()}` : '',
     'card.doors-in': insideShown.length ? `${foldTitle(ctx, 'doors-in', 'Inside doors', inside, e => e.available && e.open)}${secList(ctx, 'doors-in', inside, (e, b) => openingRow(e, now, b)).trim()}` : '',
@@ -132,7 +144,46 @@ export function renderSecurity(ctx) {
   };
   // Lists that are neighbors share one card, as they all do in the standard layout.
   const listCards = (ids, key) => { const html = ids.map(id => parts[id]).filter(Boolean); return html.length ? `<section class="card scroll" data-key="${key}">${html.join('\n    ')}</section>` : ''; };
-  const own = pageGrid(ctx, 'security', securityBlocks(ctx), 'security', ids => cardRuns(ids, id => id === CAMS).map(run => (run[0] === CAMS ? cameras : listCards(run, `sec-${run[0].slice(5)}`))).join(''));
+  const blocks = securityBlocks(ctx), shown = blocks.std.flat().filter(id => id !== CAMS);   // without what's hidden whole (3.1.0)
+  const only = !!cams.length && !shown.some(id => parts[id]), grid = camGrid(ctx, cams.length, only);
+  const cameras = cams.length ? `<div class="cams" data-n="${cams.length > 5 ? 'many' : cams.length}"${grid ? ` data-cols="${grid.cols}" style="--cc:${grid.cols};--cr:${grid.rows}"` : ''} data-key="cams" ${sectionAttr('cameras')}>${cams.map(e => camTile(e, ctx)).join('')}</div>` : '';
+  const own = pageGrid(ctx, 'security', blocks, 'security', ids => cardRuns(ids, id => id === CAMS).map(run => (run[0] === CAMS ? cameras : listCards(run, `sec-${run[0].slice(5)}`))).join(''));
   return `<div class="view" data-key="security"><div class="page-h"><h1>Security</h1><span class="sub">${real.length ? `${real.length} item${real.length > 1 ? 's need' : ' needs'} attention` : 'Everything is secure'}</span></div>
-    ${own || `<div class="security ${cams.length ? '' : 'nocams'}">${cameras}${listCards(Object.keys(parts), 'sec-list')}</div>`}</div>`;
+    ${own || `<div class="security ${cams.length ? (only ? 'onlycams' : '') : 'nocams'}">${cameras}${listCards(shown, 'sec-list')}</div>`}</div>`;
+}
+
+/**
+ * Protect This House's question (3.1.0): what it will lock, close and arm, and what it leaves alone and why. It always asks,
+ * since it moves garage doors and can arm the alarm; drawn from the states now, so a door closed meanwhile drops off the list.
+ */
+export function protectSheet(ctx) {
+  const {go, skip} = protectPlan(ctx.m, ctx.p, ctx.states);
+  const row = (ic, cls, text, sub = '') => `<div class="lockrow ${cls}"><span class="ic">${icon(ic)}</span><div><b>${esc(text)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div></div>`;
+  const ic = x => (x.kind === 'cover' ? 'garage' : x.kind === 'alarm' ? 'shield' : x.kind === 'carlock' ? 'car' : 'lock');
+  const garage = go.some(x => x.kind === 'cover');
+  return `<div class="sheet-h"><span class="iconbtn" style="background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)">${icon('shield')}</span><div><h2>Protect This House?</h2>
+      <span>${go.length ? `Are you sure?${garage ? ' Make sure nothing is under the garage door.' : ''}` : 'Everything chosen is already secure.'}</span></div>
+      <span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    ${go.length ? `<div class="locks protect-list">${go.map(x => row(ic(x), 'ok', planLine(x))).join('')}</div>` : ''}
+    ${skip.length ? `<div class="sect-t">Left alone</div><div class="locks protect-list">${skip.map(x => row(ic(x), x.why === 'already' || x.why === 'moving' ? '' : 'bad', x.name, SKIP_TEXT[x.why])).join('')}</div>` : ''}
+    <div class="sheet-actions"><button class="btn" data-act="close-sheet">Cancel</button>${go.length ? `<button class="btn primary" data-act="protect-go">${icon('shield')}Protect</button>` : ''}</div>`;
+}
+
+/** Columns for 'auto' with the cameras alone on the page (GitHub #21): 4 → 2×2, 6 → 3×2, 9 → 3×3; a portrait screen, two across. */
+export function autoCamCols(n, portrait = false) {
+  if (n <= 1) return 1;
+  if (portrait) return 2;
+  return n <= 4 ? 2 : n <= 9 ? 3 : 4;
+}
+/**
+ * The camera grid, when it isn't the standard one: {cols, rows}. A chosen number of columns on any tablet or desktop layout; Automatic
+ * only once the cameras have the page to themselves. The tiles keep the camera's 16:9. Mini and phones keep their own grid.
+ */
+export function camGrid(ctx, n, only) {
+  const name = ctx.layout?.name;
+  if (!n || !['wide', 'compact', 'portrait'].includes(name)) return null;
+  const set = ctx.p.camCols && ctx.p.camCols !== 'auto' ? +ctx.p.camCols : null;
+  if (!set && !only) return null;
+  const cols = Math.min(n, set || autoCamCols(n, name === 'portrait'));
+  return {cols, rows: Math.ceil(n / cols)};
 }

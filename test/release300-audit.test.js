@@ -63,7 +63,7 @@ test('2. an offline garage opener is never “closed”: Home doesn’t say All 
     m = buildModel(ha, {now: +AT});
     const issues = findIssues(m, {now: +AT}), it = issues.find(i => i.key === 'garage-offline:cover.garage_door');
     assert.ok(it, s);
-    assert.equal(it.detail, "Can't confirm it's closed");
+    assert.equal(it.detail, "Can’t confirm it’s closed");
     const card = statusCard({...ctxOf(ha, m, {allSecure: 'row'}), issues});
     assert.doesNotMatch(card, /All secure/, s);
   }
@@ -125,10 +125,10 @@ test('Don’t include in All off: held-out lights, fans and a group’s held-out
 test('Don’t include in All off: the hold menu and the light panel, and the saved setting', () => {
   const ha = house(), m = buildModel(ha, {now: +AT}), id = 'light.living_room_floor_lamp';
   const ctx = p => ({...ctxOf(ha, m, p)});
-  assert.match(menuSheet(ctx(), {id, section: 'room:living_room', haName: 'x'}), /data-act="alloff-toggle"[^>]*>.*Don’t include in All off/s);
+  assert.match(menuSheet(ctx(), {id, section: 'room:living_room', haName: 'x'}), /data-act="alloff-toggle"[^>]*>.*Exclude from All off/s);
   assert.match(menuSheet(ctx({allOffSkip: [id]}), {id, section: 'room:living_room', haName: 'x'}), /Include in All off/);
-  assert.doesNotMatch(menuSheet(ctx({allOffSkip: [id]}), {id, section: 'room:living_room', haName: 'x'}), /Don’t include/);
-  assert.match(lightSheet(m.entities[id], m, 'room:living_room', {skip: []}), /Don’t include in All off/);
+  assert.doesNotMatch(menuSheet(ctx({allOffSkip: [id]}), {id, section: 'room:living_room', haName: 'x'}), /Exclude from/);
+  assert.match(lightSheet(m.entities[id], m, 'room:living_room', {skip: []}), /Exclude from All off/);
   assert.match(lightSheet(m.entities[id], m, 'room:living_room', {skip: [id]}), /Include in All off/);
   assert.doesNotMatch(lightSheet(m.entities[id], m, 'room:living_room', {skip: [id], locked: true}), /All off/, 'not with Interface lock on');
   const sw = Object.values(m.entities).find(e => e.kind === 'switch');
@@ -170,7 +170,7 @@ test('7. washers and dryers: the cycle, not the Power switch', () => {
   assert.equal(laundryEnd({state: '30', attributes: {unit_of_measurement: 'min'}, last_updated: '2026-05-12T10:00:00Z'}), Date.parse('2026-05-12T10:30:00Z'));
 
   const ha = house(), m = buildModel(ha, {now: +AT});
-  const [dryer, washer] = m.laundry;
+  const dryer = m.laundry.find(a => a.id === 'dev_dryer'), washer = m.laundry.find(a => a.id === 'dev_washer');   // by id: the demo also has a Whirlpool-style one (GitHub #16)
   assert.equal(washer.name, 'Washer'); assert.equal(washer.kind, 'washer'); assert.equal(washer.room, 'garage'); assert.equal(washer.power, 'switch.washer_power');
   assert.equal(washer.phase, 'running'); assert.equal(washer.label, 'Rinsing'); assert.equal(washer.endsAt, +AT + 38 * 6e4);
   assert.equal(dryer.kind, 'dryer'); assert.equal(dryer.phase, 'finished'); assert.equal(dryer.endsAt, null);

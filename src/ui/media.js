@@ -1,7 +1,8 @@
 // Media: the chosen speaker or TV large, with transport, volume and power; every player in a list beside it.
 import {icon} from './icons.js';
 import {esc} from './html.js';
-import {mediaProgress, MP, browseSources, volumeControl} from '../core/actions.js';
+import {mediaProgress, MP, browseSources, volumeControl, mediaOffCalls} from '../core/actions.js';
+import {REMOTE_NAMES} from '../core/remote.js';
 import {volumeRow, isOff, volumeChoices} from './player.js';
 import {arranged} from '../core/arrange.js';
 import {playerOn, playersOn} from '../core/players.js';
@@ -86,7 +87,7 @@ function bigPlayer(e, {hassUrl, now, m, p, release = e.release, detectedTrack}) 
   const prog = mediaProgress(e, now);
   const pos = prog != null ? prog * e.duration : null;
   const ctl = e.ctl, can = bit => !!(ctl.play.features & bit), active = ['playing', 'paused', 'buffering'].includes(e.state);
-  const actions = `<div class="groups">${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${volumeChip(m, p, e)}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div>`;
+  const actions = `<div class="groups">${e.remote ? `<button class="chip ghost" data-act="remote-open" data-id="${esc(e.id)}">${icon('remote')}Remote</button>` : ''}${e.features & MP.off ? `<button class="chip ghost" data-act="mpower" data-id="${esc(e.id)}" data-v="off">${icon('power')}Turn off</button>` : ''}${active && ctl.stop ? `<button class="chip ghost" data-act="media-stop" data-id="${esc(e.id)}">${icon('stop')}Stop</button>` : ''}${groupChip(m, p, e)}${pickChip(e, 'source')}${pickChip(e, 'sound')}${volumeChip(m, p, e)}${browseSources(e).length ? `<button class="chip ghost" data-act="browse" data-id="${esc(e.id)}">${icon('library')}Browse</button>` : ''}<button class="chip ghost" data-act="more" data-id="${esc(e.id)}">More</button></div>`;
   const status = e.state === 'playing' ? 'Now playing' : e.state === 'paused' ? 'Paused' : 'On';
   const stage = detectedTrack ? detectedStage(detectedTrack, hassUrl, actions)
     : playerBackdrop(e, hassUrl) + playerStage(e, hassUrl, release, [status, e.station].filter(Boolean).join(' · '), actions);
@@ -107,6 +108,43 @@ export function playerSheet(e, ctx) {
     <div class="bigplayer sheet-player" data-key="sp-${esc(e.id)}">${bigPlayer(e, ctx)}</div>`;
 }
 
+/**
+ * The remote (3.1.0, GitHub #10): arrows round OK, then Back and Home, and play or pause and the volume where the player has them.
+ * Keys go to the TV's or box's own remote (core/remote.js). Big targets, so it works by thumb on a phone.
+ */
+export function remoteSheet(e, ctx) {
+  const k = (key, ic, label, cls = '') => `<button class="rc-k${cls}" data-act="rc-key" data-id="${esc(e.id)}" data-k="${key}" aria-label="${label}">${ic}</button>`;
+  const arrow = deg => `<span style="display:grid;transform:rotate(${deg}deg)">${icon('chev')}</span>`;
+  const can = bit => !!(e.features & bit), play = e.ctl?.play && (e.ctl.play.features & (MP.pause | MP.play));
+  const extras = [
+    play ? `<button class="rc-b" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" aria-label="Play or pause">${icon(e.state === 'playing' ? 'pause' : 'play')}</button>` : '',
+    can(MP.volume) || can(MP.step) ? `<button class="rc-b" data-act="vol-step" data-v="down" data-id="${esc(e.id)}" aria-label="Volume down">${icon('vol')}<b>−</b></button><button class="rc-b" data-act="vol-step" data-v="up" data-id="${esc(e.id)}" aria-label="Volume up">${icon('vol')}<b>+</b></button>` : '',
+  ].join('');
+  return `<div class="sheet-h"><button class="iconbtn" data-act="close-sheet" aria-label="Back">${icon('back')}</button><div><h2>${esc(e.name)}</h2><span>Remote · ${esc(REMOTE_NAMES[e.remote?.platform] || 'TV')}</span></div><span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
+    <div class="rmt" data-key="rmt-${esc(e.id)}">
+      <div class="rc-pad">${k('up', arrow(-90), 'Up', ' u')}${k('left', arrow(180), 'Left', ' l')}${k('ok', '<b>OK</b>', 'OK', ' ok')}${k('right', arrow(0), 'Right', ' r')}${k('down', arrow(90), 'Down', ' d')}</div>
+      <div class="rc-row">${k('back', `${icon('back')}<span>Back</span>`, 'Back', ' w')}${k('home', `${icon('home')}<span>Home</span>`, 'Home', ' w')}</div>
+      ${extras ? `<div class="rc-row">${extras}</div>` : ''}
+    </div>`;
+}
+
+export const REMOTE_CSS = `
+.rmt{display:flex;flex-direction:column;align-items:center;gap:18px;padding:6px 0 10px}
+.rc-pad{display:grid;grid-template-columns:repeat(3,76px);grid-template-rows:repeat(3,76px);gap:8px;padding:12px;border-radius:50%;background:var(--track)}
+.rc-k{display:grid;place-items:center;padding:0;line-height:1;border-radius:50%;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);touch-action:manipulation}
+.rc-k:active{background:rgba(var(--glow),.25)}
+.rc-k svg.i{width:26px;height:26px}
+.rc-k.u{grid-area:1/2}.rc-k.l{grid-area:2/1}.rc-k.ok{grid-area:2/2;background:var(--accent);color:var(--accent-ink);border-color:transparent}.rc-k.r{grid-area:2/3}.rc-k.d{grid-area:3/2}
+.rc-k.ok b{font-size:18px;font-weight:700}
+.rc-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.rc-k.w{border-radius:99px;display:flex;gap:8px;padding:0 22px;height:52px;font-size:15px;font-weight:600}
+.rc-k.w svg.i{width:20px;height:20px}
+.rc-b{display:flex;align-items:center;gap:4px;height:52px;min-width:64px;justify-content:center;padding:0 16px;border-radius:99px;background:var(--tile);border:1px solid var(--stroke);color:var(--ink);font-size:18px}
+.rc-b svg.i{width:20px;height:20px}
+.rc-b:active{background:rgba(var(--glow),.25)}
+.pg[data-layout=mini] .rc-pad{grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px)}
+`;
+
 /** Media's blocks: the large player, and the list of speakers and TVs. */
 export function mediaBlocks({layout}) {
   const ids = ['card.player', 'card.players'];
@@ -126,9 +164,9 @@ export function renderMedia(ctx) {
   const players = `<section class="card scroll" data-key="players"><div class="card-h"><h3>Speakers &amp; TVs</h3></div><div class="players" ${sectionAttr('players')}>
       ${list.map(e => { const b = itemBits(ctx, 'players', e.id, {grip: true}); return `<div role="button" tabindex="0" class="player ${e.id === sel.id ? 'picked' : ''}${b.cls}" ${b.on ? '' : `data-act="sel-player" data-id="${esc(e.id)}"`} ${b.attrs} data-key="pl-${esc(e.id)}${b.on ? '-mv' : ''}">${b.badge}
         ${isOff(e) || !e.available ? `<div class="art off">${icon(e.deviceClass === 'tv' ? 'tv' : 'speaker')}</div>` : artOf(e, hassUrl)}
-        <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([m.rooms[e.room]?.name, ...(!e.available ? ["Isn't responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' · '))}</span></div>
+        <div style="min-width:0"><b>${esc(e.name)}</b><span>${e.state === 'playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}${esc([m.rooms[e.room]?.name, ...(!e.available ? ["Isn’t responding"] : isOff(e) ? ['Off'] : [e.title || e.app || (e.state === 'playing' ? 'Playing' : 'On'), e.title ? e.artist : '', e.state === 'paused' ? 'Paused' : '', groupNote(m, e)])].filter(Boolean).join(' · '))}</span></div>
         ${b.on ? b.grip : e.available && !isOff(e) && e.ctl.play.features & (MP.pause | MP.play) ? `<span class="iconbtn sm" data-act="media" data-cmd="toggle" data-id="${esc(e.id)}" role="button" tabindex="0" aria-label="${esc(`${e.state === 'playing' ? 'Pause' : 'Play'} ${e.name}`)}">${icon(e.state === 'playing' ? 'pause' : 'play')}</span>` : ''}${!b.on && (e.state === 'playing' || e.state === 'buffering') ? volumeRow(e, {labels: true, m}) : ''}</div>`; }).join('')}
     </div></section>`;
-  return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing · ${on} on · ${list.length} speakers &amp; TVs${offline ? ` · ${offline} offline` : ''}</span></div>
+  return `<div class="view" data-key="media"><div class="page-h"><h1>Media</h1><span class="sub">${playing} playing · ${on} on · ${list.length} speakers &amp; TVs${offline ? ` · ${offline} offline` : ''}</span>${mediaOffCalls(list, p.allOffSkip).count ? `<span class="end"><button class="chip" data-act="media-off">${icon('power')}All media off</button></span>` : ''}</div>
   ${pageGrid(ctx, 'media', mediaBlocks(ctx), 'media', ids => ids.map(id => (id === 'card.player' ? player : players)).join('')) || `<div class="media">${player}${players}</div>`}</div>`;
 }

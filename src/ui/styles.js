@@ -18,6 +18,10 @@ import {COVERS_CSS} from './covers.js';
 import {SPORTS_CSS} from './sports.js';
 import {ANNOUNCE_CSS} from './announce.js';
 import {ALARMS_CSS} from './alarms.js';
+import {FAMILY_CSS} from './family.js';
+import {HA_STYLES} from './hacards.js';
+import {CAL_EXTRA_STYLES} from './calendar.js';
+import {REMOTE_CSS} from './media.js';
 
 const EXTRA_CSS = `
 .pg{background:var(--amb-base,#0b0d12)}
@@ -137,6 +141,13 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .cams[data-n=many]{grid-template-rows:none;grid-auto-rows:minmax(150px,1fr);height:auto;min-height:100%}.cams[data-n=many] .cam:first-child{grid-column:auto}
 /* Wide pages are the screen's height and each card scrolls inside itself: so do the cameras, when more than fit (GitHub issue #3). */
 .pg[data-layout=wide] .security>.cams[data-n=many]{height:100%;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+/* A set number of columns (3.1.2, GitHub #21): tiles at the camera's 16:9, as many rows as it takes. With the page to itself on a wide
+   screen, the tiles are as big as fit both ways (--cc columns, --cr rows), so 9 cameras make a 3×3 that needs no scrolling. */
+.cams[data-cols]{grid-template-columns:repeat(var(--cc),minmax(0,1fr));grid-template-rows:none;grid-auto-rows:auto;height:auto;min-height:0;align-content:start}
+.cams[data-cols] .cam{grid-column:auto!important;aspect-ratio:16/9;min-height:0;height:auto}
+.pg[data-layout=wide] .security>.cams[data-cols]{height:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.pg[data-layout=wide] .security.onlycams{container-type:size}
+.pg[data-layout=wide] .security.onlycams>.cams[data-cols]{--cw:min(calc((100cqw - (var(--cc) - 1) * 10px) / var(--cc)),calc((100cqh - (var(--cr) - 1) * 10px) / var(--cr) * 16 / 9));grid-template-columns:repeat(var(--cc),var(--cw));justify-content:center;align-content:center;overflow:hidden}
 /* Mini: one column that scrolls. Two cameras side by side across the top, the rest three to a row under them (in this display's order),
    then the locks and the doors and windows. One camera alone is a wide picture of a set height; three are three across. */
 .pg[data-layout=mini] .view[data-key=security]{overflow-y:auto;scrollbar-width:none}
@@ -182,6 +193,8 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* ── shared press-and-hold: arranging any section (wiggle, drag, hide badge, grip) ── */
 .wiggle{animation:wig .32s ease-in-out infinite alternate}
 .wiggle:nth-child(2n){animation-delay:-.16s}
+/* what wiggles has no blur of its own, nor anything in it (GitHub #17): a blurred backdrop on something turning is redrawn every frame */
+.pg .wiggle,.pg .wiggle *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 /* big cards and list rows bob instead of tilting (tilted thin borders shimmer); rows dragged by their grip bob too, so everything being arranged moves */
 .cam.wiggle,.rc.wiggle{animation-name:wig-s}
 @keyframes wig-s{from{transform:translateY(-1px)}to{transform:translateY(1px)}}
@@ -391,7 +404,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* 2.42.0: Speakers & TVs, a camera and Sports scores, each a Home card of its own. Theme colors only; nothing moves. */
 .a-media{grid-area:media;flex:none}
 .a-media>.home-media>.np:first-child{margin-top:4px}
-.a-camera{grid-area:camera;flex:none}
+.a-camera{grid-area:camera;flex:none}.a-hacards{grid-area:hacards;flex:none}
 .a-camera .card-h{margin-bottom:10px}
 .cam.hcam{display:block;width:100%;aspect-ratio:16/9;max-height:340px;padding:0;cursor:pointer;color:inherit;font:inherit}
 .cam.hcam .feed{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -523,6 +536,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .pg[data-layout=wide] .pgrid .tstat:not(:only-child) .dial .big{font-size:42px}
 .sec-hero:not(:first-child){margin-top:20px}
 .sec-hfold{margin-left:auto;flex:none;align-self:center;width:36px;height:36px;margin-right:-10px;background:none!important;border:0!important;box-shadow:none!important;color:var(--ink3)}.sec-hfold svg.i{width:16px;height:16px}   /* the lists' own chevron (.sec-fold) */
+.sec-protect{width:100%;justify-content:center;margin:0 0 14px}.sec-protect svg.i{width:18px;height:18px}   /* Protect This House (3.1.0) */
 .sec-hero:last-child{margin-bottom:0}   /* collapsed: only the shield line */
 .alerts-v .pgrid{flex:1;min-height:0}
 .hs-top{flex:none;margin-bottom:var(--gap)}
@@ -716,11 +730,13 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .hidden-list{display:flex;flex-direction:column;gap:8px}
 .hidden-list .gn>button{margin-left:auto}
 .lon{display:flex;flex-direction:column;gap:6px}
+.lon-all{align-self:flex-start;margin:0 0 4px}
 .lon-h{margin:10px 2px 2px;font-size:13px;font-weight:600;color:var(--ink2)}
 .lon-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px}
 .lon-t{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:8px 4px 7px;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);color:inherit;font:inherit;text-align:center;cursor:pointer}
 .lon-t .ic{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--track);color:var(--ink2)}
 .lon-t.on .ic{background:rgba(var(--glow),.18);color:var(--accent)}
+.son-t.on .ic{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .lon-t b{max-width:100%;font-size:12.5px;font-weight:600;line-height:1.2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .lon-t small{font-size:11px;color:var(--ink3)}
 .lon-t[aria-disabled]{opacity:.5;cursor:default}
@@ -978,6 +994,11 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pphone.offline .ic{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
 .pphone b{display:block;font-size:13.5px;font-weight:600}
 .pphone span{font-size:12.5px;color:var(--ink2)}
+.pring{flex:none;display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:8px 8px 8px 12px;border-radius:16px;background:var(--tile)}
+.pring>svg.i{width:20px;height:20px;flex:none;color:var(--ink2)}.pring.on>svg.i{color:var(--accent)}
+.pring>div{flex:1;min-width:0}.pring b{display:block;font-size:14px;font-weight:600}.pring span{font-size:12.5px;color:var(--ink2)}
+.pring .btn,.pring .chip{flex:none}.pring.on{box-shadow:inset 0 0 0 2px var(--accent)}
+.pring-devs{flex:none;display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px}
 .phint{flex:none;display:flex;gap:8px;align-items:flex-start;margin:-4px 0 12px;font-size:12.5px;color:var(--ink2)}
 .phint svg.i{width:15px;height:15px;flex:none;color:var(--warn);margin-top:1px}
 .phint b{color:var(--ink);font-weight:600}
@@ -1021,6 +1042,18 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .wdays{display:flex;flex-direction:column;gap:2px;border-radius:18px;background:var(--tile);padding:6px 14px}
 .wday{display:grid;grid-template-columns:minmax(90px,1.1fr) 26px minmax(80px,1fr) 44px 40px minmax(90px,2fr) 40px;gap:10px;align-items:center;min-height:42px;font-size:14px}
 .wday b{font-weight:600}
+button.wday{width:100%;text-align:left;border-radius:10px;padding:0 6px;margin:0 -6px;box-sizing:content-box;color:inherit;font:inherit;cursor:pointer}
+button.wday:active{background:var(--track)}
+.wxd-top{display:flex;align-items:center;gap:16px;margin:4px 0 14px}
+.wxd-top .wic svg.i{width:54px;height:54px}
+.wxd-top .wt{font-size:44px;font-weight:600;letter-spacing:-.03em;line-height:1}
+.wxd-top .wt small{font-size:22px;color:var(--ink2);font-weight:500}
+.wxd-top .wc{color:var(--ink2);font-size:15px;margin-top:4px}
+.wxd-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-bottom:6px}
+.wxd-facts>div{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--track);font-size:13.5px;min-width:0}
+.wxd-facts svg.i{width:18px;height:18px;color:var(--ink2);flex:none}
+.wxd-facts span{color:var(--ink2)}
+.wxd-facts b{margin-left:auto;font-weight:650;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wday .ic svg.i{width:22px;height:22px}
 .wday .lab{color:var(--ink2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wday .wet{color:var(--cool);font-size:12.5px;text-align:right}
@@ -1030,6 +1063,26 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .wday .range i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,var(--cool),var(--heat))}
 .wattr{font-size:11.5px;color:var(--ink3);margin:12px 2px 0}
 .wx-sheet .sheet-actions{margin-top:12px}
+.pg.pg.pg #sheet-root .sheet.wx-sheet.wx-lite{height:auto;max-height:calc(100% - 24px);width:min(720px,calc(100% - 24px))}   /* the short popup beside a Weather page (3.1.0) */
+/* the Weather page (3.1.0) */
+.wx-page .wtopline{margin-bottom:14px}
+.wx-cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;align-items:start}
+.pg:not([data-layout=wide]) .wx-cols{grid-template-columns:minmax(0,1fr)}
+.wx-card{min-width:0}.wx-card .whours,.wx-card .wdays{background:none;padding-left:0;padding-right:0}
+.wx-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}.wx-foot .wattr{margin:0}
+.wchart{margin:2px 0 10px}
+.wchart-plot{position:relative;height:120px}
+.wchart-plot svg{display:block;width:100%;height:100%}
+.wc-line{fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.wc-area{fill:rgba(var(--glow),.14)}
+.wc-rain rect{fill:var(--cool);opacity:.45}
+.wc-base{stroke:var(--track);stroke-width:1;vector-effect:non-scaling-stroke}
+.wcm{position:absolute;transform:translate(-50%,-135%);font-size:12.5px;font-weight:650;white-space:nowrap}.wcm.lo{color:var(--ink2)}
+.wchart-x{position:relative;height:16px;font-size:11.5px;color:var(--ink3)}.wchart-x span{position:absolute;transform:translateX(-50%);white-space:nowrap}.wchart-x span:first-child{transform:translateX(-25%)}
+.wchart-key{display:flex;gap:14px;font-size:12px;color:var(--ink3);margin-top:4px}.wchart-key span{display:flex;align-items:center;gap:6px}
+.wchart-key i{width:12px;height:4px;border-radius:2px;background:var(--accent)}.wchart-key i.k-r{height:10px;width:8px;background:var(--cool);opacity:.6}
+.navbtn .pill.wx-temp{font-size:17px;font-weight:650;letter-spacing:-.02em;line-height:1}
+.pg[data-layout=phone] .navbtn .pill.wx-temp,.pg[data-layout=mini] .navbtn .pill.wx-temp{font-size:15px}
 .cal-color b{display:flex;align-items:center;gap:8px}.cal-color b .cal-dot{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}.pg .set-row.cal-color{flex-wrap:wrap;row-gap:10px}.cal-sws{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .cal-sw{width:30px;height:30px;border-radius:50%;border:0;padding:0;background:var(--c);cursor:pointer;box-shadow:inset 0 0 0 2px rgba(0,0,0,.15)}
 .cal-sw.sel{box-shadow:0 0 0 2px var(--card,#111),0 0 0 4px var(--c)}
@@ -1215,11 +1268,29 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .tm-left{line-height:1.15}
 .tm-bar{display:block;height:4px;margin-top:5px;border-radius:2px;background:linear-gradient(90deg,var(--accent) var(--p),var(--track) var(--p))}
 .tm-ctl{display:flex;gap:4px}.tm-plus{font-size:13px;font-weight:700}
-.tm-new{align-self:flex-start}
 .tm-home.tm-chips{flex-direction:row;flex-wrap:wrap;margin-top:0;gap:6px}.pg:not([data-layout=mini]) .tm-home.tm-chips{margin-top:12px}.tm-chip{height:30px;flex:none}.tm-chip .tm-left{font-size:14px;line-height:1}.tm-chip.paused{color:var(--ink2)}
 .tm-wash{display:flex;flex-wrap:wrap;gap:6px}.tm-wash>.chip{padding-inline:10px;gap:6px}.tm-chip.tm-done{color:var(--good);background:color-mix(in srgb,var(--good) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--good) 45%,transparent)}.tm-chip>.num{font-weight:700;margin-left:2px}
 .tm-home.tm-sheet{margin:0 0 14px}
+/* Classic's clock card has a fixed height: its pills stay on one line (sideways if there are many), and on a short screen the time
+   and greeting are smaller, so the pills fit inside the card instead of running over the card below (1024x600) */
+.pg:not([data-layout=phone]):not([data-layout=mini]) .a-clock .tm-home.tm-chips{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+.pg .a-clock .tm-home.tm-chips::-webkit-scrollbar{display:none}
+@media (max-height:700px){
+  .pg[data-layout=wide] .a-clock.hero{padding:16px 18px 12px}
+  .pg[data-layout=wide] .a-clock .clock{font-size:64px}
+  .pg[data-layout=wide] .a-clock .greet{font-size:16px;margin-top:4px}
+  .pg[data-layout=wide] .a-clock .tm-home.tm-chips{margin-top:8px}
+}
 .tm-name{width:100%;margin-bottom:12px}
+/* The clock's popup (3.1.0): Timer, Alarm and Stopwatch tabs, and the stopwatch. */
+.ck-tabs{display:flex;margin:0 0 14px}.ck-tabs button{flex:1;justify-content:center;gap:6px}.ck-tabs button svg{width:17px;height:17px}
+.hero[data-act]{cursor:pointer}
+.sw-big{text-align:center;font-size:60px;font-weight:650;letter-spacing:-.02em;line-height:1.1;margin:8px 0 16px}
+.sw-ctl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}.sw-ctl .btn{justify-content:center;height:52px;font-size:16px}
+.sw-laps{display:flex;flex-direction:column;max-height:220px;overflow:auto;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke)}
+.sw-lap{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:baseline;padding:9px 14px;font-size:15px}.sw-lap+.sw-lap{border-top:1px solid var(--stroke)}
+.sw-lap span{color:var(--ink2)}.sw-lap small{color:var(--ink2);font-size:13px;min-width:64px;text-align:right}.sw-lap.best b{color:var(--good)}.sw-lap.worst b{color:var(--bad)}
+[data-layout=mini] .sw-big{font-size:44px;margin:2px 0 10px}[data-layout=mini] .sw-ctl .btn{height:44px}
 .tm-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}.tm-preset{justify-content:center;height:52px;font-size:16px}
 .tm-custom{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.tm-custom b{min-width:92px;text-align:center;font-size:20px}.tm-custom .btn{margin-left:auto}
 /* State history (statehistory.js): a lock, garage door, door, window or safety sensor over time. */
@@ -1236,6 +1307,8 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .sh-row b{font-size:14.5px;font-weight:650}.sh-row span{font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sh-dot{width:10px;height:10px;border-radius:50%}
 .sh-foot{display:flex;justify-content:center;margin-top:12px}
+.sh-ctl{display:flex;margin:0 0 10px}.sh-ctl .btn{flex:1;justify-content:center;gap:8px}
+.status .alert[data-act]{cursor:pointer}
 .hist-msg span,.hist-empty span{max-width:440px}
 .hist-empty svg.i{width:30px;height:30px;color:var(--ink3)}
 .hist-msg .btn{margin-top:6px}
@@ -1269,4 +1342,4 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 @media (prefers-reduced-motion:reduce){:is(.th-wall,.th-fx,.th-fx *),.th-fx::before,.th-fx::after{animation:none!important}}
 `;
 
-export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + ALARMS_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them
+export const CSS = DEMO_CSS + EXTRA_CSS + VEHICLES_CSS + COVERS_CSS + SPORTS_CSS + ANNOUNCE_CSS + ALARMS_CSS + FAMILY_CSS + HA_STYLES + CAL_EXTRA_STYLES + REMOTE_CSS + PHONE_CSS + WXSKY_CSS + UPDATE_CSS + CLOCK_CSS + SAVER_CSS + NAV_CSS + TICKER_CSS + FLAT_CSS + STARSHIP_CSS + SYNTHWAVE_CSS + TILE_CSS + BDAY_CSS + POPUP_CSS;   // themes last (the birthday overlay after them: it sits on top of every theme): they repaint everything before them

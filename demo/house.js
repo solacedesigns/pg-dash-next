@@ -118,6 +118,12 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('switch.dryer_power', 'off', {friendly_name: 'Dryer Power'}, {device: 'dev_dryer', platform: 'lg_thinq'});
   add('sensor.dryer_current_status', 'end', {friendly_name: 'Dryer Current status', device_class: 'enum'}, {device: 'dev_dryer', platform: 'lg_thinq', changed: -52 * 6e4});
   add('sensor.dryer_remaining_time', '0', {friendly_name: 'Dryer Remaining time', device_class: 'duration', unit_of_measurement: 'min'}, {device: 'dev_dryer', platform: 'lg_thinq'});
+  // A Whirlpool-style washer its owner named Big Load (GitHub #16): no Power switch and no washer in its name, found by its State's
+  // cycle choices. It's idle with its door open, and its End time says when the last load finished.
+  devices.push({id: 'dev_big_load', name: 'Big Load', area_id: 'garage', manufacturer: 'Whirlpool'});
+  add('sensor.big_load_state', 'standby', {friendly_name: 'Big Load State', device_class: 'enum', options: ['standby', 'setting', 'running_maincycle', 'cycle_washing', 'cycle_rinsing', 'cycle_spinning', 'complete', 'door_open', 'pause']}, {device: 'dev_big_load', platform: 'whirlpool', changed: -3 * 3600e3});
+  add('sensor.big_load_end_time', iso(-3 * 3600e3), {friendly_name: 'Big Load End time', device_class: 'timestamp'}, {device: 'dev_big_load', platform: 'whirlpool'});
+  add('binary_sensor.big_load_door', 'on', {friendly_name: 'Big Load Door', device_class: 'door'}, {device: 'dev_big_load', platform: 'whirlpool'});
   // The house's meter and solar panels, for Home's Energy card (named in the Energy dashboard's settings, mock-ha.js).
   add('sensor.house_grid_power', '1420', {friendly_name: 'Grid Power', device_class: 'power', unit_of_measurement: 'W', state_class: 'measurement'});
   add('sensor.solar_power', '0.86', {friendly_name: 'Solar Power', device_class: 'power', unit_of_measurement: 'kW', state_class: 'measurement'});
@@ -187,7 +193,9 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   const MP = 1 | 2 | 4 | 8 | 16 | 32 | 128 | 256 | 512 | 1024 | 2048 | 4096 | 16384 | 32768 | 131072 | 262144, GROUP = 524288;
   const playing = (queue, position, volume) => { const q = QUEUES[queue][0];
     return {media_title: q.title, media_artist: q.artist, entity_picture: q.art, media_duration: q.length, media_position: position, media_position_updated_at: iso(0), volume_level: volume, is_volume_muted: false}; };
-  add('media_player.living_room_tv', 'playing', {friendly_name: 'Living Room TV', device_class: 'tv', supported_features: MP, app_name: 'Streaming', source: 'Streaming', source_list: ['Streaming', 'Game console', 'Live TV'], shuffle: false, repeat: 'off', ...playing('show', 1210, 0.32)}, {area: 'living_room'});
+  devices.push({id: 'dev_lr_tv', name: 'Living Room TV', area_id: 'living_room', manufacturer: 'Apple', model: 'Apple TV 4K'});   // with its remote (3.1.0, GitHub #10)
+  add('media_player.living_room_tv', 'playing', {friendly_name: 'Living Room TV', device_class: 'tv', supported_features: MP, app_name: 'Streaming', source: 'Streaming', source_list: ['Streaming', 'Game console', 'Live TV'], shuffle: false, repeat: 'off', ...playing('show', 1210, 0.32)}, {area: 'living_room', device: 'dev_lr_tv', platform: 'apple_tv'});
+  add('remote.living_room_tv', 'on', {friendly_name: 'Living Room TV', supported_features: 4}, {area: 'living_room', device: 'dev_lr_tv', platform: 'apple_tv'});
   add('media_player.kitchen_speaker', 'playing', {friendly_name: 'Kitchen Speaker', device_class: 'speaker', supported_features: MP | GROUP, group_members: ['media_player.kitchen_speaker'], shuffle: true, repeat: 'all', ...playing('morning', 62, 0.24)}, {area: 'kitchen', platform: 'sonos'});
   add('media_player.primary_bedroom_speaker', 'paused', {friendly_name: 'Primary Bedroom Speaker', device_class: 'speaker', supported_features: MP | GROUP, group_members: ['media_player.primary_bedroom_speaker'], ...playing('sleep', 400, 0.15)}, {area: 'primary_bedroom', platform: 'sonos'});
   add('media_player.office_speaker', 'off', {friendly_name: 'Office Speaker', device_class: 'speaker', supported_features: MP | GROUP, group_members: ['media_player.office_speaker']}, {area: 'office', platform: 'sonos'});
@@ -198,6 +206,7 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('lock.front_door', 'locked', {friendly_name: 'Front Door'}, {area: 'entry'});
   add('lock.back_door', 'locked', {friendly_name: 'Back Door'}, {area: 'kitchen', device: 'dev_back_lock'});
   add('sensor.back_door_lock_battery', '9', {friendly_name: 'Back Door Lock Battery', device_class: 'battery', unit_of_measurement: '%'}, {area: 'kitchen', device: 'dev_back_lock'});
+  add('alarm_control_panel.house_alarm', 'disarmed', {friendly_name: 'House Alarm', supported_features: 3, code_arm_required: false}, {area: 'entry'});
   add('cover.garage_door', 'closed', {friendly_name: 'Garage Door', device_class: 'garage', supported_features: 3}, {area: 'garage'});
   for (const [id, name, area, open] of [['front_door', 'Front Door', 'entry', false], ['back_door', 'Back Door', 'kitchen', false], ['patio_door', 'Patio Door', 'dining_room', true],
     ['garage_entry_door', 'Garage Entry Door', 'garage', false], ['mias_room_door', "Mia's Room Door", 'mias_room', false], ['leos_room_door', "Leo's Room Door", 'leos_room', true]])
@@ -219,12 +228,17 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
 
   // People and their phones (the photo rings: green home, blue away)
   for (const [id, name, where, battery] of [['sam', 'Sam Rivera', 'home', 78], ['alex', 'Alex Rivera', 'Work', 54], ['mia', 'Mia Rivera', 'home', 91], ['leo', 'Leo Rivera', 'School', 63]]) {
-    add(`device_tracker.${id}s_phone`, where === 'home' ? 'home' : 'not_home', {friendly_name: `${name.split(' ')[0]}'s Phone`, source_type: 'gps', battery_level: battery}, {platform: 'mobile_app'});
+    // Each phone is a device from the Home Assistant app (Ring device finds its notify service through it): Alex has an iPhone.
+    devices.push({id: `dev_${id}s_phone`, name: `${name.split(' ')[0]}'s Phone`, area_id: null, manufacturer: id === 'alex' ? 'Apple' : 'Google', model: id === 'alex' ? 'iPhone15,2' : 'Pixel 8'});
+    add(`device_tracker.${id}s_phone`, where === 'home' ? 'home' : 'not_home', {friendly_name: `${name.split(' ')[0]}'s Phone`, source_type: 'gps', battery_level: battery}, {platform: 'mobile_app', device: `dev_${id}s_phone`});
     add(`sensor.${id}s_phone_battery_level`, String(battery), {friendly_name: `${name.split(' ')[0]}'s Phone Battery`, device_class: 'battery', unit_of_measurement: '%'});
     add(`sensor.${id}s_phone_last_update_trigger`, 'Periodic', {friendly_name: `${name.split(' ')[0]}'s Phone Last update trigger`});
     // 0°, 0° is open ocean: a position is only needed for the panel to ask for a map, which the demo draws itself.
-    add(`person.${id}`, where, {friendly_name: name, latitude: 0, longitude: 0, device_trackers: [`device_tracker.${id}s_phone`], source: `device_tracker.${id}s_phone`, user_id: `user_${id}`});
+    add(`person.${id}`, where, {friendly_name: name, latitude: 0, longitude: 0, device_trackers: [`device_tracker.${id}s_phone`, ...(id === 'mia' ? ['device_tracker.mias_tablet'] : [])], source: `device_tracker.${id}s_phone`, user_id: `user_${id}`});
   }
+  // Mia also has a tablet with the app, so Ring device asks which.
+  devices.push({id: 'dev_mias_tablet', name: 'Mia’s Tablet', area_id: null, manufacturer: 'Samsung', model: 'Galaxy Tab A9'});
+  add('device_tracker.mias_tablet', 'home', {friendly_name: 'Mia’s Tablet', source_type: 'gps'}, {platform: 'mobile_app', device: 'dev_mias_tablet'});
   add('zone.work', '1', {friendly_name: 'Work'});
   // Timer helpers: one running (the laundry), one ready to start from PG Dash.
   add('timer.laundry', 'active', {friendly_name: 'Laundry', duration: '0:45:00', remaining: '0:45:00', finishes_at: iso(23 * 60e3), editable: true});
@@ -279,10 +293,10 @@ export function demoHouse(now = new Date(), {cams = 3} = {}) {
   add('weather.home', 'partlycloudy', {friendly_name: 'Home', temperature: 61, temperature_unit: '°F', humidity: 52, pressure: 30.1, pressure_unit: 'inHg', wind_speed: 8, wind_speed_unit: 'mph',
     wind_bearing: 225, dew_point: 43, uv_index: 4, cloud_coverage: 40, supported_features: 3});
   add('sun.sun', 'above_horizon', {friendly_name: 'Sun', next_setting: iso(9 * 3600e3), next_rising: iso(22 * 3600e3)});
-  add('calendar.family', 'off', {friendly_name: 'Family'});
+  add('calendar.family', 'off', {friendly_name: 'Family', supported_features: 7});   // takes new events, changes and deletes (3.1.0); School is read only
   add('calendar.school', 'off', {friendly_name: 'School'});
-  add('todo.groceries', '4', {friendly_name: 'Groceries', supported_features: 15});
-  add('todo.chores', '3', {friendly_name: 'Chores', supported_features: 15});
+  add('todo.groceries', '4', {friendly_name: 'Groceries', supported_features: 127});
+  add('todo.chores', '3', {friendly_name: 'Chores', supported_features: 127});
 
   return {
     states,
@@ -300,13 +314,14 @@ export function demoEvents(calendarId, now = new Date()) {
     timed('Piano recital', day(-6, 17, 0), 1.5, 'Community Hall'), timed('Farmers market', day(-3, 9, 30), 1.5),
     timed('Soccer practice', day(0, 16, 30), 1.5, 'Riverside Park', 'Bring shin guards and a water bottle. Field 3.'), timed('Dinner with the Parks', day(1, 18, 30), 2, 'Their place'),
     timed('Dentist: Leo', day(2, 9, 0), 1, 'Smile Dental', 'Checkup and cleaning.'), timed('Book club', day(3, 19, 0), 2), allDay('Grandma visiting', 5, 2),
-    timed('Swim lessons', day(7, 10, 0), 1, 'Community Pool'), timed('Movie night', day(9, 19, 30), 2.5)];
+    ...[7, 14].map(d => ({...timed('Swim lessons', day(d, 10, 0), 1, 'Community Pool'), uid: 'demo-swim', recurrence_id: ymd(day(d)).replace(/-/g, ''), rrule: 'FREQ=WEEKLY'})), timed('Movie night', day(9, 19, 30), 2.5)];
   if (calendarId === 'calendar.school') return [allDay('Picture day', 1), allDay('Early dismissal', 4), timed('Science fair', day(11, 18, 0), 2, 'School gym'), allDay('School holiday', 16, 5)];
   return [];
 }
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export const DEMO_TODO = {
-  'todo.groceries': [['Milk'], ['Eggs'], ['Coffee beans'], ['Avocados'], ['Pasta', true]],
-  'todo.chores': [['Take out recycling', false, 0], ['Feed the cat'], ['Water the plants', false, 1], ['Laundry', true]],
+  // [name, done, due in days, description]: the Family page (3.1.0) reads who did what from the description.
+  'todo.groceries': [['Milk', false, null, 'Added by Mia'], ['Eggs', false, null, 'Leo: the brown ones\nAdded by Leo'], ['Coffee beans', false, null, 'Added by Sam'], ['Avocados'], ['Pasta', true, null, 'Added by Alex · Done by Sam']],
+  'todo.chores': [['Take out recycling', false, 0, 'For Leo'], ['Feed the cat', true, 0, 'For Mia\nDone by Mia'], ['Unload the dishwasher', false, 0, 'For Mia'], ['Vacuum the stairs', false, -1, 'For Leo'], ['Water the plants', false, 1], ['Wipe the counters', false, 0]],
 };

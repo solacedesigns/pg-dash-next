@@ -9,7 +9,7 @@ import {roomsBlocks} from './rooms.js';
 import {climateBlocks} from './climate.js';
 import {mediaBlocks} from './media.js';
 import {securityBlocks, SEC_CARDS, SUMMARY} from './security.js';
-import {tasksBlocks} from './tasks.js';
+import {tasksBlocks} from './family.js';
 import {alertsBlocks} from './alerts.js';
 import {sportsBlocks} from './sports.js';
 
@@ -27,12 +27,15 @@ const resetAct = page => (page === 'home' ? 'data-act="home-reset"' : `data-act=
 /** A page while it's being arranged: every block the same size, in the page's columns (or one list). index.js reads the order back from here. */
 export function arrangePage(ctx, page) {
   const {std, items} = pageBlocks(ctx, page), cols = arrangeBlocks(ctx.p.pageLayouts?.[page]?.[ctx.layout.name], std), name = pageInfo(page, ctx.p)[1];
-  const block = id => { const b = items[id]; return `<div class="hcard wiggle" data-move="${esc(id)}" data-key="pb-${esc(id)}">${b.sec ? `<span class="rm" data-act="hide-item" data-sec="${b.sec}" data-id="${esc(id)}" role="button" aria-label="Hide ${esc(b.name)}">${icon('minus')}</span>` : ''}<span class="ic">${icon(b.icon)}</span><b>${esc(b.name)}</b><span class="gp">${icon('grip')}</span></div>`; };
+  const block = id => { const b = items[id]; return `<div class="hcard wiggle" data-move="${esc(id)}" data-key="pb-${esc(id)}">${b.sec ? `<span class="rm" data-act="hide-item" data-sec="${b.sec}" data-id="${esc(b.hide || id)}" role="button" aria-label="Hide ${esc(b.name)}">${icon('minus')}</span>` : ''}<span class="ic">${icon(b.icon)}</span><b>${esc(b.name)}</b><span class="gp">${icon('grip')}</span></div>`; };
   return `<div class="view homearr" data-key="arr-${page}"><div class="page-h"><h1>Adjust ${esc(name)}</h1><span class="sub">${cols.length > 1 ? 'Drag to any column · an empty one gives its space to the others' : 'Drag into order'}</span>${isAdjusted(ctx, page) ? `<span class="end"><button class="chip" ${resetAct(page)}>${icon('refresh')}Standard layout</button></span>` : ''}</div>
     <div class="hcols" data-cards data-n="${cols.length}">${cols.map((c, i) => `<div class="hcol" data-section="page:${page}" data-key="pcol-${i}">${c.map(block).join('')}</div>`).join('')}</div></div>`;
 }
 
 /** The menu for holding an open part of a page. */
+/** A page's settings link names the section it opens, where that isn't the page's own name. */
+const PAGE_SECTIONS = {home: 'Home Page', climate: 'Climate & Weather', weather: 'Climate & Weather', announce: 'Announcements'};
+
 export function pageMenuSheet(ctx, page) {
   const [, name, ic] = pageInfo(page, ctx.p), can = canAdjust(ctx, page);
   const row = (attrs, i, label, sub) => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${label}<span>${sub}</span></button>`;
@@ -42,7 +45,7 @@ export function pageMenuSheet(ctx, page) {
       ${can ? row(adjustAct(page), 'grip', 'Adjust layout', 'Move things around') : ''}
       ${can && isAdjusted(ctx, page) ? row(resetAct(page), 'refresh', 'Standard layout', 'Put everything back') : ''}
       ${page === 'security' && securityBlocks(ctx).std.flat().includes(SUMMARY) ? row(`data-act="hide-item" data-sec="${SEC_CARDS}" data-id="${SUMMARY}"`, 'eyeoff', 'Hide security status', 'Settings → Hidden Items brings it back') : ''}
-      ${row(`data-act="set-open" data-v="${page}"`, 'settings', `${esc(name)} settings`, '')}
+      ${row(`data-act="set-open" data-v="${page}"`, 'settings', `${esc(PAGE_SECTIONS[page] || name)} settings`, '')}
     </div>`;
 }
 

@@ -47,6 +47,7 @@ ${TT} .tt-rnd svg.i{width:28px;height:28px}${TT} .tt-rnd.on{background:var(--ink
 ${TT} .tt-pill,${TT} .tt-chips .tt-pill{display:inline-flex;align-items:center;gap:10px;height:52px;padding:0 22px;border-radius:26px;background:var(--track);color:var(--ink);font-size:19px;font-weight:600;white-space:nowrap}
 ${TT} .tt-pill svg.i{width:24px;height:24px}
 ${TT} .tt-pills,${TT} .tt-chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;overflow:hidden;max-height:114px}
+${TT}.tt-room .tt-pill.on{background:color-mix(in srgb,var(--accent) 34%,var(--track))}${TT}.tt-room.tt-l.tt-ctl .tt-chips{max-height:238px}   /* GitHub #19: Large holds four rows of the room's devices */
 ${TT} .tt-do{margin-left:auto;flex:none;width:38px;height:38px;border-radius:19px;display:flex;align-items:center;justify-content:center;gap:3px;background:var(--track);color:var(--ink)}
 ${TT} .tt-do svg.i{width:22px;height:22px}${TT} .tt-do.heat{background:var(--heat);color:#fff}${TT} .tt-do.cool{background:var(--cool);color:#fff}${TT} .tt-do.good{background:var(--good);color:#fff}${TT} .tt-do.sunny{background:#f5b301;color:#3a2600}
 ${TT} .tt-do b{width:4px;height:17px;border-radius:2px;background:currentColor;transform:scaleY(.4);transform-origin:50% 100%}${TT} .tt-do b:nth-child(2){transform:scaleY(1)}${TT} .tt-do b:nth-child(3){transform:scaleY(.65)}
@@ -60,6 +61,7 @@ ${TT}.clk .tt-sec{font-size:.42em;letter-spacing:-.02em;color:var(--ink2);font-w
 ${TT}.clk .tt-stack{display:flex;flex-direction:column;font-size:120px;line-height:.86}${TT}.clk.tt-s .tt-stack{font-size:50px}${TT}.clk.tt-w .tt-stack{font-size:56px}
 ${TT}.clk .tt-stack small{font-size:28px}${TT}.clk.tt-s .tt-stack small{font-size:16px;margin-left:4px}
 ${TT}.clk.tt-w.tt-stk{flex-direction:row;align-items:center;justify-content:flex-start;gap:24px}${TT}.clk.tt-w.tt-stk .tt-stack{flex:none}
+${TT}.clk.tt-w.tt-dw{flex-direction:row;align-items:center;justify-content:flex-start;gap:20px}${TT}.clk.tt-w.tt-dw .tt-clock{flex:none;font-size:clamp(52px,7.2vw,84px);white-space:nowrap}${TT}.clk.tt-w.tt-dw .tt-clock small{font-size:22px;margin-left:6px}
 ${TT}.clk .tt-dial{flex:1 1 0;min-height:0;display:flex;color:var(--ink)}${TT}.clk.tt-s .tt-dial{justify-content:center}
 ${TT}.clk .tt-dial .an{height:100%;width:auto;max-width:100%;aspect-ratio:1;display:block;overflow:visible}
 ${TT}.clk .an-ring,${TT}.clk .an-dots{opacity:.3}${TT}.clk .an-character .an-ticks{opacity:.5}
@@ -147,11 +149,15 @@ ${TT} .tt-lines{display:grid;gap:8px}${TT} .tt-li{display:flex;align-items:cente
 /* rooms, family, calendar, to-dos, sports, cars */
 ${TT} .tt-glow{opacity:.9}
 ${TT} .tt-fam{display:flex;margin-bottom:6px}${TT} .tt-fam .av{width:56px;height:56px;margin-right:-8px}${TT} .tt-bot .av{width:56px;height:56px;flex:none}
-${TT} .tt-evs{display:grid;gap:12px}${TT} .tt-ev{display:flex;gap:14px;align-items:center;font-size:21px;font-weight:600;min-width:0}${TT} .tt-ev::before{content:"";width:5px;height:34px;border-radius:3px;background:var(--c);flex:none}
+/* As many events as fit (3.1.0): one that doesn't fit wraps into a second column, outside the tile, so no row shows cut in half. */
+${TT} .tt-evs{display:flex;flex-direction:column;flex-wrap:wrap;align-content:flex-start;row-gap:12px;column-gap:60px;flex:1;min-height:0;overflow:hidden}${TT} .tt-ev{display:flex;gap:14px;align-items:center;font-size:21px;font-weight:600;min-width:0;width:100%}${TT} .tt-ev::before{content:"";width:5px;height:34px;border-radius:3px;background:var(--c);flex:none}
 ${TT} .tt-ev span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}${TT} .tt-ev em{margin-left:auto;font-style:normal;font-weight:500;color:var(--ink2);white-space:nowrap;font-size:19px}
-${TT}.tt-s .tt-ev em{display:none}
+/* Small: the when under the title, so it's never lost (3.1.0). */
+${TT}.tt-s .tt-evs{row-gap:10px}${TT}.tt-s .tt-ev{display:grid;grid-template-columns:5px minmax(0,1fr);column-gap:12px;row-gap:1px;font-size:19px}${TT}.tt-s .tt-ev::before{grid-row:span 2;height:auto;align-self:stretch}
+${TT}.tt-s .tt-ev em{margin:0;font-size:15px}
+${TT}.tt-w .tt-evs{row-gap:8px}${TT}.tt-w .tt-ev::before{height:28px}
 /* Up next: the events start under the heading, as a list reads, not at the bottom with the top half empty (3.0.0). */
-${TT}.tt-ag{justify-content:flex-start}${TT}.tt-ag .tt-evs{margin-top:16px}
+${TT}.tt-ag{justify-content:flex-start}${TT}.tt-ag .tt-evs{margin-top:16px}${TT}.tt-s.tt-ag .tt-evs{margin-top:12px}
 ${TT} .tt-wash{background:linear-gradient(100deg,color-mix(in srgb,var(--c) 22%,transparent),transparent 58%)}
 ${TT} .tt-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px 6px;text-align:center;font-size:18px}${TT} .tt-month em{font-style:normal;color:var(--ink2);font-size:16px}${TT} .tt-month i{font-style:normal;height:44px}
 ${TT} .tt-month i b{display:grid;place-items:center;width:34px;height:34px;margin:0 auto;border-radius:17px;font-weight:600}${TT} .tt-month .td b{background:var(--accent);color:#fff}${TT} .tt-month u{display:flex;justify-content:center;gap:4px;text-decoration:none;height:8px;margin-top:2px}${TT} .tt-month s{width:7px;height:7px;border-radius:4px}

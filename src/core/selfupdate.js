@@ -76,7 +76,7 @@ export function healPlan({running, installed, resources = [], last = null, now =
   const tried = !!last && last.to === installed && now - (last.at || 0) < HEAL_GAP;
   if (old && tried) {
     issues.push({domain: 'pg_dash', issue_id: 'old_copy', severity: 'error', page: '/config/lovelace/resources',
-      title: `This display runs PG Dash ${cleanVersion(running)}`, detail: `Home Assistant has ${installed}. Refreshing didn't help, so an older copy is still being loaded.`});
+      title: `This display runs PG Dash ${cleanVersion(running)}`, detail: `Home Assistant has ${installed}. Refreshing didn’t help, so an older copy is still being loaded.`});
   }
   return {reload: old && !tried, issues};
 }
@@ -91,13 +91,22 @@ export function healUrls(resources, running, origin) {
 
 const UPDATE_INSTALL = 1, UPDATE_NOTES = 16;   // UpdateEntityFeature: INSTALL, RELEASE_NOTES
 
+const updateFound = new WeakMap();   // states → its answer (3.1.1): asked three times on every redraw, and a large home has thousands of entities
+
 /** PG Dash's own update entity (the Marketplace's), as [id, state] or null. */
 export function pgDashUpdate(states, edition = 'next') {
+  if (!states) return null;
+  let cache = updateFound.get(states);
+  if (!cache) { cache = new Map(); updateFound.set(states, cache); }
+  if (cache.has(edition)) return cache.get(edition);
   const identifier = edition === 'solace' ? SOLACE : PG_DASH;
-  for (const [id, s] of Object.entries(states || {})) {
-    if (id.startsWith('update.') && (String(edition).startsWith('update.') ? id === edition : identifier.test(`${id} ${s?.attributes?.title || ''} ${s?.attributes?.friendly_name || ''}`))) return [id, s];
+  let found = null;
+  for (const id in states) {
+    const s = states[id];
+    if (id.startsWith('update.') && (String(edition).startsWith('update.') ? id === edition : identifier.test(`${id} ${s?.attributes?.title || ''} ${s?.attributes?.friendly_name || ''}`))) { found = [id, s]; break; }
   }
-  return null;
+  cache.set(edition, found);
+  return found;
 }
 
 /**

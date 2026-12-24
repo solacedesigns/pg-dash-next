@@ -2,7 +2,7 @@
 
 [← PG Dash home](../README.md) · [All guides](../README.md#guides)
 
-Move, rename and hide things, and choose what Home shows. Jump to: [Shortcuts](#shortcuts) · [Layouts](#layouts) · [Home](#arranging-home) · [Other pages](#adjusting-any-pages-layout) · [Speakers and TVs](#speakers-and-tvs) · [Around the house](#around-the-house)
+Move, rename and hide things, and choose what Home shows. Jump to: [Shortcuts](#shortcuts) · [Layouts](#layouts) · [Home](#arranging-home) · [Other pages](#adjusting-any-pages-layout) · [Speakers and TVs](#speakers-and-tvs) · [Home Assistant cards](#home-assistant-cards) · [Around the house](#around-the-house)
 
 ## Arrange it your way
 
@@ -10,7 +10,7 @@ Press and hold any tile, shortcut, room, player, thermostat, lock, door or camer
 
 - its own actions (toggle, run, unlock, watch the camera's live video);
 - its on/off settings for this display, each a row with a switch like the ones in Settings: **On Home's shortcuts** (lights, fans, switches, scenes and scripts), **Show on Home** (speakers and TVs) and **Live view** (a camera on Security). The menu stays open, so you see the switch change;
-- **Rename**, **Move** and **Hide**, saved for this display and this section only;
+- **Rename**, **Reorder** and **Hide**, saved for this display and this section only;
 - **Move to another room** (lights, switches, fans, shades, scenes and sensors), the same room picker as *Find a Device → Change its room*. It moves it on this display only. A Home Assistant administrator also sees **Also move it in Home Assistant**: with it on, PG Dash asks first, then changes the room in Home Assistant itself, so every dashboard, automation and voice assistant that uses rooms sees it. If the device has other entities, you choose between *the whole device* (they move too, and they're named) and *just this one*. If Home Assistant refuses, nothing changes;
 - **More settings**, which opens Home Assistant's own panel for it;
 - at the very bottom, in small faint text, its Home Assistant entity ID (such as `light.kitchen_island`, or `area: kitchen` for a room), for telling devices apart when troubleshooting. Tap it to copy it. The light, fan and shade popups end with it too. Lists of devices to choose from (a room's sensor, *Volume from*, *Play together*, speakers and TVs, shortcuts, Find a Device, the Outside and Inside sources, hidden items) show each row's ID at its right end, or under its name on small screens. **Settings → This Device → Lock & IDs → Show entity IDs in menus** turns all of them off.
@@ -20,6 +20,8 @@ Home Assistant's own names and areas are never changed, except by *Also move it 
 ## Shortcuts
 
 Home has a shortcuts panel for scripts, scenes, lights, switches, toggles and buttons you use every day. Tap **Add +** to pick the first ones from a searchable list. For more, press and hold the panel or any shortcut and choose **Add more shortcuts**, or hold any device and switch on **On Home's shortcuts**. **Move shortcuts** in the panel's menu lets you drag them into order, remove them or add more.
+
+**Ask before running** *(since 3.1.0)*: press and hold a script, scene, toggle or switch, wherever it is, and tick **Ask before running** (**Ask before switching** on a toggle or switch). From then on a tap on that display asks *Are you sure?* first, for a panic button or a *Disable automations* script on a wall tablet. It's per display, and the interface lock keeps it from being switched off.
 
 ## Layouts
 
@@ -39,11 +41,12 @@ On Mini, popups are sized for the small screen with the page still showing aroun
 
 **Settings → Home Page → Home style → Tiles** swaps Home's cards for large tiles on up to five screens. Swipe between them, or tap a screen's name under them. It's there on screens whose shorter side is at least 700 pixels (most 10-inch tablets, iPads and monitors); phones, Echo Shows and smaller tablets keep Classic. Switching back to Classic, or a screen that becomes too small, keeps your tiles for next time.
 
-- **Add a card:** press and hold an open part of Home (or right-click it) and **Add a card** opens: search, or pick a kind, then the thing. Choose Small, Wide or Large and the screen, or **New screen**. When the screen is full, pick the tile it replaces.
+- **Add a card:** press and hold an open part of Home (or right-click it) and **Add a card** opens: search, or pick a kind, then the thing. The search matches names, rooms and entity IDs: `open_outer` finds `script.open_outer_door`, and `cover.` lists every cover *(since 3.1.0)*. Choose Small, Wide or Large and the screen, or **New screen**. When the screen is full, pick the tile it replaces.
 - **Change a tile:** press and hold it. The panel PG Dash shows for that thing opens, with **This tile** under it: **Size**, **Move** (earlier, later, or to another screen), **Always show** (so nothing coming forward covers it; a card you add has it on), **Arrange** and **Remove**.
 - **Arrange:** drag tiles into order; tap − to remove one, and **Done**.
 - **Lights, fans and shades** work as on Classic: tap to switch, slide to dim, hold for their panel. **Slide to dim** can be up and down instead.
 - **Coming forward:** an open door or window (amber) and a finished washer, dryer or timer (green) take a tile on the first screen until they're dealt with. They take a tile nobody chose, never one you added or set to Always show; with no tile free they wait as pills beside the screen names.
+- A **Room** tile does more as it grows *(since 3.1.0)*: Small is the summary; Wide adds a chip for each light that's on, and a tap turns it off; Large has a chip for every light, fan and switch in the room, and a tap turns it on or off. All off and the room's scenes are there too. Tap anywhere else on the tile for the whole room.
 - Each screen size keeps its own arrangement, so a synced tablet and a monitor each look right. Tiles travel in an export.
 
 ## Arranging Home
@@ -56,9 +59,9 @@ Press and hold an empty part of a card on Home and choose **Move**, or open **Se
 
 **Energy** shows the power the house is using now, and a graph of the last six hours with its peak. Where the Energy dashboard knows the grid's, the solar panels' or the batteries' power, it shows what each one gives too. Tap the number for Home Assistant's own panel. It starts above Shortcuts on a wide screen and above Family elsewhere, and moves and hides like any other card; Compact and Mini have no room for it. Turn it on or off, or pick the sensor, in **Settings → Home Page → Energy**: *Automatic* reads the power sensors set in Home Assistant's Energy dashboard (*Settings → Dashboards → Energy*), or choose any power sensor, such as a whole-house meter or a smart plug. A display set up before 2.38.0 starts with it off.
 
-**Speakers & TVs** holds this display's speakers and TVs, the same ones the room card used to show, with the same controls. It starts below the room card. Its title line says what's playing, with **+** to add another and, when two or more are playing, **Pause all**. Press and hold it to choose them or put them in order. Hide the card and they go back into the room card; phones, Compact and Mini keep them where they were. A display set up before 2.42.0 keeps them in the room card until you switch the card on in **Settings → Home Page → Cards on Home**.
+**Speakers & TVs** holds this display's speakers and TVs, the same ones the room card used to show, with the same controls. It starts below the room card. Its title line says what's playing, with **+** to add another and, when two or more are playing, **Pause all**. Press and hold it to choose them or put them in order. Hide the card and they go back into the room card; Compact and Mini keep them where they were. On a phone the card shows only the speakers and TVs you added to it (press and hold an empty part of Home, choose **Add a card**, then **A speaker or TV**); a phone with a Custom Home room keeps them in that room's card. A display set up before 2.42.0 keeps them in the room card until you switch the card on in **Settings → Home Page → Cards on Home**.
 
-**Camera** shows one camera's picture, as on Security: a snapshot that refreshes every 10 seconds, or the live picture where *Live view* is on for that camera (that setting is shared with Security). Tap it for the live video, large, with a badge that says whether it's really live. A UniFi Protect camera that turns (PTZ) also gets its positions, patrols and person tracking there; hold a position or patrol to rename, move or hide it. Any camera's live view can also have its own **Shortcuts**, under the video on a phone and beside it on larger screens: the porch light, the front door lock, the garage. An admin adds them with **Add shortcut**, and holds one to move or remove it; they're the same on every display, and everyone else can use them. A tap works as on Home: a lock locks and asks before it unlocks, and a garage door or gate opens its panel rather than moving. It's off until you choose a camera in **Settings → Home Page → Camera on Home**, or switch on **Show on Home** in a camera's press-and-hold menu on Security. *Main view on Security* follows whichever camera is first there. Press and hold the card to switch Live view or choose another camera.
+**Camera** shows one camera's picture, as on Security: a snapshot that refreshes every 10 seconds, or the live picture where *Live view* is on for that camera (that setting is shared with Security). Tap it for the live video, large, with a badge that says whether it's really live. A UniFi Protect camera that turns (PTZ) also gets its positions, patrols and person tracking there; hold a position or patrol to rename, move or hide it. Any camera's live view can also have its own **Shortcuts**, under the video on a phone and beside it on larger screens: the porch light, the front door lock, the garage. An admin adds them with **Add shortcut**, and holds one to move or remove it; they're the same on every display, and everyone else can use them. A tap works as on Home: a lock locks and asks before it unlocks, and a garage door or gate opens its panel rather than moving. It's off until you choose a camera in **Settings → Home Page → Camera on Home**, or switch on **Show on Home** in a camera's press-and-hold menu on Security. *Main view on Security* follows whichever camera is first there. Press and hold the picture for the camera's menu: Live view, **Change camera**, Rename, and **Hide from Home Screen**, which takes the card off Home (show it again in Settings → Home Page) and leaves the camera on Security. Holding the card's title opens the card's own menu.
 
 **Sports** shows your teams' games from the [TeamTracker](https://github.com/vasqued2/ha-teamtracker) integration. PG Dash only reads TeamTracker's sensors: it installs nothing and gets no scores of its own, and without TeamTracker there's no card. A game that's on comes first, with a red dot, the score and the clock, then the next to start (when, and the channel) and the latest results (Final, and whether your team won). Tap a game for its details (the same popup as on the Sports page); hold the card for **Open the Sports page**. **Settings → Home Page → Sports scores** chooses which teams show, **Show games** *Always* or only on *Game days* (then the card is gone the rest of the week), and **Team logos** (off, each team gets a dot in its color). A display set up before 2.42.0 starts with the card hidden.
 
@@ -76,7 +79,7 @@ Every other page can be rearranged too. Press and hold an open part of the page,
 | **Climate** | Each thermostat, the list of rooms, and its shortcuts once it has some |
 | **Media** | The large player, and the list of speakers and TVs |
 | **Security** | The cameras, the summary, and each list of locks, doors and sensors |
-| **Tasks** | Each to-do list |
+| **Family** | Who's home, Chores, each to-do list, Coin flip |
 | **Sports** | Each team, and the Schedule |
 | **Alerts** | Issues in rooms, Home Assistant's own, and devices with no room |
 
@@ -102,6 +105,24 @@ A display that isn't in one room, such as a hallway tablet or a phone, can have 
 - **Rename it** from the card's press-and-hold menu or in Settings. Phones show it too, below *Around the house*.
 - Until it has a name or a device, Home looks the way it always did. Every other Home card is unchanged. Choosing a real room later keeps the custom card's name and devices for when you come back to it.
 
+## Home Assistant cards
+
+For an integration PG Dash doesn't show on its own, put any Lovelace card on Home: one of Home Assistant's own cards, or one from the Marketplace such as Mushroom or mini-graph-card.
+
+- **Add one:** press and hold an open part of Home and choose **Add a card**, then **A Home Assistant card** (Tiles: **Other → New Home Assistant card**). Give it a name if you want one over it, paste the card's YAML, and tap **Preview** to see the real card under it. **Add to Home** saves it. On Tiles you choose its size and screen next, like any card.
+- **Where the YAML comes from:** the card's own documentation, or a dashboard where you've already set it up. **Copy from a dashboard**, over the YAML box, lists your dashboards and then a dashboard's cards, view by view; pick one and its YAML fills the box. (A dashboard Home Assistant makes by itself, like the default Overview until you take control of it, has no cards to copy.) Or on the dashboard, a card's ⋮ → **Edit** → **Show code editor**, and copy everything. JSON works too.
+- **A custom card must be installed first,** from *Settings → Marketplace* in Home Assistant. PG Dash runs inside your dashboard, so it uses whatever is installed there and nothing else needs setting up. A card that isn't installed says so on Home, and shows up as soon as it's installed and the page is reloaded.
+- **Where they go:** on Classic and phones, together as one card, one under another in the order you added them. They start after Home's other cards, in the last column; *(since 3.1.2)* move them like any other card in **Arrange Home**, or with **Move** in their menu. On Tiles, wherever you put each one, at Small, Wide or Large; a taller card scrolls inside its tile. Compact and Mini keep their fixed Home and don't show them.
+- **The card is the card's own:** taps, holds and sliders inside it work as they do on a dashboard. PG Dash's menu is on the name above it, held, or through its **⋯**: **Edit card**, **Add another**, **Delete card** (with Undo) and **Hide from Home Screen** (all of them; *Add a card* brings them back). They follow your theme's colors where the card uses Home Assistant's theme colors.
+- **Each display has its own,** like everything else, and they go along in *Export settings*. A display can have 12. Interface lock stops adding, editing and deleting them, not using them.
+
+**Worth knowing:**
+
+- **PG Dash's safety rules don't apply inside these cards.** A lock card unlocks without asking, and a garage door card opens on a tap. Use PG Dash's own tiles for those if you want the question first.
+- **The YAML reader** handles what cards use: keys and values, lists, quotes, `[a, b]` and `{a: b}`, `|` and `>` blocks and comments. It doesn't handle anchors (`&`), aliases (`*`), tags (`!`) or several documents. Anything it can't read is shown with its line number.
+- **Some cards look different here:** ones styled with card-mod, ones that need a Sections dashboard's grid around them, and ones that hard-code their own colors. A card's *more info* opens Home Assistant's own dialog, and a *navigate* action leaves PG Dash for that page.
+- **Heavy cards slow weak tablets.** Big graphs and many cards on one screen cost more than PG Dash's own tiles.
+
 ## Speakers and TVs
 
 **Settings → Media** has the one list of speakers and TVs this display uses. The Media page, Home and the room panels show only those that are on.
@@ -124,7 +145,7 @@ For homes with [TeamTracker](https://github.com/vasqued2/ha-teamtracker), the **
 
 **What each car's card shows** is up to you. Press and hold a part of the card, such as the odometer or the tires, and choose **Move to Details**. To put something on the card, press and hold it in Details and switch on **On the car’s card**. A trunk or tailgate, a door, the oil life, anything the car reports can go on its card. Each car keeps its own choices; **Settings → Vehicles → On each card** decides for every car at once.
 
-Tap **Details** on a car's card for everything it reports. Long names wrap onto a second line, so the value on the right always shows, even on a phone. Press and hold any reading or control for its menu: open it (history, the map, the tires or Climate), **Rename** it on this display, **Move** it (drag the rows by their grip, then **Done**), **Hide** it, or switch **Behind Show more** (for readings) or **Behind More controls** on or off, to choose whether it waits behind that button or shows straight away. Hidden rows come back from **Hidden** at the bottom of Details. All of it is for this display only.
+Tap **Details** on a car's card for everything it reports. Long names wrap onto a second line, so the value on the right always shows, even on a phone. Press and hold any reading or control for its menu: open it (history, the map, the tires or Climate), **Rename** it on this display, **Reorder** it (drag the rows by their grip, then **Done**), **Hide** it, or switch **Behind Show more** (for readings) or **Behind More controls** on or off, to choose whether it waits behind that button or shows straight away. Hidden rows come back from **Hidden** at the bottom of Details. All of it is for this display only.
 
 ## Around the house
 

@@ -92,6 +92,54 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
 
+## What's new in 3.1.2
+
+- 📹 **Camera columns**: choose Automatic, 2, 3 or 4 for the Security page's cameras. The tiles keep their 16:9 picture, and with the page to themselves 9 cameras make a 3×3 that fits the screen.
+- 🌡️ **The setpoint stays when a thermostat is off**: *Set to 21°* instead of *System off*.
+- 🌬️ **Air quality in rooms**: CO₂, PM2.5, VOC and other air sensors appear in the room's panel and sensor history, and on the Climate page.
+- ✏️ **A name you type is kept exactly as written**, even when it contains the room's name.
+- 🧩 **Home Assistant cards move on Classic Home**, in Arrange Home, and **Copy from a dashboard** lists a dashboard's cards again.
+
+## What's new in 3.1.1
+
+- ⚡ **Faster on large homes and slower tablets**: in a home with thousands of entities, drawing a page takes about a tenth of the time it did.
+- 📦 **A fifth smaller file** to download after each update (500 KB compressed, from 650 KB), and less kept in memory.
+- 🎨 **Trying themes no longer fills memory**: a display keeps only the theme on screen and the one before it.
+- 🧹 **A removed dashboard lets go** of its microphone, sound and screen saver video.
+- 📝 **Menus and settings say things the same way**: **Reorder** for a place in a list, **Change type** for a door sensor, **Ask before switching** for toggles and switches, and labels written alike everywhere (*All media off*, *Default page*, *Export settings*…).
+- ✂️ **Dashboard scaling is gone**: the size slider, switched off since 2.0.2, is removed.
+
+## What's new in 3.1.0
+
+**New pages and big additions**
+- 🌤️ **A Weather page of its own**, apart from Climate, with a chart of the hours ahead and the week. Its dock button shows the temperature outside.
+- 👨‍👩‍👧 **Tasks is now the Family page**: to-do lists that show who added and finished each item, today's chores by person, who's home, and a coin flip.
+- 📲 **Ring device**: tap a person on the Family page to make their lost phone ring.
+- 🧩 **Home Assistant cards on Home**: add any Lovelace card in YAML, or copy one from your dashboards, in Classic and in Tiles.
+- 🛡️ **Protect This House**: one button that locks the doors, closes the garage doors and gates, and can arm the alarm and lock the cars. It always asks first.
+- ⏱️ **Tap the clock for Timer, Alarm and Stopwatch.** Alarms can have your own typed or recorded message.
+- 🗓️ **The Calendar does more**: add, edit and delete events, see Day, Week or Month, and to-dos and the forecast on the calendar.
+
+**Control and convenience**
+- 📷 **Cameras from automations**: set the page helper to a camera's ID, or add `?camera=camera.garage` to the address, to open that camera's live view.
+- ✋ **Ask before running**: any script, scene, toggle or switch can ask "Are you sure?" before a tap runs it.
+- 🔇 **All media off** on the Media page, and every *All off* can leave out what you choose.
+- 🔒 **Locks and garage doors, one tap sooner**: *Tap to lock* works on Security, and the history popup has Lock / Unlock and Open / Close.
+- 📺 **A day's forecast** when you tap a day, and **a remote pad** for TVs and streaming boxes.
+- 🧺 **Washers and dryers** show as one tile each in their room, found by their cycle.
+- 🗣️ **Choose the voice** for typed announcements.
+- 🔎 **Add a card finds entity IDs**: `open_outer` finds `script.open_outer_door`, and `cover.` lists every cover.
+
+**Looks and layout**
+- 🏠 **Bigger Room tiles do more**: Wide shows the lights that are on, and Large has a button for every light, fan and switch in the room.
+- 📹 **Security can be all cameras**: hide the lock and door lists and the cameras fill the page. Live camera tiles now fill their tile.
+- 🗓️ **Up next fits what it can**, at every tile size, and always shows when.
+- 🎞️ **A looping video** behind the Custom screen saver (experimental).
+- 🧭 **Hide Home Assistant's sidebar** from Settings, for a wall display.
+- ✨ Smoother popups, Home keeping up with a resized window, a calendar that fits the screen, and fixes for phones, Command Center's dock colors and more.
+
+**[Every change, in detail →](CHANGELOG.md)**
+
 ## What you get
 
 - 🏠 **Your rooms, already there.** Floors, rooms and devices come straight from Home Assistant.
@@ -140,7 +188,7 @@ PG Dash shows its version and your browser's in **Settings → About**. See [Bro
 
 ## Updating
 
-New versions appear in Home Assistant under **Settings → Updates**, and your settings are kept. Afterward, choose **Settings → Backup & Reset → Refresh Dashboard** on each display. If a release isn't showing yet, see [Updating](docs/FAQ.md#updating). The [changelog](CHANGELOG.md) has what's new.
+New versions appear in Home Assistant under **Settings → Updates**, and your settings are kept. Afterward, choose **Settings → Backup & Reset → Refresh the dashboard** on each display. If a release isn't showing yet, see [Updating](docs/FAQ.md#updating). The [changelog](CHANGELOG.md) has what's new.
 
 ## Roadmap
 

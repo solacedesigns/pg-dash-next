@@ -129,12 +129,12 @@ test('the speaker list: a room’s box ticks its speakers, each speaker ticks on
   assert.match(renderAnnounce(ctx({ann: {status: 'ready', info, saving: true}, p: {announceLast: {kind: 'pick', ids: ['media_player.den', 'media_player.kitchen']}}})), /data-ann-groupname/);
 });
 
-test('Settings: Install Integration when HA-nnounce is missing', () => {
+test('Settings: Install the integration when HA-nnounce is missing', () => {
   const parts = {setCard: (t, b) => `<section>${t}${b}</section>`, pageCard: () => '', setRow: () => ''};
-  assert.match(annSettings(ctx({annInstalled: false}), parts), /href="https:\/\/my.home-assistant.io\/redirect\/hacs_repository\/\?owner=fabioscarparo&amp;repository=ha-nnounce|hacs_repository[^"]*ha-nnounce[^"]*"[^>]*>[\s\S]*Install Integration/);
+  assert.match(annSettings(ctx({annInstalled: false}), parts), /href="https:\/\/my.home-assistant.io\/redirect\/hacs_repository\/\?owner=fabioscarparo&amp;repository=ha-nnounce|hacs_repository[^"]*ha-nnounce[^"]*"[^>]*>[\s\S]*Install the integration/);
 });
 
-test('a speaker’s hold menu: Rename, Move within its room, Hide; hidden is off the page and out of the sends', async () => {
+test('a speaker’s hold menu: Rename, Reorder within its room, Hide; hidden is off the page and out of the sends', async () => {
   const {annShown, annSection} = await import('../src/core/announce.js');
   const {annSpeakerSheet} = await import('../src/ui/announce.js');
   const p = {hidden: {ann: ['media_player.kitchen']}, aliases: {'media_player.den': 'Den Echo'}, announceLast: {kind: 'pick', ids: []}};

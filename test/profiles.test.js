@@ -21,7 +21,7 @@ test('normalize drops junk and clamps values', () => {
   assert.deepEqual(p.services, ['rooms', 'covers', 'sports', 'alerts']);   // saved before Alerts, the shades page and Sports existed: switched on once
   assert.deepEqual(normalizeProfile({id: 'x', services: ['rooms'], navV: 5}).services, ['rooms']);   // after that, the display's choice stands
   assert.deepEqual(p.shortcuts, ['script.ok']);
-  assert.equal(p.zoom, 140);
+  assert.equal('zoom' in p, false);   // dashboard scaling, removed in 3.1.1
   assert.equal('pin' in p, false);   // the PIN planned before the interface lock was never used
   assert.equal(p.layout, 'auto');
   assert.equal(p.extra, 1);   // from a newer PG Dash: kept, not used (updates.test.js)
@@ -43,7 +43,7 @@ test('navigation settings: return to Home, dock and primary user', () => {
 
 test('pages can be turned off and back on in the standard order', () => {
   const p = normalizeProfile({id: 'k'});
-  const kid = ['rooms', 'media', 'security', 'climate', 'covers', 'tasks', 'vehicles', 'sports', 'announce', 'alerts'].reduce((q, s) => ({...q, services: togglePage(q, s, false)}), p);
+  const kid = ['rooms', 'media', 'security', 'climate', 'weather', 'covers', 'tasks', 'vehicles', 'sports', 'announce', 'alerts'].reduce((q, s) => ({...q, services: togglePage(q, s, false)}), p);
   assert.deepEqual(kid.services, ['calendar']);
   assert.deepEqual(togglePage(kid, 'media', true), ['media', 'calendar']);
   assert.deepEqual(togglePage(kid, 'alerts', true), ['calendar', 'alerts']);
@@ -53,7 +53,7 @@ test('pages can be turned off and back on in the standard order', () => {
 
 test("kid's room preset: own room only, chosen services", () => {
   const p = applyPreset(normalizeProfile({id: 'k', room: 'sams_room'}), 'kid');
-  assert.deepEqual(p.services, ['climate', 'media', 'calendar', 'tasks']);
+  assert.deepEqual(p.services, ['climate', 'weather', 'media', 'calendar', 'tasks']);
   assert.equal(canReachRoom(p, 'sams_room'), true);
   assert.equal(canReachRoom(p, 'kitchen'), false);
 });

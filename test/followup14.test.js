@@ -8,7 +8,7 @@ import {resolveLayout} from '../src/core/layout.js';
 import {backDepth, backStep} from '../src/core/phone.js';
 import {renderSettings, settingsSplit, SETTINGS_PAGES} from '../src/ui/settings.js';
 
-const states = {...house.states, 'sensor.meter_power': {state: '900', attributes: {friendly_name: 'Meter', device_class: 'power', unit_of_measurement: 'W'}}, 'calendar.family': {state: 'off', attributes: {friendly_name: 'Family'}}, 'todo.chores': {state: '1', attributes: {friendly_name: 'Chores'}},
+const states = {...house.states, 'sensor.meter_power': {state: '900', attributes: {friendly_name: 'Meter', device_class: 'power', unit_of_measurement: 'W'}}, 'calendar.family': {state: 'off', attributes: {friendly_name: 'Family'}}, 'todo.chores': {state: '1', attributes: {friendly_name: 'Chores'}}, 'todo.groceries': {state: '2', attributes: {friendly_name: 'Groceries'}},
   'person.sam': {state: 'home', attributes: {friendly_name: 'Sam'}}, 'sensor.den_next_alarm': {state: 'unavailable', attributes: {device_class: 'timestamp'}}, 'timer.egg': {state: 'idle', attributes: {friendly_name: 'Egg'}}, 'input_text.tablet_page': {state: '', attributes: {friendly_name: 'Tablet page'}},
   'binary_sensor.kitchen_back_door': {state: 'off', attributes: {friendly_name: 'Back Door', device_class: 'door'}},
   'alarm_control_panel.home': {state: 'disarmed', attributes: {friendly_name: 'Alarm', supported_features: 3}}};
@@ -44,7 +44,7 @@ test('the overview opens every section; on a wide screen the list stays beside t
 test('every setting has its place', () => {
   const HOMES = {
     device: ['data-set="name"', 'data-set="room"', 'data-set="person"', 'data-set="deviceSize"', 'data-act="device-edit"', 'data-k="unitTemp"', 'data-k="timeFormat"', 'data-k="unitMeasure"', 'data-k="locked"', 'data-k="showIds"'],
-    navigation: ['data-k="layout"', 'data-k="navScroll"', 'data-act="toggle-page" data-v="rooms"', 'data-act="toggle-page" data-v="alerts"', 'data-k="dock"', 'data-k="dockWide"', 'data-set="defaultPage"', 'data-k="idleHome"', 'data-set="pageHelper"', 'data-act="pg-change"'],
+    navigation: ['data-k="hideSidebar"', 'data-k="layout"', 'data-k="navScroll"', 'data-act="toggle-page" data-v="rooms"', 'data-act="toggle-page" data-v="alerts"', 'data-k="dock"', 'data-k="dockWide"', 'data-set="defaultPage"', 'data-k="idleHome"', 'data-set="pageHelper"', 'data-act="pg-change"'],
     look: ['data-k="skin"', 'data-k="animations"', 'data-k="theme"', 'data-k="accent"', 'data-k="tint"', 'data-k="accentSliders"', 'data-act="th-preview"', 'data-act="th-group"', 'data-act="sched-on"', 'data-act="sched-add"', 'data-act="bday-add"', 'data-act="bday-preview"', 'data-act="bday-set"'],
     clock: ['data-act="saver" data-op="kind"', ...['idle', 'date', 'weather', 'events', 'tapClose', 'dim', 'shift', 'face'].map(k => `data-act="clock-set" data-k="${k}"`), 'clock-actions', 'data-saver-rule="0:from"', 'data-saver-rule="0:to"', 'data-saver-rule="0:kind"', 'data-op="add"'],
     hidden: ['data-act="unhide-item"', 'data-act="unhide"'],
@@ -54,9 +54,9 @@ test('every setting has its place', () => {
     climate: ['data-v="climate"', 'climate-sc-add', 'data-sec="thermostats"', 'data-act="reading-open"', 'data-act="clock-set" data-k="weather"', 'data-k="tempStep"'],
     covers: ['data-v="covers"', 'data-k="coversName"', 'data-k="coverSwipe"'],
     media: ['data-v="media"', 'player-add-open', 'data-sec="players"', 'data-hold="player.media_player.'],
-    security: ['data-v="security"', 'data-k="confirmSecurity"', 'data-set="alarmPanel"', 'data-act="contact-open"'],
-    calendar: ['data-v="calendar"', 'data-act="toggle-cal"', 'data-act="clock-set" data-k="events"', 'data-act="ticker-on"'],
-    tasks: ['data-v="tasks"', 'data-sec="todos"'],
+    security: ['data-v="security"', 'data-k="confirmSecurity"', 'data-set="alarmPanel"', 'data-act="contact-open"', 'data-act="protect-pick"'],
+    calendar: ['data-v="calendar"', 'data-act="toggle-cal"', 'data-act="clock-set" data-k="events"', 'data-act="ticker-on"', 'data-act="cal-extra" data-k="todos"', 'data-act="cal-extra" data-k="wx"', 'data-act="cal-person"'],
+    tasks: ['data-v="tasks"', 'data-sec="todos"', 'data-set="choresList"', 'data-k="familyWho"', 'data-k="sounds"'],
     vehicles: ['data-v="vehicles"'],
     sports: ['TeamTracker'],
     announce: ['HA-nnounce'],
@@ -87,7 +87,13 @@ test('what is hidden shows with its feature, and all of it under Hidden Items', 
 test('a page that is off says so and keeps its settings in reach', () => {
   const off = {services: ['rooms']};
   assert.match(page(null, phone, off), /Media<\/b><small>Page off/);
-  assert.match(page('tasks', phone, off), /aria-checked="false" aria-label="Tasks page"[\s\S]*Off on this display[\s\S]*data-sec="todos"/);
+  assert.match(page('tasks', phone, off), /aria-checked="false" aria-label="Family page"[\s\S]*Off on this display[\s\S]*data-sec="todos"/);
+});
+
+test('Settings → Family has Ring device, its admin switch only for admins (3.1.0 item 84)', () => {
+  const ringFor = () => ({can: true, ready: true, list: [], pick: null});
+  assert.match(page('tasks', tablet, {}, {ringFor, user: {is_admin: true}}), /data-key="fam-ring"[\s\S]*data-act="ring-anyone"/);
+  assert.doesNotMatch(page('tasks', tablet, {}, {ringFor, user: {is_admin: false}}), /ring-anyone/);
 });
 
 test('Back leaves a panel, then the section, then Settings', () => {

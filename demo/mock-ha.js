@@ -36,7 +36,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
  * @param {() => number} [o.clock]  the time in ms
  * @param {(fn: () => void, ms: number) => void} [o.later]  setTimeout, replaceable in tests
  */
-export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now, later = (fn, ms) => setTimeout(fn, ms), dark = true, announce = false} = {}) {
+export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now, later = (fn, ms) => setTimeout(fn, ms), dark = true, announce = false, calDelay = 0} = {}) {
   const now = new Date(clock());
   const before = new Map();    // a light's brightness or a fan's speed before it was switched off
   const queue = new Map(Object.entries(START_QUEUE).map(([id, name]) => [id, {name, at: 0}]));
@@ -148,8 +148,18 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   };
 
   // ── to-do lists ──
-  const todo = Object.fromEntries(Object.entries(DEMO_TODO).map(([id, items]) => [id, items.map(([summary, done, dueIn], i) => ({uid: `${id}-${i}`, summary, status: done ? 'completed' : 'needs_action',
-    ...(dueIn != null ? {due: new Date(+now + dueIn * 864e5).toISOString().slice(0, 10)} : {})}))]));
+  const todo = Object.fromEntries(Object.entries(DEMO_TODO).map(([id, items]) => [id, items.map(([summary, done, dueIn, description], i) => ({uid: `${id}-${i}`, summary, status: done ? 'completed' : 'needs_action',
+    ...(dueIn != null ? {due: localDay(new Date(+now + dueIn * 864e5))} : {}), ...(description ? {description} : {})}))]));
+  function localDay(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+  // The chores automation (Family page, 3.1.0): PG Dash writes it; the demo keeps one ready, and Run adds today's chores as Home Assistant would.
+  const demoChores = [{id: 'c1', name: 'Take out recycling', who: 'person.leo', days: [1, 4], time: null}, {id: 'c2', name: 'Feed the cat', who: 'person.mia', days: [0, 1, 2, 3, 4, 5, 6], time: '08:00'},
+    {id: 'c3', name: 'Unload the dishwasher', who: 'person.mia', days: [1, 2, 3, 4, 5], time: null}, {id: 'c4', name: 'Wipe the counters', who: null, days: [0, 1, 2, 3, 4, 5, 6], time: '20:00'}];
+  function runChores(cfg) {
+    const v = cfg?.variables || {}, list = v.pg_list, today = localDay(new Date(clock()));
+    if (!todo[list]) return;
+    const have = todo[list], adds = (v.pg_days?.[String(new Date(clock()).getDay())] || []).filter(c => !have.some(x => x.summary === c.name && String(x.due || '').startsWith(today)));
+    saveTodo(list, [...have, ...adds.map((c, i) => ({uid: `${list}-${clock()}-${i}`, summary: c.name, status: 'needs_action', due: c.at ? `${today}T${c.at}` : today, ...(c.note ? {description: c.note} : {})}))]);
+  }
   function saveTodo(id, items) {
     todo[id] = items;
     set(id, String(items.filter(x => x.status !== 'completed').length));
@@ -180,6 +190,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     soon(() => set(id, 'off', {in_progress: false, update_percentage: null, installed_version: v}), 2200);
   }
 
+  const keys = [];   // remote keys sent, for tests
   const SERVICES = {
     update: {install: installUpdate},
     // Check now in Settings → About: with update=check the Marketplace "finds" the newer version (demo_next) a moment later.
@@ -195,7 +206,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     input_text: {set_value: (id, d) => set(id, String(d.value ?? ''))},
     input_number: {set_value: (id, d) => set(id, String(d.value))},
     input_button: {press: id => set(id, new Date(clock()).toISOString())},
-    automation: onOff,
+    automation: {...onOff, trigger: id => runChores(get(id)?.attributes?.demo_config)},
     counter: {increment: id => set(id, String(+get(id).state + 1)), decrement: id => set(id, String(+get(id).state - 1)), reset: id => set(id, String(get(id).attributes.initial ?? 0))},
     timer: {
       start: (id, d) => { const a = get(id).attributes, left = d.duration ? durationOf(d.duration) : get(id).state === 'paused' ? durationOf(a.remaining) : durationOf(a.duration), ends = clock() + left * 1000;
@@ -214,9 +225,13 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     }},
     climate: {set_hvac_mode: (id, d) => hvacMode(id, d.hvac_mode), set_fan_mode: (id, d) => set(id, null, {fan_mode: d.fan_mode}),
       set_temperature: (id, d) => runHvac(id, null, d.target_temp_low != null ? {target_temp_low: d.target_temp_low, target_temp_high: d.target_temp_high} : {temperature: d.temperature})},
+    // An alarm panel: arming takes a moment, as real ones do (no exit delay worth waiting for in a demo).
+    alarm_control_panel: Object.fromEntries([...['home', 'away', 'night', 'vacation'].map(k => [`alarm_arm_${k}`, id => { set(id, 'arming'); soon(() => set(id, `armed_${k}`), 1500); }]), ['alarm_disarm', id => set(id, 'disarmed')]]),
     lock: {lock: id => { set(id, 'locking'); soon(() => set(id, 'locked'), 900); }, unlock: id => { set(id, 'unlocking'); soon(() => set(id, 'unlocked'), 900); }},
     cover: {open_cover: id => moveCover(id, 100), close_cover: id => moveCover(id, 0), set_cover_position: (id, d) => moveCover(id, d.position), stop_cover: stopCover,
       open_cover_tilt: id => set(id, null, {current_tilt_position: 100}), close_cover_tilt: id => set(id, null, {current_tilt_position: 0}), stop_cover_tilt: () => {}},
+    // The Living Room TV's remote (3.1.0, GitHub #10): the keys reach the box; the drawing has nothing to move.
+    remote: {send_command: (id, data) => { keys.push(data.command); }, turn_on: () => {}, turn_off: () => {}},
     media_player: {media_play: resume, media_pause: pause, media_play_pause: id => (get(id).state === 'playing' ? pause(id) : resume(id)),
       media_next_track: id => skip(id, 1), media_previous_track: id => skip(id, -1),
       volume_set: (id, d) => volume(id, d.volume_level), volume_up: id => volume(id, (get(id).attributes.volume_level || 0) + 0.05), volume_down: id => volume(id, (get(id).attributes.volume_level || 0) - 0.05),
@@ -230,12 +245,14 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       select_source: (id, d) => set(id, null, {source: d.source}),
       turn_on: id => set(id, 'idle', {volume_level: get(id).attributes.volume_level ?? 0.25, is_volume_muted: false}), turn_off: mediaOff,
       play_media: (id, d) => play(id, QUEUES[d.media_content_id] ? d.media_content_id : undefined)},
-    todo: {update_item: (id, d) => saveTodo(id, todo[id].map(x => (x.uid === d.item || x.summary === d.item ? {...x, ...(d.status ? {status: d.status} : {}), ...(d.rename ? {summary: d.rename} : {})} : x))),
-      add_item: (id, d) => saveTodo(id, [...todo[id], {uid: `${id}-${clock()}-${todo[id].length}`, summary: d.item, status: 'needs_action'}]),
+    todo: {update_item: (id, d) => saveTodo(id, todo[id].map(x => (x.uid === d.item || x.summary === d.item ? {...x, ...(d.status ? {status: d.status} : {}), ...(d.rename ? {summary: d.rename} : {}), ...('description' in d ? {description: d.description} : {})} : x))),
+      add_item: (id, d) => saveTodo(id, [...todo[id], {uid: `${id}-${clock()}-${todo[id].length}`, summary: d.item, status: 'needs_action', ...(d.description ? {description: d.description} : {}), ...(d.due_date || d.due_datetime ? {due: d.due_date || String(d.due_datetime).replace(' ', 'T')} : {})}]),
+      remove_item: (id, d) => saveTodo(id, todo[id].filter(x => ![].concat(d.item).includes(x.uid))),
       remove_completed_items: id => saveTodo(id, todo[id].filter(x => x.status !== 'completed'))},
   };
 
   async function callService(domain, service, data = {}) {
+    if (domain === 'script' && service === 'pg_dash_find_device') return ringDemo(data);
     const run = SERVICES[domain]?.[service];
     if (domain === 'unifiprotect' && service === 'ptz_goto_preset') return;   // the drawing can't turn; Home Assistant answers the same
     if (!run) throw new Error(`the demo house has no ${domain}.${service}`);
@@ -264,7 +281,38 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     return out;
   }
 
+  const media = new Map();   // name → a blob address, for alarm recordings
+  // Calendars (3.1.0): each one's events, made once so adding, changing and deleting stay until a reload. Every event has a uid.
+  const calStore = new Map();
+  const calOf = id => calStore.get(id) || calStore.set(id, demoEvents(id, now).map((e, i) => ({uid: `${id}-${i}`, ...e}))).get(id);
+  const calWhen = v => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? {date: v} : {dateTime: new Date(v).toISOString()});
+  const calEv = (ev, uid) => ({uid, summary: ev.summary, location: ev.location || '', description: ev.description || '', start: calWhen(ev.dtstart), end: calWhen(ev.dtend)});
+  const calHits = (list, {uid, recurrence_id: rid, recurrence_range: range}) => {
+    const first = rid && list.find(e => e.uid === uid && e.recurrence_id === rid), at = e => new Date(e.start.dateTime || `${e.start.date}T00:00:00`);
+    return list.filter(e => e.uid === uid && (!rid || e.recurrence_id === rid || (range === 'THISANDFUTURE' && first && at(e) >= at(first))));
+  };
+  const calCheck = id => { if (!(get(id)?.attributes.supported_features & 1)) { const e = new Error('This calendar can’t be changed'); e.code = 'not_supported'; throw e; } };
   const ANSWERS = {
+    'calendar/event/create': ({entity_id, event}) => { calCheck(entity_id); calOf(entity_id).push(calEv(event, `demo-new-${Date.now()}`)); sent.push({calendar: 'create', entity_id, event}); return null; },
+    'calendar/event/update': msg => {
+      calCheck(msg.entity_id);
+      const list = calOf(msg.entity_id), hits = calHits(list, msg);
+      if (!hits.length) throw new Error('Event not found');
+      // One event (or one of a repeating one) takes the new times; this-and-later keeps each one's own day, with the new name and notes.
+      for (const e of hits) { const n = calEv(msg.event, e.uid); Object.assign(e, hits.length > 1 ? {summary: n.summary, location: n.location, description: n.description} : n); }
+      sent.push({calendar: 'update', ...msg});
+      return null;
+    },
+    'calendar/event/delete': msg => {
+      calCheck(msg.entity_id);
+      const list = calOf(msg.entity_id), hits = new Set(calHits(list, msg));
+      if (!hits.size) throw new Error('Event not found');
+      calStore.set(msg.entity_id, list.filter(e => !hits.has(e)));
+      sent.push({calendar: 'delete', ...msg});
+      return null;
+    },
+    'media_source/local_source/remove': msg => { media.delete(String(msg.media_content_id).split('/').pop()); return null; },
+    'media_source/resolve_media': msg => { const name = String(msg.media_content_id).split('/').pop(), url = media.get(name); if (!url) throw new Error('not found'); return {url, mime_type: /\.(mp4|m4v|mov)$/.test(name) ? 'video/mp4' : /^pg-dash-saver-/.test(name) ? 'video/webm' : 'audio/webm'}; },
     // Check now: the Marketplace's Refresh information. With update=check it "finds" the newer version (demo_next).
     'marketplace/repositories/list': () => [{id: '1', full_name: 'power-geek-tech/pg-dash-next', file_name: 'pg-dash-next.js', installed: true}],
     'marketplace/repository/refresh': () => { const id = 'update.pg_dash_next', n = get(id)?.attributes.demo_next; if (n) { set(id, 'on', {latest_version: n, demo_next: null}); changed(); } return null; },
@@ -277,6 +325,21 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     'network/url': () => ({internal: 'http://192.168.1.20:8123', external: null, cloud: null}),
     'repairs/list_issues': () => ({issues: []}), 'auth/sign_path': msg => ({path: msg.path}),
     'history/history_during_period': history,
+    // Copy from a dashboard (3.1.0): two dashboards besides the default one, which Home Assistant makes itself (no config saved).
+    'lovelace/dashboards/list': () => [
+      {id: 'house', url_path: 'house-tablet', title: 'House tablet', icon: 'mdi:tablet', mode: 'storage', require_admin: false, show_in_sidebar: true},
+      {id: 'energy_yaml', url_path: 'energy-yaml', title: 'Energy (YAML)', icon: 'mdi:flash', mode: 'yaml', require_admin: false, show_in_sidebar: true}],
+    'lovelace/config': ({url_path}) => {
+      if (!url_path) { const e = new Error('No config found.'); e.code = 'config_not_found'; throw e; }
+      if (url_path === 'energy-yaml') return {strategy: {type: 'energy'}};
+      return {title: 'House tablet', views: [
+        {title: 'Home', cards: [
+          {type: 'custom:demo-lights-card', entities: ['light.living_room_ceiling', {entity: 'light.living_room_floor_lamp', name: 'Floor lamp'}]},
+          {type: 'thermostat', entity: 'climate.downstairs'},
+          {type: 'custom:pg-dash-next'},
+          {type: 'vertical-stack', cards: [{type: 'markdown', content: '## Welcome\nHave a *good* day.'}, {type: 'tile', entity: 'lock.front_door'}]}]},
+        {title: 'Outside', type: 'sections', sections: [{type: 'grid', cards: [{type: 'heading', heading: 'Yard'}, {type: 'weather-forecast', entity: 'weather.home', name: 'Forecast', show_forecast: true}]}]}]};
+    },
     // The Energy dashboard's settings: the grid's and the solar panels' power sensors (in two of the shapes Home Assistant has used).
     'energy/get_prefs': () => ({energy_sources: [{type: 'grid', flow_from: [{stat_energy_from: 'sensor.grid_energy'}], power: [{stat_rate: 'sensor.house_grid_power'}]}, {type: 'solar', stat_energy_from: 'sensor.solar_energy', stat_rate: 'sensor.solar_power'}], device_consumption: []}),
     // Who made each change to a lock or garage door: a person for most, the evening lock-up automation for some locks. A door sensor's logbook names no one.
@@ -301,6 +364,9 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
 
   // HA-nnounce (announce=1): its speakers are the house's media players, by area; what's sent is only remembered (sent), nothing plays.
   const annSubs = new Set(), sent = [];
+  const TTS_VOICES = {'tts.demo': {'en-US': [{voice_id: 'JennyNeural', name: 'Jenny'}, {voice_id: 'GuyNeural', name: 'Guy'}, {voice_id: 'AriaNeural', name: 'Aria'}], 'en-GB': [{voice_id: 'SoniaNeural', name: 'Sonia'}, {voice_id: 'RyanNeural', name: 'Ryan'}], 'de-DE': [{voice_id: 'KatjaNeural', name: 'Katja'}]},
+    'tts.piper': {'en-GB': [{voice_id: 'en_GB-alba-medium', name: 'Alba'}, {voice_id: 'en_GB-northern_english_male-medium', name: 'Northern English male'}], 'en-US': [{voice_id: 'en_US-lessac-medium', name: 'Lessac'}]},
+    'tts.google_translate_en_com': {}};
   const annSpeakers = () => Object.keys(house.states).filter(id => id.startsWith('media_player.')).map(id => {
     const e = house.display.entities.find(x => x.ei === id), a = house.areas.find(x => x.area_id === (e?.ai || house.devices.find(d => d.id === e?.di)?.area_id));
     return {entity_id: id, name: house.states[id].attributes.friendly_name || id, area: a?.name || null, area_id: a?.area_id || null, area_icon: null, group: false, platform: 'cast', available: house.states[id].state !== 'unavailable'};
@@ -314,16 +380,19 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   if (announce) Object.assign(ANSWERS, {
     'hannounce/info': () => ({speakers: annSpeakers(), defaults: {set_volume: true, volume: 60, chime: 'ding_dong', max_duration: 60, voice_enhancement: true}, chimes: ['none', 'ding_dong', 'soft', 'three_tone'],
       quiet: {enabled: false, active: false, mode: 'cap_volume', start: '22:00', end: '07:00'}, tts: {available: true, engine: 'tts.demo'}, intercom: {enabled: false}, last: sent.at(-1) || null}),
-    'hannounce/say': msg => ({...annSend('tts', msg.targets, msg.message), targets: msg.targets}),
+    'hannounce/say': msg => { if (msg.tts_entity && !TTS_VOICES[msg.tts_entity]) throw Object.assign(new Error('No such engine'), {code: 'tts_unavailable'}); return {...annSend('tts', msg.targets, msg.message), targets: msg.targets, voice: msg.tts_options?.voice || null}; },
+    // Home Assistant's text-to-speech engines and their voices (3.1.0): a made-up cloud engine, Piper, and one with no voices to pick.
+    'tts/engine/list': () => ({providers: [{engine_id: 'tts.demo', name: 'Demo Cloud', supported_languages: ['en-US', 'en-GB', 'de-DE']}, {engine_id: 'tts.piper', name: 'Piper', supported_languages: ['en-GB', 'en-US']}, {engine_id: 'tts.google_translate_en_com', name: 'Google Translate', supported_languages: ['en', 'de', 'fr']}]}),
+    'tts/engine/voices': msg => ({voices: TTS_VOICES[msg.engine_id]?.[msg.language] || null}),
     'hannounce/replay': msg => { if (!sent.length) throw Object.assign(new Error('Nothing to replay'), {code: 'not_found'}); return {...annSend(sent.at(-1).source, msg.targets || sent.at(-1).targets), targets: msg.targets || sent.at(-1).targets}; },
   });
   if (announce) SERVICES.hannounce = {announce: () => {}, replay: () => {}};
 
   const uploads = new Map([['demophoto', 'clock-photo.svg']]);   // ckphoto=1: Clock Mode's background photo, as if uploaded
   const hass = {
-    config: {version: '2026.12.3', unit_system: {temperature: '°F', length: 'mi', wind_speed: 'mph', pressure: 'psi', accumulated_precipitation: 'in'}, time_zone: 'America/New_York'},
+    config: {version: '2026.12.3', allowlist_external_dirs: ['/config/www', '/media'], unit_system: {temperature: '°F', length: 'mi', wind_speed: 'mph', pressure: 'psi', accumulated_precipitation: 'in'}, time_zone: 'America/New_York'},
     states: house.states, themes: {darkMode: dark}, locale: {time_format: '12', language: 'en'}, language: 'en',
-    user: {is_admin: true, name: 'Sam Rivera'}, callService,
+    user: {id: 'user_sam', is_admin: true, name: 'Sam Rivera'}, callService,
     // Uploaded pictures (Settings → Birthdays) stay in this page: /api/image/serve/<id>/… is drawn from the file itself.
     hassUrl: u => (uploads.get(String(u).split('/')[4]) || u),
     fetchWithAuth: async (path, init = {}) => {
@@ -332,6 +401,12 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
         if (!init.body.get('audio')?.size) return new Response(JSON.stringify({code: 'no_audio', message: 'No audio received'}), {status: 400});
         return new Response(JSON.stringify({...annSend('upload', targets), targets}), {status: 200, headers: {'content-type': 'application/json'}});
       }
+      // An alarm's recorded message (3.1.0) goes into Home Assistant's media folder: the demo keeps it in the page.
+      if (path === '/api/media_source/local_source/upload' && init.method === 'POST') {
+        const file = init.body.get('file');
+        media.set(file.name, URL.createObjectURL(file));
+        return new Response(JSON.stringify({media_content_id: `media-source://media_source/local/${file.name}`}), {status: 200, headers: {'content-type': 'application/json'}});
+      }
       if (path !== '/api/image/upload' || init.method !== 'POST') return new Response('', {status: 404});
       const id = `demo${uploads.size + 1}`, file = init.body.get('file');
       uploads.set(id, await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(file); }));   // the demo page allows data: pictures only
@@ -339,18 +414,30 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     },
     callApi: async (method, path, body) => {
       // The automation editor's API (Alarms, punch list 65): saving makes the automation's entity, deleting removes it.
+      const scr = path.match(/^config\/script\/config\/(\w+)$/);
+      if (scr) {
+        const ent = `script.${scr[1]}`;
+        if (method === 'POST') { house.states[ent] = {state: 'off', last_changed: new Date(clock()).toISOString(), last_updated: new Date(clock()).toISOString(), attributes: {friendly_name: body?.alias || scr[1], current: 0, demo_config: body}}; changed(); return {result: 'ok'}; }
+        if (method === 'DELETE') { delete house.states[ent]; changed(); return {result: 'ok'}; }
+        if (!house.states[ent]) throw Object.assign(new Error('Resource not found'), {status_code: 404});
+        return house.states[ent].attributes.demo_config;
+      }
       const auto = path.match(/^config\/automation\/config\/(\w+)$/);
       if (auto) {
         const id = auto[1], ent = Object.keys(house.states).find(e => e.startsWith('automation.') && house.states[e].attributes.id === id) || `automation.${id}`;
         if (method === 'POST') { house.states[ent] = {state: house.states[ent]?.state || 'on', last_changed: new Date(clock()).toISOString(), last_updated: new Date(clock()).toISOString(), attributes: {id, friendly_name: body?.alias || id, demo_config: body}}; changed(); return {result: 'ok'}; }
         if (method === 'DELETE') { delete house.states[ent]; changed(); return {result: 'ok'}; }
+        if (id === 'pg_dash_chores' && !house.states[ent]) return {variables: {pg_dash: {v: 1, list: 'todo.chores', chores: demoChores}}};
         return house.states[ent]?.attributes.demo_config || null;
       }
+      if (path === 'config/config_entries/flow') return {flow_id: 'demo-flow', type: 'form', step_id: 'user'};   // Make the Chores list: the demo has one already
+      if (path.startsWith('config/config_entries/flow/')) return {type: 'create_entry'};
       const m = path.match(/^calendars\/([^?]+)\?(.*)/);
       if (!m) return [];
+      if (calDelay) await new Promise(ok => setTimeout(ok, calDelay));   // calslow=1: a slow Home Assistant, to see the kept events first
       const q = new URLSearchParams(m[2]), from = new Date(q.get('start')), to = new Date(q.get('end'));
       const at = t => new Date(t.dateTime || `${t.date}T00:00:00`);
-      return demoEvents(m[1], now).filter(e => at(e.end) > from && at(e.start) < to);
+      return calOf(m[1]).filter(e => at(e.end) > from && at(e.start) < to);
     },
     connection: {
       sendMessagePromise: async msg => {
@@ -374,12 +461,29 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     },
   };
 
+  // Ring device (3.1.0): the script PG Dash writes. Saving it makes its entity; a ring keeps it on until Stop or 10 minutes.
+  const rings = new Map();
+  function ringDemo(data) {
+    const ent = 'script.pg_dash_find_device', st = house.states[ent];
+    if (!st) throw new Error('the demo house has no script.pg_dash_find_device');
+    clearTimeout(rings.get(data.tag));
+    if (data.action === 'stop') rings.delete(data.tag);
+    else { sent.push({ring: data}); rings.set(data.tag, setTimeout(() => { rings.delete(data.tag); ringSet(); }, 600e3)); }
+    ringSet();
+  }
+  function ringSet() {
+    const ent = 'script.pg_dash_find_device', st = house.states[ent];
+    if (st) house.states[ent] = {...st, state: rings.size ? 'on' : 'off', last_updated: new Date(clock()).toISOString(), attributes: {...st.attributes, current: rings.size}};
+    changed();
+  }
+  hass.services = {notify: {mobile_app_sams_phone: {}, mobile_app_alexs_phone: {}, mobile_app_mias_phone: {}, mobile_app_leos_phone: {}, mobile_app_mias_tablet: {}}, script: {pg_dash_find_device: {}}};
+
   // announce=1 also gives Alarms somewhere to ring besides speakers: a kitchen display's Assist satellite and two phones with the app.
   if (announce) {
-    hass.services = {hannounce: {announce: {}, replay: {}}, notify: {mobile_app_sams_phone: {}, mobile_app_jordans_phone: {}}, assist_satellite: {announce: {}}};
+    hass.services = {...hass.services, hannounce: {announce: {}, replay: {}}, notify: {...hass.services.notify, mobile_app_jordans_phone: {}}, assist_satellite: {announce: {}}};
     house.states['assist_satellite.kitchen_display'] = {state: 'idle', last_changed: now.toISOString(), last_updated: now.toISOString(), attributes: {friendly_name: 'Kitchen Display Assist satellite', supported_features: 3}};
   }
-  return {hass, services: SERVICES, position, announced: sent,
+  return {hass, services: SERVICES, position, announced: sent, remoteKeys: keys,
     /** Time passing: call it every second or so. `warm` also lets running thermostats move their rooms. */
     tick({warm = false} = {}) { const a = nextTracks(), b = warm && drift(); if (a || b) changed(); }};
 }

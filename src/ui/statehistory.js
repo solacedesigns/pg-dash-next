@@ -5,7 +5,7 @@ import {icon} from './icons.js';
 import {esc, menuIdLine} from './html.js';
 import {HISTORY_RANGES, rangeHours} from '../core/history.js';
 import {stateKind, stateTone, stateWord, stateSpans, stateSummary, lasted} from '../core/statehistory.js';
-import {timeText} from '../core/time.js';
+import {timeText, usDate} from '../core/time.js';
 import {timeLabels} from './history.js';
 import {closeX} from './sheets.js';
 
@@ -16,7 +16,7 @@ const SH_KEY = {lock: [['ok', 'Locked'], ['bad', 'Unlocked'], ['off', 'Offline']
 /** "7:42 PM" today, "Tue 7:42 PM" earlier. */
 function whenShort(t, now, use24) {
   const d = new Date(t);
-  return `${d.toDateString() === now.toDateString() ? '' : `${d.toLocaleDateString('en-US', {weekday: 'short'})} `}${timeText(d, use24)}`;
+  return `${d.toDateString() === now.toDateString() ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`;
 }
 
 /**
@@ -32,7 +32,7 @@ export function stateHistorySheet(ctx, s, data) {
   const hours = rangeHours(s.range);
   let body;
   if (!data || data.status === 'loading') body = '<div class="hist-msg"><span class="spin"></span>Loading history…</div>';
-  else if (data.status === 'error') body = `<div class="hist-msg"><b>History isn't available</b><span>Home Assistant didn't return this device's history. The recorder may be off or set to skip it.</span><button class="btn" data-act="sh-retry">Try again</button></div>`;
+  else if (data.status === 'error') body = `<div class="hist-msg"><b>History isn’t available</b><span>Home Assistant didn’t return this device’s history. The recorder may be off or set to skip it.</span><button class="btn" data-act="sh-retry">Try again</button></div>`;
   else if (!data.rows.length) body = `<div class="hist-msg"><b>Nothing recorded in the last ${esc(HISTORY_RANGES.find(r => r[2] === hours)[1])}</b><span>Home Assistant has no history for ${esc(name)} in this time.</span></div>`;
   else {
     const {rows, start, end} = data, span = end - start;
@@ -51,6 +51,24 @@ export function stateHistorySheet(ctx, s, data) {
       <div class="sh-key">${key}</div>
       ${changes.length ? `<ul class="sh-list">${changes.map(item).join('')}</ul>` : `<p class="hint">No changes in this time.</p>`}`;
   }
-  return `${head}<div class="hist-bar">${ranges}</div><div class="hist-body">${body}</div>
+  return `${head}${historyControl(e)}<div class="hist-bar">${ranges}</div><div class="hist-body">${body}</div>
     <div class="sh-foot"><button class="chip ghost" data-act="more" data-id="${esc(e.id)}">${icon('info')}History &amp; details in Home Assistant</button></div>${ctx.p.showIds ? menuIdLine(e.id) : ''}`;
+}
+
+/**
+ * A lock's Lock or Unlock, a garage door's Close or Open, at the top of its history (3.1.0), so a tap that meant to act needn't
+ * go back to the row. The same acts as Security's buttons: unlocking and opening still ask first, and the answer comes back here.
+ */
+export function historyControl(e) {
+  if (!e.available || e.jammed) return '';
+  const btn = (act, ic, label, primary, busy) => `<div class="sh-ctl"><button class="btn${primary ? ' primary' : ''}" ${busy ? 'disabled' : `data-act="${act}" data-id="${esc(e.id)}"`}>${icon(ic)}${esc(label)}</button></div>`;
+  if (e.kind === 'lock') {
+    if (e.state === 'locking' || e.state === 'unlocking') return btn('', 'lock', e.state === 'locking' ? 'Locking…' : 'Unlocking…', false, true);
+    return e.locked ? btn('ask-unlock', 'unlock', 'Unlock', false) : btn('lock', 'lock', 'Lock', true);
+  }
+  if (e.kind === 'cover' && e.access) {
+    if (e.state === 'closing') return btn('', 'garage', 'Closing…', false, true);
+    return e.state === 'closed' ? btn('ask-garage-open', 'garage', 'Open', false) : btn('garage-close', 'garage', 'Close', true);
+  }
+  return '';
 }

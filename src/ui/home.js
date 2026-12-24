@@ -6,7 +6,7 @@ import {homeTimers} from './timers.js';
 import {icon} from './icons.js';
 import {esc, entityIcon, glowOf, rowId, menuSwitch} from './html.js';
 import {bdPhotos, bdGreeting, bdWhen} from './birthday.js';
-import {greetingFor, clockParts, whenText, timeText, alarmWhen, untilText} from '../core/time.js';
+import {greetingFor, clockParts, whenText, timeText, alarmWhen, untilText, usDate} from '../core/time.js';
 import {fanStep} from '../core/actions.js';
 import {shownClimate} from '../core/units.js';
 import {COVER} from '../core/model.js';
@@ -16,7 +16,7 @@ import {hasService, pageEntry} from '../core/profiles.js';
 import {homeKind, homeArrangement, homeMoved, homeColumns, homeAreas, homeCards} from '../core/homelayout.js';
 import {arranged, isHidden, HOME_CARDS} from '../core/arrange.js';
 import {itemBits, sectionAttr, settingsLink, itemName} from './arrange.js';
-import {houseRow, houseRows} from './house.js';
+import {houseRow, houseRows, secureOn, secureLine} from './house.js';
 import {cardHold, foldButton, foldCount, foldHead, HOME_CARD_INFO} from './cards.js';
 import {homePlayers} from '../core/players.js';
 import {MAX_HOME_PLAYERS} from '../core/profiles.js';
@@ -26,9 +26,11 @@ import {playerRow, addPlayerButton, homeMediaHeading} from './player.js';
 import {skyScene, skyNight} from './wxsky.js';
 import {homeSpace, roomOf, spaceKey, isSpaceId} from '../core/spaces.js';
 import {energyParts, energyNow, powerText, sparkPath, ENERGY_HOURS} from '../core/energy.js';
-import {laundryText} from '../core/laundry.js';
+import {laundryRoomText} from '../core/laundry.js';
 import {updateNotice} from './update.js';
 import {shortcutItem, isFxId} from '../core/lightfx.js';
+import {haCardsHome} from './hacards.js';
+import {alarmsComing} from '../core/alarms.js';
 
 const WX = {
   'clear-night': ['moon', 'Clear'], cloudy: ['cloud', 'Cloudy'], exceptional: ['alert', 'Severe'], fog: ['cloud', 'Fog'], hail: ['snow', 'Hail'],
@@ -86,11 +88,28 @@ export function switchTile(e, b = NO_BITS) {
  * 7:31 AM"), since the switch alone can read Off mid-cycle. Lit while running. A tap opens the status in Home Assistant
  * (laundry-open), never switching the power; Turn on and off stay in its hold menu.
  */
-export function laundryTile(e, a, b = NO_BITS, use24 = false) {
+export function laundryTile(e, a, b = NO_BITS, use24 = false, now = new Date()) {
   const busy = a.phase === 'running' || a.phase === 'paused', off = !a.phase;
-  const text = laundryText(a, t => timeText(new Date(t), use24));
+  const text = laundryRoomText(a, t => { const d = new Date(t); return `${d.toDateString() === now.toDateString() ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`; });
   return `<button class="tile sw onoff laundry ${off ? 'unavail' : busy ? 'on' : ''}${a.phase === 'finished' ? ' done' : ''}${b.cls}" ${tileAttrs(e, b)} style="--v:${busy ? 1 : 0}">${b.badge}<span class="fill"></span>
     <span class="top"><span class="ic">${icon(a.kind)}</span><span class="pct"></span></span><span><b>${esc(/\bpower\b/i.test(e.name) ? a.name : e.name)}</b><small>${esc(text)}</small></span></button>`;   // "Washer", not "Washer Power", unless renamed here
+}
+
+/**
+ * A washer or dryer in its room's panel (GitHub #16), for one with no Power switch to show it: what it's doing, its door and when it
+ * last finished. A tap opens its cycles' history.
+ */
+export function laundryRoomTile(a, use24 = false, now = new Date()) {
+  const busy = a.phase === 'running' || a.phase === 'paused', off = !a.phase;
+  const fmt = t => { const d = new Date(t), today = d.toDateString() === now.toDateString(); return `${today ? '' : `${usDate(d, {weekday: 'short'})} `}${timeText(d, use24)}`; };
+  const text = laundryRoomText(a, fmt);
+  return `<button class="tile sw onoff laundry ${off ? 'unavail' : busy ? 'on' : ''}${a.phase === 'finished' ? ' done' : ''}" data-act="state-history" data-id="${esc(a.status)}" data-key="lr-${esc(a.id)}" aria-label="${esc(`${a.name}: ${text}`)}" style="--v:${busy ? 1 : 0}"><span class="fill"></span>
+    <span class="top"><span class="ic">${icon(a.kind)}</span><span class="pct"></span></span><span><b>${esc(a.name)}</b><small>${esc(text)}</small></span></button>`;
+}
+
+/** The washers and dryers a room's panel shows as their own tiles: in the room, or with a sensor put there by hand; not those its Power switch already shows. */
+export function roomLaundry(m, R, shownIds = []) {
+  return (m.laundry || []).filter(a => (a.room === R.id || (a.sensors || []).some(id => (R.readings || []).includes(id))) && !(a.power && shownIds.includes(a.power)));
 }
 
 /** "Open", "40% open", "Closing…", or "Ready" for a one-way shade that never says where it is. */
@@ -156,7 +175,7 @@ export function roomTiles(ctx, roomId, only = null) {
     // A Custom Home room's devices come from any room, so they keep the room in their name ("Garage Door", not "Door").
     const e0 = ctx.m.entities[id], e = anyRoom ? {...e0, name: e0.fullName || e0.name} : e0, b = itemBits(ctx, sec, id);
     const wash = e.laundry && ctx.m.laundry?.find(a => a.id === e.laundry);
-    if (wash) return laundryTile(e, wash, b, ctx.use24);
+    if (wash) return laundryTile(e, wash, b, ctx.use24, ctx.now || new Date());
     return (({fan: fanTile, switch: switchTile, cover: coverTile, lock: lockTile, opening: openingTile})[e.kind] || lightTile)(e, b);
   });
 }
@@ -235,7 +254,7 @@ export function weatherTiles(ctx) {
   return out || inside ? `<div class="gtiles">${out}${inside}</div>` : '';
 }
 
-/** Weather & climate on Home. A phone has no clock card, so its next alarm is here. */
+/** Weather & climate on Home. */
 export function glanceCard(ctx, alarm = '') {
   const tiles = weatherTiles(ctx);
   return tiles || alarm ? `<section class="card a-glance" data-key="glance"${cardHold(ctx, 'glance')}>${tiles}${alarm}</section>` : '';
@@ -308,34 +327,32 @@ export function alarmFor({m, p, states, kioskName}) {
   return ids.find(id => states[id] && states[id].state !== 'unavailable') || ids[0] || null;
 }
 
-/** The hero's next-alarm (or snoozed-until) row; empty with no alarm coming. */
-export function nextAlarmRow(ctx) {
-  const {now, use24} = ctx;
-  const alarmId = alarmFor(ctx), alarm = alarmId && ctx.states[alarmId];
-  const alarmAt = alarm && Date.parse(alarm.state);
-  let alarmRow = '';
-  const snoozeId = alarmId && alarmId.replace(/next_alarm$/, 'alarm_snoozed_until');
-  const snoozedTo = snoozeId && Date.parse(ctx.states[snoozeId]?.state);
-  if (snoozedTo && snoozedTo > now) {
-    alarmRow = `<button class="alarm" data-act="alarms" data-id="${esc(alarmId)}"><span class="ic">${icon('bell')}</span><div><b class="num">Snoozed until ${timeText(new Date(snoozedTo), use24)}</b><span>${untilText(new Date(snoozedTo), now)}</span></div><span class="go">${icon('chev')}</span></button>`;
-  } else if (alarmId && alarmAt && alarmAt > now) {   // with no alarm coming, the hero shows nothing here
-    alarmRow = `<button class="alarm" data-act="alarms" data-id="${esc(alarmId)}"><span class="ic">${icon('bell')}</span><div><b class="num">${alarmWhen(new Date(alarmAt), use24)}</b><span>Next alarm · ${untilText(new Date(alarmAt), now)}</span></div><span class="go">${icon('chev')}</span></button>`;
-  }
-  return alarmRow;
+/**
+ * The clock card's alarm pill (3.1.0, replacing the next-alarm row): this display's next alarm clock (or the snooze), else the next
+ * Home Assistant alarm for this display's person (or everyone). Empty with none coming. Its time is short: "7:00 AM" within a day.
+ */
+export function alarmPill(ctx) {
+  const {now, use24} = ctx, at = t => (t - now < 864e5 ? timeText(new Date(t), use24) : `${usDate(new Date(t), {weekday: 'short'})} ${timeText(new Date(t), use24)}`);
+  const pill = (attrs, text, label) => `<button class="chip tm-chip al-pill" ${attrs} data-key="al-pill" aria-label="${esc(label)}">${icon('bell')}<b class="num">${esc(text)}</b></button>`;
+  const alarmId = ctx.p.alarm === 'off' ? null : alarmFor(ctx), alarmAt = alarmId && Date.parse(ctx.states[alarmId]?.state);
+  const snoozeId = alarmId && alarmId.replace(/next_alarm$/, 'alarm_snoozed_until'), snoozedTo = snoozeId && Date.parse(ctx.states[snoozeId]?.state);
+  if (snoozedTo && snoozedTo > now) return pill(`data-act="alarms" data-id="${esc(alarmId)}"`, `Snoozed to ${timeText(new Date(snoozedTo), use24)}`, `Alarm snoozed until ${timeText(new Date(snoozedTo), use24)}, ${untilText(new Date(snoozedTo), now)}`);
+  if (alarmAt && alarmAt > now) return pill(`data-act="alarms" data-id="${esc(alarmId)}"`, at(alarmAt), `Next alarm ${alarmWhen(new Date(alarmAt), use24)}, ${untilText(new Date(alarmAt), now)}`);
+  const ha = ctx.p.alarm === 'off' ? null : alarmsComing(ctx.alarms || [], ctx.states, +now, ctx.p.person)[0];
+  return ha ? pill('data-act="alarms-open"', at(ha.at), `${ha.a.name || 'Alarm'} ${alarmWhen(new Date(ha.at), use24)}, ${untilText(new Date(ha.at), now)}`) : '';
 }
 
 function hero(ctx, issues) {
   const {now, use24} = ctx;
   const c = clockParts(now, use24);
-  const alarmRow = nextAlarmRow(ctx);
   const bd = ctx.bday || [];   // a birthday on (core/birthday.js): the greeting, the date line's lead and the photos say so
-  return `<section class="card hero a-clock" data-key="clock"${cardHold(ctx, 'clock')}>
+  // A tap anywhere on the card that isn't one of its buttons opens Timer, Alarm and Stopwatch (3.1.0); a hold still opens its menu.
+  return `<section class="card hero a-clock" data-key="clock" data-act="clock-tools" aria-label="Clock: timer, alarm and stopwatch"${cardHold(ctx, 'clock')}>
     ${bd.length ? bdPhotos(bd, ctx.hassUrl) : ''}<div class="clock num">${c.time}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
     <div class="hero-sub"><div class="hero-txt"><div class="greet">${esc(bdGreeting(bd) || greetingFor(now.getHours(), primaryName(ctx)))}</div>
-    <div class="date">${bdWhen(bd, now)}${now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
+    <div class="date">${bdWhen(bd, now)}${usDate(now, {weekday: 'long', month: 'long', day: 'numeric'})}</div></div>${micButton(ctx.mic)}</div>
     ${updateNotice(ctx)}${issues.length ? `<button class="chip hero-alert" data-act="alerts">${icon('alert')}${issues.length} alert${issues.length > 1 ? 's' : ''}</button>` : ''}
-    ${alarmRow}
-    ${homeTimers(ctx)}
+    ${homeTimers(ctx, {alarm: alarmPill(ctx)})}
   </section>`;
 }
 
@@ -400,8 +417,11 @@ export const showsStatus = p => p.statusCard !== false && ['security', 'rooms', 
 export const showsCard = (p, id) => (id === 'status' ? showsStatus(p) : !isHidden(p, HOME_CARDS, `card.${id}`));
 /** With no Home room, the room card has only this display's players left to show when Around the house is a card of its own. */
 const houseOnHome = ({m, p, layout}) => !m.rooms[p.room] && !homeSpace({m, p}) && !!homeKind(layout?.name) && showsStatus(p);
-/** Speakers & TVs as a card of their own (2.42.0): where Home's cards are arranged, but not on a phone, whose Home has no players. Hidden, they go back in the room card. */
-export const mediaApart = ({p, layout}) => !!homeKind(layout?.name) && layout?.name !== 'phone' && showsCard(p, 'media');
+/**
+ * Speakers & TVs as a card of their own (2.42.0): where Home's cards are arranged. Hidden, they go back in the room card. A phone (3.1.0)
+ * keeps them in its Custom Home room's card, as before; without one, they're a card of their own.
+ */
+export const mediaApart = ({m, p, layout}) => !!homeKind(layout?.name) && showsCard(p, 'media') && (layout?.name !== 'phone' || !homeSpace({m, p}));
 /** The camera on Home (2.42.0): the one chosen, or the first Security shows. */
 export function homeCamId({m, p}) {
   if (m.entities[p.homeCamera]?.kind === 'camera') return p.homeCamera;
@@ -418,15 +438,17 @@ export function hasCard(ctx, id) {
     case 'people': return m.people.length > 0;
     case 'glance': return m.weather.length > 0 || !!insideFor(m, p) || layout?.name === 'phone';
     case 'shades': return homeShadeIds({m, p, layout}).length > 0;
-    // Speakers & TVs: this display's players, or the Add box while it has none (unless that was hidden).
-    case 'media': return !!homeKind(layout?.name) && layout?.name !== 'phone' && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
+    // Speakers & TVs: this display's players, or the Add box while it has none (unless that was hidden). A phone (3.1.0): only the players it chose, no Add box.
+    case 'media': if (layout?.name === 'phone') return mediaApart({m, p, layout}) && (h => !h.auto && h.ids.length > 0)(homePlayers({m, p}));
+      return !!homeKind(layout?.name) && (homePlayers({m, p}).ids.length > 0 || (p.mediaAdd !== false && (m.mediaAll || m.players).length > 0));
     case 'camera': return !!homeKind(layout?.name) && !!homeCamId({m, p});
     case 'nowplaying': return !!ctx.nowPlaying;
+    case 'hacards': return !!homeKind(layout?.name) && (p.haCards || []).length > 0;
     case 'sports': if (ctx.carousel) return !!ctx.carousel.cards.length; return !!homeKind(layout?.name) && shownGames(states, p, ctx.now || new Date()).length > 0;
     case 'room':
       if (layout?.name === 'phone') return !!homeSpace({m, p});
       // With no Home room, the room card held only the players: on their own card, there's nothing left for it.
-      if (houseOnHome({m, p, layout})) return m.players.length > 0 && !mediaApart({p, layout});
+      if (houseOnHome({m, p, layout})) return m.players.length > 0 && !mediaApart({m, p, layout});
       return true;
     default: return true;
   }
@@ -453,11 +475,15 @@ export function statusCard(ctx, max = Infinity) {
   const locks = E.filter(e => e.kind === 'lock').length, garages = E.filter(e => e.kind === 'cover' && e.deviceClass === 'garage').length;
   const moving = secure ? lockSettling(m) : '', okText = moving || 'All secure';
   const summary = [locks ? (moving ? `A lock is ${moving.toLowerCase().replace('…', '')}` : 'Doors locked') : '', garages ? `garage${garages > 1 ? 's' : ''} closed` : ''].filter(Boolean).join(' · ') || 'Nothing needs attention';
-  const body = () => (issues.length ? `<div class="status">${issues.slice(0, max).map(alertRow).join('')}</div>${issues.length > max ? `<button class="chip ph-all" data-act="nav" data-v="security">${issues.length - max} more on Security${icon('chev')}</button>` : ''}`
-    : secure && p.allSecure === 'row' ? `<div class="ph-rows">${houseRow('security', 'shield', okText, summary, 'ph-ok')}</div>` : '') + houseRows(ctx);
+  // Unlocked locks and open garage doors are one Locks & garage line (3.1.0); the rest (offline, jammed, open too long, smoke…) a row each.
+  const folded = secure ? new Set(secureOn(ctx).map(e => e.id)) : new Set(), ignored = new Set(p.secureIgnored || []);
+  const rows = issues.filter(i => !((i.action === 'lock' || i.action === 'close') && (folded.has(i.entities[0]) || ignored.has(i.entities[0]))));
+  const sec = secure ? secureLine(ctx) : '';
+  const body = () => (rows.length ? `<div class="status">${rows.slice(0, max).map(alertRow).join('')}</div>${rows.length > max ? `<button class="chip ph-all" data-act="nav" data-v="security">${rows.length - max} more on Security${icon('chev')}</button>` : ''}`
+    : secure && !sec && p.allSecure === 'row' ? `<div class="ph-rows">${houseRow('security', 'shield', okText, summary, 'ph-ok')}</div>` : '') + (sec ? `<div class="ph-rows">${sec}</div>` : '') + houseRows(ctx);
   // Nothing needs attention: All secure is a chip in the title line (2.15.8) unless Settings → Security asks for its own row. It opens Security.
-  const ok = secure && !issues.length && p.allSecure !== 'row' ? `<button class="st-ok" data-act="nav" data-v="security" data-key="st-ok" aria-label="${okText}: ${esc(summary)}. Open Security" title="${esc(summary)}">${icon('shield')}<span>${okText}</span></button>` : '';
-  return `<section class="card a-status ph-attn${open ? '' : ' folded'}" data-key="status"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Around the house', {sub: m.people.length ? `${home} home` : '', count: issues.length, extra: ok})}${open ? body() : ''}</section>`;
+  const ok = secure && !rows.length && !sec && p.allSecure !== 'row' ? `<button class="st-ok" data-act="nav" data-v="security" data-key="st-ok" aria-label="${okText}: ${esc(summary)}. Open Security" title="${esc(summary)}">${icon('shield')}<span>${okText}</span></button>` : '';
+  return `<section class="card a-status ph-attn${open ? '' : ' folded'}" data-key="status"${cardHold(ctx, 'status')}>${foldHead(p, 'statusOpen', 'Around the house', {sub: m.people.length ? `${home} home` : '', count: rows.length + secureOn(ctx).length, extra: ok})}${open ? body() : ''}</section>`;
 }
 
 /** Shortcuts. With none, one wide Add button; after that, more are added from the menu that holding the card (or a shortcut) opens, or from Add in the title row while they're being arranged (there, because the end of a long list is out of sight). */
@@ -534,7 +560,7 @@ export function cameraCard(ctx) {
   const src = e.picture && e.available ? `${ctx.hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${ctx.camTick || 0}` : '';
   const sub = !e.available ? 'Offline' : live ? 'Live' : 'Snapshot';
   return `<section class="card a-camera${open ? '' : ' folded'}" data-key="camera"${cardHold(ctx, 'camera')}>${foldHead(p, 'cameraOpen', esc(itemName(m, id)), {sub, keep: true})}
-    ${open ? `<button class="cam hcam" data-act="cam-open" data-id="${esc(id)}" data-key="hcam-${esc(id)}" aria-label="${esc(itemName(m, id))}: watch live video">
+    ${open ? `<button class="cam hcam" data-act="cam-open" data-id="${esc(id)}"${ctx.arrange ? '' : ` data-hold="${esc(id)}" data-sec="home-camera"`} data-key="hcam-${esc(id)}" aria-label="${esc(itemName(m, id))}: watch live video">
       <span class="nofeed">${icon('camera')}</span>${src ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
       ${live ? `<span class="cam-stream" data-camera-stream="${esc(id)}" data-keep></span><span class="ts live"><i></i>LIVE</span>` : ''}</button>` : ''}</section>`;
 }
@@ -599,7 +625,7 @@ export function renderHome(ctx) {
   if (kind && ctx.arrange === 'home-cards') return arrangeHome(ctx, kind);
   const shows = id => hasCard(ctx, id) && (kind ? showsCard(p, id) : id !== 'status' || showsStatus(p));
   if (kind && !homeCards(kind, !!ctx.carousel, !!ctx.nowPlaying).some(shows)) return emptyHome();
-  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), media: () => mediaCard(ctx), camera: () => cameraCard(ctx), sc: () => shortcutsCard(ctx), sports: () => ctx.carousel ? ctx.homeCarousel : sportsCard(ctx), nowplaying: () => ctx.nowPlayingHtml};
+  const cards = {clock: () => hero(ctx, issues), glance: () => glanceCard(ctx), agenda: () => agenda(ctx), people: () => peopleCard(ctx), room: () => (homeRoomId(ctx) ? roomSection(ctx) : houseSection(ctx)), status: () => statusCard(ctx), energy: () => energyCard(ctx), shades: () => shadesCard(ctx), media: () => mediaCard(ctx), camera: () => cameraCard(ctx), sc: () => shortcutsCard(ctx), sports: () => ctx.carousel ? ctx.homeCarousel : sportsCard(ctx), hacards: () => haCardsHome(ctx), nowplaying: () => ctx.nowPlayingHtml};
   const draw = ids => ids.filter(shows).map(id => cards[id]()).join('');
   if (kind === 'portrait') return `<div class="home view" data-key="home" style='grid-template-areas:${homeAreas(homeArrangement(p, kind, !!ctx.carousel, !!ctx.nowPlaying).filter(shows))}'><div class="col">${draw(homeArrangement(p, kind, !!ctx.carousel, !!ctx.nowPlaying))}</div></div>`;
   // Short landscape screens place the same cards by grid area, so the order here doesn't matter to them.
@@ -657,7 +683,7 @@ export function homeCardSheet(ctx, id) {
       ${id === 'room' ? row('data-act="home-room-open"', 'home', 'Change Home room', esc(ctx.m.rooms[p.room]?.name || 'Custom now')) : ''}
       ${fixed ? '' : row('data-act="home-arrange"', 'grip', id === 'sc' ? 'Move this card' : 'Move', 'On Home')}
       ${foldable && !fixed ? row(`data-act="set" data-k="${foldable}" data-v="${p[foldable] === false}"`, p[foldable] === false ? 'down' : 'up', p[foldable] === false ? 'Expand' : 'Collapse', 'On this display') : ''}
-      ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : 'Hide', id === 'media' ? 'They go back in the room card · show it again in Settings → Home Page' : 'Show it again in Settings → Home Page')}
+      ${fixed ? '' : row(`data-act="hide-item" data-sec="${HOME_CARDS}" data-id="card.${id}"`, 'eyeoff', id === 'sc' ? 'Hide this card' : id === 'camera' ? 'Hide from Home Screen' : 'Hide', id === 'media' && ctx.layout?.name !== 'phone' ? 'They go back in the room card · show it again in Settings → Home Page' : id === 'camera' ? 'It stays on Security · show it again in Settings → Home Page' : 'Show it again in Settings → Home Page')}
       ${row('data-act="set-open" data-v="home"', 'settings', 'Home Page settings', '')}
     </div>`;
 }

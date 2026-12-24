@@ -10,6 +10,7 @@ import {allTeams, pageTeams, scheduleGroups, gameStatus, startsIn, startWord, wh
 import {showGame, bellText, wrestlingMark, wrShowArt, WR_KINDS, venueOnHold} from '../core/wrestling.js';
 import {homeKind} from '../core/homelayout.js';
 import {showsCard} from './home.js';
+import {usDate} from '../core/time.js';
 
 /** This display's name for a team: the one typed here, or TeamTracker's. */
 const sportsName = (p, g) => p?.aliases?.[g.id] || g.label || g.team.name || g.team.abbr;   // label: a show card's "WWE RAW" (3.0.0)
@@ -75,7 +76,7 @@ function sportsFoot(ctx, g) {
   else if (g.state === 'IN') { head = g.down || (g.period ? `Period ${g.period}` : 'On now'); left = [g.venue]; right = [['sp-tv', g.tv]]; }
   else if (g.state === 'POST') {
     const res = g.team.winner ? 'Won' : g.opp.winner ? 'Lost' : g.team.score != null && g.team.score === g.opp.score ? 'Tied' : 'Final';
-    head = `<b class="sp-res-${res.toLowerCase()}">${res}</b>`; right = [['', g.at ? g.at.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'}) : '']];
+    head = `<b class="sp-res-${res.toLowerCase()}">${res}</b>`; right = [['', g.at ? usDate(g.at, {weekday: 'short', month: 'short', day: 'numeric'}) : '']];
   } else head = g.state === 'BYE' ? 'Off this week' : 'Nothing scheduled';
   const headHtml = g.state === 'POST' ? head : esc(head);
   return `<div class="sp-foot"><div class="sp-l"><b class="sp-next">${headHtml}</b>${left.map(t => line('', t)).join('')}</div>
@@ -150,7 +151,7 @@ function sportsRow(ctx, g) {
   const hold = ctx.arrange ? '' : ` data-hold="${esc(g.id)}" data-sec="teams"`;
   const res = g.state === 'POST' ? (g.team.winner ? '<em class="w">W</em>' : g.opp.winner ? '<em class="l">L</em>' : '') : '';
   return `<button class="sp-srow s-${g.state.toLowerCase()}" data-act="team-open" data-id="${esc(g.id)}"${hold} data-key="sps-${esc(g.id)}" style="${sportsColors(g)}">
-    <span class="sp-when">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc([st, g.state === 'POST' && g.at ? g.at.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'}) : '', g.league].filter(Boolean).join(' · '))}</span>
+    <span class="sp-when">${g.state === 'IN' ? '<i class="sp-dot"></i>' : ''}${esc([st, g.state === 'POST' && g.at ? usDate(g.at, {weekday: 'short', month: 'short', day: 'numeric'}) : '', g.league].filter(Boolean).join(' · '))}</span>
     <span class="sp-who">${sportsBadge(g.team, logos, ' sm')}<b>${esc(g.team.abbr)}</b><i>${g.state === 'BYE' || g.state === 'NONE' ? '' : g.home ? 'vs' : 'at'}</i>${g.state === 'BYE' || g.state === 'NONE' ? `<span class="sp-none">${g.state === 'BYE' ? 'Bye week' : 'Nothing scheduled'}</span>` : `${sportsBadge(g.opp, logos, ' sm')}<b>${esc(g.opp.abbr)}</b>`}</span>
     <span class="sp-res num">${sc ? `${g.team.score}–${g.opp.score}` : g.state === 'PRE' && g.tv ? `<small>${esc(g.tv)}</small>` : ''}${res}</span></button>`;
 }
@@ -190,7 +191,7 @@ function showSheet(ctx, g, s) {
   const p = ctx.p, name = wrPromoName(p, g), now = ctx.now || new Date();
   const sh = (s?.show && g.shows.find(x => x.id === s.show)) || g.show, x = sh ? showGame(g, sh) : g;
   const fact = (ic, k, v) => (v ? `<div class="sp-fact">${icon(ic)}<span>${esc(k)}</span><b>${esc(v)}</b></div>` : '');
-  const when = sh?.at ? (sh.allDay ? `${sh.at.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'})} · time TBA` : sh.at.toLocaleString('en-US', {weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: !ctx.use24})) : '';
+  const when = sh?.at ? (sh.allDay ? `${usDate(sh.at, {weekday: 'long', month: 'long', day: 'numeric'})} · time TBA` : usDate(sh.at, {weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: !ctx.use24})) : '';
   const facts = sh ? [fact('calendar', sh.airs ? 'Airs' : 'When', when), x.state === 'PRE' ? fact('clock', sh.airs ? 'Countdown' : 'Bell', bellText(x, now)) : '',
     fact('tv', 'Channels', sh.channels.join(' · ')), !sh.airs ? fact('tv', 'Usually', sh.watchSchedule) : '', fact('pin', 'Where', [sh.venue, sh.city, sh.country].filter(Boolean).join(', ')),
     fact('trophy', 'Show', [WR_KINDS[sh.kind], sh.series && sh.series !== sh.name ? sh.series : ''].filter(Boolean).join(' · '))].join('') : '';
@@ -198,7 +199,7 @@ function showSheet(ctx, g, s) {
   const link = (u, ic, t) => (u ? `<a class="chip" href="${esc(u)}" target="_blank" rel="noopener">${icon(ic)}${esc(t)}</a>` : '');
   const watch = sh && (sh.watchUrl || sh.airSource) ? `<div class="sect-t">Where to watch</div><div class="wr-links">${link(sh.watchUrl, 'tv', sh.watch === 'WWE viewing guide' || !sh.watch ? sh.watch || 'Viewing guide' : `Watch guide · ${sh.watch}`)}${link(sh.airSource, 'clock', /^https:\/\/(www\.)?tvmaze\.com\//.test(sh.airSource) ? 'Airtime · TVmaze' : 'Airtime · TheSportsDB')}</div>` : '';
   // With the venue on hold (0.5.1) the old event time and the tickets are left out, as Wrestling Tracker's own card does.
-  const hold = venueOnHold(sh), bell = hold ? '' : sh?.venueTime || (sh?.airs && sh.bellAt ? sh.bellAt.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', hour12: !ctx.use24}) : '');
+  const hold = venueOnHold(sh), bell = hold ? '' : sh?.venueTime || (sh?.airs && sh.bellAt ? usDate(sh.bellAt, {hour: 'numeric', minute: '2-digit', hour12: !ctx.use24}) : '');
   const attend = sh && (bell || sh.venueStatus || (sh.tickets && !hold) || sh.venueSource) ? `<div class="sect-t">Attending in person</div><div class="sp-facts">${fact('clock', 'Event time', bell)}${fact('alert', 'Arena', sh.venueStatus ? sh.venueStatus[0].toUpperCase() + sh.venueStatus.slice(1) : '')}</div>
     ${(sh.tickets && !hold) || sh.venueSource ? `<div class="wr-links">${hold ? '' : link(sh.tickets, 'calendar', 'Tickets')}${link(sh.venueSource, 'pin', 'Organizer listing')}</div>` : ''}` : '';
   const res = sh && !g.spoilers && (sh.result || sh.video || sh.cardHidden) ? (s?.reveal ? `${sh.result || sh.video ? '<div class="sect-t">Results</div>' : ''}${sh.result ? `<p class="wr-notes all">${esc(sh.result)}</p>` : ''}${sh.video ? `<a class="chip" href="${esc(sh.video)}" target="_blank" rel="noopener">${icon('play')}Highlights</a>` : ''}`
@@ -222,7 +223,7 @@ export function teamSheet(ctx, id, s = null) {
   if (!g) return '';
   if (g.kind === 'show') return showSheet(ctx, g, s);
   const now = ctx.now || new Date(), name = sportsName(p, g);
-  const when = g.at ? g.at.toLocaleString('en-US', {weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: !ctx.use24}) : '';
+  const when = g.at ? usDate(g.at, {weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: !ctx.use24}) : '';
   const fact = (ic, k, v) => (v ? `<div class="sp-fact">${icon(ic)}<span>${esc(k)}</span><b>${esc(v)}</b></div>` : '');
   const facts = [fact('calendar', g.state === 'POST' ? 'Played' : 'Starts', when), g.state === 'PRE' ? fact('clock', 'Kickoff', startsIn(g, now)) : '',
     fact('pin', 'Where', [g.venue, g.location].filter(Boolean).join(', ')), fact('tv', 'On', g.tv), g.state === 'IN' ? fact('sparkle', 'Down', g.down) : '',
@@ -260,19 +261,21 @@ export function teamMenuSheet(ctx, s) {
     return `${head}<div class="sect-t">Name on this display</div>
       <div class="rename"><input class="field" data-alias-input value="${esc(name)}" maxlength="60" placeholder="${esc(haName)}" autocomplete="off">
         <button class="btn primary" data-act="alias-save" data-id="${esc(g.id)}">Save</button></div>
-      <p class="hint">Only this display uses this name. Home Assistant isn't changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(g.id)}">Use “${esc(haName)}” again</button>` : ''}</p>`;
+      <p class="hint">Only this display uses this name. Home Assistant isn’t changed.${alias ? ` <button class="linkbtn" data-act="alias-reset" data-id="${esc(g.id)}">Use “${esc(haName)}” again</button>` : ''}</p>`;
   }
   const row = (act, ic, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub || '')}</span></button>`;
   const id = `data-id="${esc(g.id)}"`, st = gameStatus(g, ctx.now || new Date(), {use24: ctx.use24});
-  const own = row('team-open', 'trophy', g.kind === 'show' ? 'Show details' : g.state === 'IN' ? 'Watch the score' : 'Game details', g.kind === 'show' ? (g.show ? `${g.show.name} · ${st}` : st) : st, id) + row('more', 'settings', 'More settings', 'Home Assistant', `data-id="${esc(g.entity || g.id)}"`);
+  const own = row('team-open', 'trophy', g.kind === 'show' ? 'Show details' : g.state === 'IN' ? 'Watch the score' : 'Game details', g.kind === 'show' ? (g.show ? `${g.show.name} · ${st}` : st) : st, id);
+  const more = row('more', 'settings', 'More settings', 'Home Assistant', `data-id="${esc(g.entity || g.id)}"`);
   const foot = p.showIds ? menuIdLine(g.entity || g.id) : '';
-  if (p.locked) return `${head}<div class="actions-list">${own}</div><p class="hint">${icon('lock')} Interface lock is on, so this can’t be renamed, moved or hidden. Turn it off in Settings.</p>${foot}`;
+  if (p.locked) return `${head}<div class="actions-list">${own}${more}</div><p class="hint">${icon('lock')} Interface lock is on, so this can’t be renamed, moved or hidden. Turn it off in Settings.</p>${foot}`;
   const many = sportsGames(ctx).length > 1, off = (p.sportsOff || []).includes(g.id), onHome = homeKind(ctx.layout?.name) && showsCard(p, 'sports');
   return `${head}<div class="actions-list">${own}<div class="menu-gap"></div>
     ${row('team-rename', 'pencil', 'Rename', alias ? 'Alias set · this display only' : 'On this display only', id)}
     ${many ? row('page-arrange', 'grip', 'Move', 'On the Sports page', 'data-v="sports"') : ''}
     ${onHome ? menuSwitch('sports-team', 'home', 'On Home’s Sports card', off ? 'Not on Home' : 'Shows on Home', !off, `data-v="${esc(g.id)}"`) : ''}
     ${row('hide-item', 'eyeoff', 'Hide', 'From Sports on this display', `${id} data-sec="teams"`)}
+    ${more}
     ${row('set-open', 'settings', 'Sports settings', 'Teams, logos and Home’s card', 'data-v="sports"')}
   </div>${wrShowSwitches(ctx, g)}${foot}`;
 }
