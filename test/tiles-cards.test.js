@@ -19,6 +19,12 @@ import {shownGames} from '../src/core/sports.js';
 import {homeTimers} from '../src/ui/timers.js';
 import {menuSheet} from '../src/ui/sheets.js';
 
+test('Now Playing tile shows live tracks and clears stale detections', () => {
+  const nowPlaying = {state: 'playing', attributes: {media_title: 'Song', media_artist: 'Artist'}};
+  assert.match(TILE_VIEWS.nowplaying({nowPlaying}).body, /Song[\s\S]*Artist/);
+  assert.match(TILE_VIEWS.nowplaying({nowPlaying: {...nowPlaying, attributes: {...nowPlaying.attributes, fallback_stale: true}}}).body, /Nothing playing/);
+});
+
 const INDEX = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
 const T0 = new Date(2026, 11, 21, 18, 0);
 const prof = o => normalizeProfile({...defaultProfile('d'), room: 'living_room', ...o});

@@ -52,7 +52,6 @@ export function moreSheet(ctx, items, view) {
   return `<div class="sheet-h"><div><h2>More</h2></div><span class="end"><button class="iconbtn sm" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span></div>
     <div class="page-list more-list">${items.filter(i => !is(i)).map(row).join('')}
     <button class="page-row" data-act="ha-sidebar-toggle"><span class="ic">${icon('layout')}</span><span class="pr-t"><b>${ctx.haSidebarShown ? 'Hide Home Assistant sidebar' : 'Show Home Assistant sidebar'}</b><small>${ctx.haSidebarShown ? 'Return to full-screen PG Dash' : 'Switch dashboards and open Home Assistant navigation'}</small></span><span class="go">${icon('chev')}</span></button>
-    <button class="page-row" data-act="clock"><span class="ic">${icon('moon')}</span><span class="pr-t"><b>Clock Mode</b><small>A full-screen clock</small></span><span class="go">${icon('chev')}</span></button>
     <button class="page-row" data-act="clock"><span class="ic">${icon('clockmode')}</span><span class="pr-t"><b>Screen saver</b><small>Night Clock or another</small></span><span class="go">${icon('chev')}</span></button>
     ${items.filter(is).map(row).join('')}</div>`;
 }

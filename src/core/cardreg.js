@@ -30,6 +30,7 @@ const shade = e => e.kind === 'cover' && !e.access, gate = e => e.kind === 'cove
  * `match(id)` says whether a card id on a screen is one of this kind's.
  */
 export const CARD_REG = [
+  {id: 'nowplaying', name: 'Now Playing', icon: 'music', sizes: 'wl', kind: 'Speakers & TVs', open: 'nav', page: 'media', menu: 'tile-card', match: id => id === 'nowplaying', items: () => one('nowplaying', 'Now Playing', 'Listening Habits')},
   {id: 'clock', name: 'Clock', icon: 'clock', sizes: 'swl', kind: 'House', open: 'timer-open', menu: 'tile-card', match: id => id === 'clock', items: () => one('clock', 'Clock', 'Time, timers and what’s running')},
   {id: 'status', name: 'Around the house', icon: 'home', sizes: 'wl', kind: 'House', open: 'alerts', menu: 'tile-card', match: id => id === 'status', items: () => one('status', 'Around the house', 'What needs attention, lights on, what’s playing')},
   {id: 'sc', name: 'Shortcuts', icon: 'grid', sizes: 'wl', kind: 'House', open: 'tiles-open', menu: 'tile-card', match: id => id === 'sc', available: ({p}) => p.shortcuts.length > 0, items: () => one('sc', 'Shortcuts', 'Scripts, scenes and more')},
@@ -79,7 +80,7 @@ export const CARD_REG = [
 export const PLAIN_CARD = {id: 'plain', name: 'Device', icon: 'power', sizes: 's', kind: 'Appliances & plugs', open: 'state-history', menu: 'item', match: () => true, items: () => []};
 
 /** The Home cards Classic has, and the Tiles card each becomes. Weather & climate is two cards here, Outside and a thermostat. */
-export const HOME_CARD_TILES = {clock: 'clock', glance: 'weather', agenda: 'agenda', people: 'people', room: 'room', status: 'status', energy: 'energy', shades: 'shade', media: 'player', camera: 'camera', sports: 'sports', sc: 'sc'};
+export const HOME_CARD_TILES = {clock: 'clock', glance: 'weather', agenda: 'agenda', people: 'people', room: 'room', status: 'status', energy: 'energy', shades: 'shade', media: 'player', camera: 'camera', sports: 'sports', sc: 'sc', nowplaying: 'nowplaying'};
 /** The pages, and the Tiles card that brings each to Home. */
 export const PAGE_TILES = {home: 'clock', rooms: 'room', climate: 'climate', covers: 'shade', media: 'player', security: 'locks', calendar: 'agenda', tasks: 'todo', vehicles: 'car', sports: 'team', announce: 'player', alerts: 'status'};   // Announcements: the speakers' card, until it has a tile of its own
 

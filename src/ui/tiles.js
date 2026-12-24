@@ -10,6 +10,7 @@ import {fanStep, helperChange, alarmModes, volumeControl, volumePlayer} from '..
 import {skyScene, skyNight} from './wxsky.js';
 import {energyParts, energyNow, powerText, sparkPath} from '../core/energy.js';
 import {shownGames, gameStatus} from '../core/sports.js';
+import {nowPlayingActive} from '../core/now-playing.js';
 import {carReading, carWhere, carLockState} from '../core/cars.js';
 import {carDrawing, carCard} from './vehicles.js';
 import {wrestlingMark} from '../core/wrestling.js';
@@ -86,6 +87,11 @@ function carLevel(ctx, car) {
  * register has one, for each of its sizes; the plain card draws anything else.
  */
 export const TILE_VIEWS = {
+  nowplaying: ctx => {
+    const s = ctx.nowPlaying, a = s?.attributes || {}, active = nowPlayingActive(s);
+    return {cls: '', label: active ? `${a.media_title} · ${a.media_artist || ''}` : 'Now Playing: nothing playing',
+      body: `${tlHd('music', 'Now Playing')}<div><div class="tt-n tt-clip">${esc(active ? a.media_title : 'Nothing playing')}</div>${active && a.media_artist ? `<div class="tt-s">${esc(a.media_artist)}</div>` : ''}</div>`};
+  },
   clock: (ctx, id, z) => {
     const c = clockParts(ctx.now, ctx.use24), date = ctx.now.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric'});
     const alarm = z === 'l' || z === 'w' ? alarmLines(ctx, z === 'l' ? 3 : 1) : '';
@@ -510,6 +516,7 @@ export function tileCardSheet(ctx, s) {
   const c = cardOf(s.id, ctx.m), close = `<span class="end"><button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button></span>`;
   const row = (attrs, ic, label, sub = '') => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
   const own = {
+    nowplaying: row('data-act="set-open" data-v="nowplaying"', 'settings', 'Now Playing settings', 'Listening Habits') + row('data-act="nav" data-v="media"', 'music', 'Open Media', ''),
     clock: row('data-act="timer-open"', 'clock', 'Start a timer', 'Timers & watching') + row('data-act="alarms-open"', 'bell', 'Alarms', 'Set one for anyone in the house') + row('data-act="clock"', 'clockmode', 'Screen saver', 'Night Clock or another'),
     sc: row('data-act="add-sc"', 'plus', 'Add shortcuts', 'Scripts, scenes, lights & more'),
     status: row('data-act="alerts"', 'alert', 'Everything that needs attention', ''),

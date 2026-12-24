@@ -18,6 +18,11 @@ const sports = {title: 'Sports', cards: [{type: 'custom:teamtracker-card', entit
 const page = (section, size = phone, patch = {}, ctx = {}) => renderSettings({m, p: normalizeProfile({...defaultProfile('d', 'kitchen'), os: 'android', deviceType: 'tablet', deviceSize: 'medium', ...patch}), section,
   layout: resolveLayout(size), household: {hidden: []}, states, synced: true, sports, carousel: sports, nowPlaying: {entity_id: 'sensor.now_playing'}, version: '9.9.9', browser: null, kiosk: true, find: {m, p: normalizeProfile({...defaultProfile('d', 'kitchen'), ...patch}), states, registry: new Map(house.entities.map(e => [e.entity_id, e])), devices: house.devices, areas: house.areas}, ...ctx});
 
+test('Layout settings reflect the native sidebar state', () => {
+  assert.match(page('navigation', tablet, {}, {haSidebarShown: true}), /data-act="ha-sidebar-toggle">[^]*?Hide<\/button>/);
+  assert.match(page('navigation', tablet, {}, {haSidebarShown: false}), /data-act="ha-sidebar-toggle">[^]*?Show<\/button>/);
+});
+
 test('the overview opens every section; on a wide screen the list stays beside the open one', () => {
   for (const size of [phone, portrait, echo]) {
     assert.equal(settingsSplit(resolveLayout(size)), false);
@@ -44,6 +49,7 @@ test('every setting has its place', () => {
     clock: ['data-act="saver" data-op="kind"', ...['idle', 'date', 'weather', 'events', 'tapClose', 'dim', 'shift', 'face'].map(k => `data-act="clock-set" data-k="${k}"`), 'clock-actions', 'data-saver-rule="0:from"', 'data-saver-rule="0:to"', 'data-saver-rule="0:kind"', 'data-op="add"'],
     hidden: ['data-act="unhide-item"', 'data-act="unhide"'],
     home: ['data-key="home-style"', 'data-k="statusCard"', 'data-k="allSecure"', 'data-k="timersOn"', 'add-sc', 'home-add', 'data-set="alarm"', 'data-set="timer"', 'data-k="energy"', 'data-set="energy"'],
+    nowplaying: ['Home widget', 'data-id="card.nowplaying"', 'data-k="media"'],
     rooms: ['data-act="toggle-page" data-v="rooms"', 'data-k="roomTiles"', 'data-key="layout-rooms"', 'quick-adjust', 'quick-preset', 'data-k="room"', 'data-k="rooms"'],
     climate: ['data-v="climate"', 'climate-sc-add', 'data-sec="thermostats"', 'data-act="reading-open"', 'data-act="clock-set" data-k="weather"', 'data-k="tempStep"'],
     covers: ['data-v="covers"', 'data-k="coversName"', 'data-k="coverSwipe"'],
@@ -92,25 +98,24 @@ test('Back leaves a panel, then the section, then Settings', () => {
   assert.equal(backDepth({view: 'home', section: 'backup'}), 0, 'a section only counts while Settings is open');
 });
 
-test('Sports settings keep Home and page teams separate and expose the row limit', () => {
-  const html = page('sports', portrait, {
-    sportsTeams: ['sensor.team_tracker_wild'],
-    sportsPageTeams: ['sensor.team_tracker_lynx'],
-    sportsColumns: 2,
-  });
-  assert.match(html, /data-k="home" data-id="sensor.team_tracker_wild" data-v="remove"/);
-  assert.match(html, /data-k="page" data-id="sensor.team_tracker_lynx" data-v="remove"/);
-  assert.doesNotMatch(html, /data-k="home" data-id="sensor.team_tracker_lynx" data-v="remove"/);
-  assert.match(html, /data-set="sportsColumns"[\s\S]*<option value="2" selected>/);
+test('Sports settings control the built-in page and Home scores independently', () => {
+  const sportStates = {'sensor.wild': {state: 'PRE', attributes: {team_abbr: 'MIN', opponent_abbr: 'ANA', league: 'NHL', team_name: 'Wild'}}};
+  const html = page('sports', portrait, {sportsOff: ['sensor.wild']}, {states: sportStates});
+  assert.match(html, /Sports page/);
+  assert.match(html, /data-act="sports-team" data-v="sensor.wild"/);
+  assert.match(html, /Not on Home|Home’s Sports card/);
+  assert.match(html, /data-k="sportsWhen"/);
 });
 
 test('Sports cards expose native hold and arrange controls and retain per-display hide state', async () => {
-  const {renderCustomPage, sportsMenuSheet, visibleSportsCards} = await import('../src/ui/custom-pages.js');
-  const id = 'sensor.team_tracker_wild';
-  const ctx = {p: defaultProfile('test'), states: {}};
-  assert.match(renderCustomPage('custom-sports', sports, 1, ctx), /data-hold="sensor.team_tracker_wild" data-sec="sports-teams"/);
-  assert.match(renderCustomPage('custom-sports', sports, 1, {...ctx, arrange: 'sports-teams'}), /data-move="sensor.team_tracker_wild"[\s\S]*data-act="hide-item"/);
-  assert.match(sportsMenuSheet(ctx, id), /data-act="page-arrange"[\s\S]*data-act="hide-item"[\s\S]*Sports settings/);
-  assert.deepEqual(visibleSportsCards(sports.cards, {...ctx.p, hidden: {'sports-teams': [id]}}), []);
-  assert.deepEqual(visibleSportsCards(sports.cards, ctx.p), sports.cards);
+  const {teamMenuSheet} = await import('../src/ui/sports.js');
+  const id = 'sensor.wild', states = {[id]: {state: 'PRE', attributes: {team_abbr: 'MIN', opponent_abbr: 'ANA', league: 'NHL', team_name: 'Wild'}}};
+  const ctx = {p: defaultProfile('test'), states, layout: {name: 'wide'}};
+  const menu = teamMenuSheet(ctx, {id});
+  assert.match(menu, /data-act="team-rename"/);
+  assert.match(menu, /data-act="hide-item"/);
+  assert.match(menu, /Sports settings/);
+  const {sportsGames} = await import('../src/ui/sports.js');
+  assert.equal(sportsGames({...ctx, p: {...ctx.p, hidden: {teams: [id]}}}).length, 0);
+  assert.equal(sportsGames(ctx).length, 1);
 });

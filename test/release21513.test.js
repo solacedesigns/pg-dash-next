@@ -12,12 +12,12 @@ test('moving the dock has no arranging bar', () => {
   assert.equal(arrangeBar({arrange: 'dock', p: {}, m: {}}), '');
 });
 
-test('a custom Sports page can move in the dock and survive loading its display profile', () => {
-  const sports = [['custom-sports', 'Sports', 'trophy']];
-  const p = defaultProfile('d'), initial = orderedPages(p, sports).map(([id]) => id);
-  assert.equal(initial.at(-2), 'custom-sports');
-  const moved = ['home', 'custom-sports', 'rooms', 'climate', 'media', 'security', 'calendar', 'tasks', 'alerts'];
-  const saved = normalizeProfile({...p, pageOrder: dockOrder(initial, moved)});
-  assert.deepEqual(orderedPages(saved, sports).map(([id]) => id), moved);
+test('the old custom Sports page migrates to the built-in page and keeps its dock position', () => {
+  const p = defaultProfile('d'), initial = orderedPages(p).map(([id]) => id);
+  const moved = ['home', 'sports', ...initial.filter(id => !['home', 'sports'].includes(id))];
+  const oldOrder = moved.map(id => id === 'sports' ? 'custom-sports' : id);
+  const saved = normalizeProfile({...p, pageOrder: oldOrder, defaultPage: 'custom-sports'});
+  assert.deepEqual(orderedPages(saved).map(([id]) => id), moved);
+  assert.equal(saved.defaultPage, 'sports');
   assert.equal(orderedPages(saved).some(([id]) => id === 'custom-sports'), false);
 });

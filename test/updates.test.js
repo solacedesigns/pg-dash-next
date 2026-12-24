@@ -5,6 +5,9 @@ import {createProfileStore, defaultProfile, normalizeProfile, mergeProfiles} fro
 
 // Every setting, each away from its default. The first test fails when a new one isn't added here.
 const FULL = {
+  nowPlaying: {compact: false, overlay: true, vinylAlignment: 'sleeve', media: true}, nowPlayingOpen: false, nowPlayingIdleOpen: true,
+  sportsTeams: null, sportsPageTeams: null, sportsColumns: 3, sportsOff: ['sensor.wild'], sportsWhen: 'gameday', sportsLogos: false, sportsTeamTracker: false, sportsWrestling: false, wrShows: ['wwe_raw'],
+
   id: 'd1', name: 'Hallway', os: 'android', deviceType: 'tablet', deviceSize: 'small', room: 'den', preset: 'bedroom', rooms: ['den', 'attic'], roomsOff: ['shed'], services: ['rooms', 'media'],
   pageOrder: ['home', 'media', 'rooms', 'climate', 'security', 'calendar', 'tasks', 'alerts', 'vehicles', 'covers', 'sports', 'announce'], shortcuts: ['script.lights_out', 'switch.kettle'], climateShortcuts: ['fan.den', 'cover.den'], lightsIgnored: ['light.porch'], allOffSkip: ['light.den_lamp'], energy: 'sensor.house_power', roomPlayers: {den: ['media_player.den_tv', 'media_player.den_radio'], '': ['media_player.den_tv']}, mediaAdded: ['media_player.den_radio'],
   placed: {'switch.kettle': 'den'}, roomSensors: {'den|temperature': 'sensor.den_t'}, contactKinds: {'binary_sensor.hatch': 'outside'}, aliases: {'light.den': 'Big Light'}, hidden: {'room:den': ['light.spare']}, order: {'room:den': ['light.b', 'light.a']},
@@ -35,7 +38,7 @@ const setUp = async (h, patch = FULL) => { const local = h.disk(); local.setItem
 const same = (a, b) => assert.deepEqual({...a, updatedAt: 0}, {...b, updatedAt: 0});
 
 test('every setting is covered here, and comes back from storage as it was saved', () => {
-  const d = defaultProfile('x'), plain = ['navV', 'homeV', 'fxV', 'motionV', 'homeLayout', 'pageLayouts'];   // the two layouts have tests of their own
+  const d = defaultProfile('x'), plain = ['sportsTeams', 'sportsPageTeams', 'sportsColumns', 'navV', 'homeV', 'fxV', 'motionV', 'homeLayout', 'pageLayouts'];   // the two layouts have tests of their own
   for (const k of Object.keys(d)) { assert.ok(k in FULL, `${k} is missing from this test`); if (!plain.includes(k)) assert.notDeepEqual(full[k], d[k], `${k} should differ from its default here`); }
   for (const k of Object.keys(FULL)) if (!['clock', ...plain].includes(k)) assert.deepEqual(full[k], FULL[k], k);
   assert.deepEqual(normalizeProfile(structuredClone(full)), full);

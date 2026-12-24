@@ -12,9 +12,9 @@ test('updateStatus says when nothing is waiting, and ignores the Home notice', (
   assert.equal(updateStatus(ent()).ready, true);
   assert.equal(updateStatus(ent({latest_version: 'v2.44.0'}, 'off')).ready, false);
   assert.equal(updateOffer(ent(), {updateLater: '2.45.0'}, true), null, 'Later hides the Home notice');
-  assert.equal(updateOffer(ent(), {updateLater: '2.45.0'}, true, true).version, '2.45.0', 'but not About');
-  assert.equal(updateOffer(ent(), {updateNotice: false}, true, true).version, '2.45.0');
-  assert.equal(updateOffer(ent(), {}, false, true), null, 'never for people who can’t install it');
+  assert.equal(updateOffer(ent(), {updateLater: '2.45.0'}, true, 'next', true).version, '2.45.0', 'but not About');
+  assert.equal(updateOffer(ent(), {updateNotice: false}, true, 'next', true).version, '2.45.0');
+  assert.equal(updateOffer(ent(), {}, false, 'next', true), null, 'never for people who can’t install it');
 });
 
 test('the Software update card', () => {

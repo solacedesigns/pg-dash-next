@@ -803,7 +803,6 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .roomcard .tiles.many .tile .ic svg.i{width:19px;height:19px}
 .roomcard .tiles.many .tile b{margin-top:4px;font-size:14px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .roomcard .tiles.many .tile .pct{font-size:17px}
-.roomcard .tiles.many .cbtn{width:36px;height:36px}
 /* In a scrollable Home column, let the room card and its controls take their natural height. */
 .pg[data-layout=wide] .home .col:has(>.roomcard[data-key=room])>.card{flex-shrink:0}
 .pg[data-layout=wide] .home .roomcard[data-key=room]{flex:none}

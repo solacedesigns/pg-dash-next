@@ -106,7 +106,8 @@ test('Sports joins Arrange Home and its placement and visibility belong to each 
   const homeCarousel = '<section data-test-sports>Sports</section>';
   const draw = (patch, arrange) => renderHome(ctx(patch, 'wide', {carousel, homeCarousel, arrange}));
   const old = {wide: [['sc'], ['room'], ['clock', 'status']]};
-  assert.deepEqual(homeArrangement(prof({homeLayout: old}), 'wide', true)[0].slice(0, 2), ['sc', 'sports']);
+  const migrated = homeArrangement(prof({homeLayout: old}), 'wide', true)[0];
+  assert.equal(migrated.indexOf('sports') + 1, migrated.indexOf('sc'));
   const moved = prof({homeLayout: {wide: [['sc'], ['room'], ['sports', 'clock', 'status']]}});
   assert.deepEqual(homeArrangement(moved, 'wide', true)[2].slice(0, 2), ['sports', 'clock']);
   assert.match(draw(moved), /data-test-sports[\s\S]*a-clock/);
