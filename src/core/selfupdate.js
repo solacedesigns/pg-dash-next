@@ -141,6 +141,12 @@ export function updateOffer(states, p, admin, edition = 'next', any = false) {
   return offer;
 }
 
+/** Keep all update UI on the same edition as the installer and refresh actions. */
+export function updateContext(states, profile, admin, edition) {
+  return {update: updateOffer(states, profile, admin, edition), updateAny: updateOffer(states, profile, admin, edition, true),
+    updStatus: updateStatus(states, edition)};
+}
+
 /** The release notes Home Assistant gives (Markdown), as safe HTML: headings, bullets, bold, code and links' text; everything else is plain text. */
 export function notesHtml(md) {
   const esc2 = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));

@@ -45,7 +45,7 @@ import {exportSettings, exportFileName, readSettings, planImport, EXPORT_MAX_BYT
 import {scriptUrlOf, freshenScript} from './core/refresh.js';
 import {offerBoard} from './ui/firstrun.js';
 
-import {installedVersion, resourceVersion, pgDashResources, healPlan, healUrls, HEAL_KEY, compareVersions, updateOffer, updateStatus, pgDashRepo} from './core/selfupdate.js';
+import {installedVersion, resourceVersion, pgDashResources, healPlan, healUrls, HEAL_KEY, compareVersions, updateOffer, updateStatus, updateContext, pgDashRepo} from './core/selfupdate.js';
 import {updateAskSheet, updateNotesSheet} from './ui/update.js';
 import {renderSetup} from './ui/setup.js';
 import {startLesson, lessonBack, lessonNext, lessonTap, lessonAt, lessonSlide, lessonText, renderLesson} from './ui/lesson.js';
@@ -1766,7 +1766,7 @@ class PgDash extends HTMLElement {
       timers: p.timersOn === false ? [] : timerList(this._hass.states, this._ksTimers, +now), ksTimers: this._ksTimers || null, sw: this._swGet(),
       services: this._hass.services || {}, carPending: this._carPending || {}, tempUnit: this._hass.config?.unit_system?.temperature, ann: this._ann.info ? {...this._ann, info: this._annInfo()} : this._ann, annInstalled: hasAnnounce(this._hass), annCan: this._annCan(), annTts: this._annTts, annTargetN: this._ann.info ? this._annTargets().ids.length : 0, hassLang: this._annLang(), country: this._hass.config?.country || '', annSets: this._store.household().announceSets || [], alarms: this._store.household().alarms || [], mediaDir: mediaDir(this._hass.config), alarmPlaces: alarmPlaces(this._hass, this._registries.devices || []),
       tilePage: this._tilePage || 0, volShow: this._volShow || null, watchCleared: this._store.household().watchCleared || {}, camShortcuts: this._store.household().camShortcuts || {},
-      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, update: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin), updateAny: updateOffer(this._hass.states, p, !!this._hass.user?.is_admin, true), updStatus: updateStatus(this._hass.states), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
+      selPlayer: this._selPlayer, cal: {...this._cal, view: cleanCalView(p.calView), ...this._calPage(p)}, calPeople: this._store.household().calPeople || {}, todo: this._todo, forecast, units, autoUse24: this._haUse24(), find: this._finder(), findQ: this._findQ, findBrowse: this._findBrowse, setQ: this._setQ, setIndex: this._setIdx?.of === this._profile ? this._setIdx.idx : null, ...updateContext(this._hass.states, p, !!this._hass.user?.is_admin, this._updateEdition()), updCheck: this._updCheck || null, haInfo: haInfoRows(this._hass.config?.version, this._haInfo), admin: !!this._hass.user?.is_admin, usage: this._usage, camTick: this._camTick || Math.floor(Date.now() / 10000),
       weather: w ? {entity: w, hi: day?.temperature, lo: day?.templow, hours} : null,
       issues, alerts: this._alerts(issues, +now), devices: this._registries.devices || [],
       mic: micState({kiosk: !!window.kioskSatellite, kioskName: this._kioskName, kioskChecked: this._kioskChecked, devices: this._registries.devices, entities: this._registries.entities, states: this._hass.states, pending: this._micPending}),
@@ -3245,6 +3245,11 @@ class PgDash extends HTMLElement {
     if (this._refreshing) return;
     this._refreshing = true;
     this._toast('Refreshing…', 'refresh', null, 8000);
+    // HACS can change the resource URL after this page was opened. Refresh the current addresses too.
+    try {
+      const resources = await this._hass.connection.sendMessagePromise({type: 'lovelace/resources'});
+      this._resources = pgDashResources(resources, 'solace');
+    } catch { /* retain the addresses already loaded if resource access is unavailable */ }
     // Every copy PG Dash loads from, so a newer version Home Assistant has installed is the one that starts ("Updated to" says so).
     const installed = installedVersion(this._hass?.states, this._updateEdition());
     if (installed && compareVersions(PG_DASH_VERSION, installed) < 0) try { localStorage.setItem(HEAL_KEY, JSON.stringify({to: installed, at: Date.now()})); } catch { /* no toast then */ }
