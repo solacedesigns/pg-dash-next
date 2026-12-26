@@ -2134,6 +2134,9 @@ class PgDash extends HTMLElement {
     const index = carousel ? this._carouselIndex % ctx.carousel.cards.length : 0;
     ctx.homeCarousel = carousel ? renderHomeCarousel(ctx.carousel, this._embeddedRevision(this._homeCarouselId, true), index, this._carouselPaused, ctx) : '';
     const widget = showHomeExtras && ctx.nowPlaying && showsCard(p, 'nowplaying') ? this._nowPlayingConfig() : null;
+    // Start the lookup even when the embedded card is retained by morph().
+    // Its HA card may already be mounted before the sensor changes tracks.
+    if (widget) this._widgetHass(widget.entity);
     ctx.nowPlayingHtml = widget ? renderNowPlayingHome(ctx, widget, this._nowPlayingRevision(widget)) : '';
     const inlineCarousel = homeKind(ctx.layout.name);
     const pageHtml = this._setup ? renderSetup(this._setup, {m: ctx.m, p, detected: this._hw}) : this._lesson ? renderLesson(this._lesson) : this._view === 'settings'
