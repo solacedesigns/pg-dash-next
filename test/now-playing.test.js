@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {detectedNowPlaying, nowPlayingActive, nowPlayingWidget, nowPlayingWidgetHass} from '../src/core/now-playing.js';
+import {detectedNowPlaying, nowPlayingActive, nowPlayingWidget, nowPlayingWidgetHass, nowPlayingArtworkKey, needsArtworkFallback} from '../src/core/now-playing.js';
 import {defaultProfile, normalizeProfile} from '../src/core/profiles.js';
 import {homeArrangement} from '../src/core/homelayout.js';
 import {renderNowPlayingHome} from '../src/ui/home.js';
@@ -114,4 +114,15 @@ test('Home artwork preserves local covers and rejects stale, inactive or differe
   const entity = sensor({entity_picture: ''});
   const hass = {states: {[entity.entity_id]: entity, 'media_player.bathroom': playingPlayer()}};
   assert.equal(nowPlayingWidgetHass(hass, entity.entity_id).states[entity.entity_id].attributes.entity_picture, playerArtwork);
+});
+
+
+test('private Music Assistant artwork requests a catalog cover and accepts it without a player', () => {
+  const entity = sensor({entity_picture: 'https://192.168.0.117:8095/imageproxy/cover'});
+  assert.equal(needsArtworkFallback(entity.attributes.entity_picture), true);
+  assert.deepEqual(JSON.parse(nowPlayingArtworkKey(entity)), ['Song', 'Artist', 'Album']);
+  const hass = {states: {[entity.entity_id]: entity}};
+  const cover = 'https://is1-ssl.mzstatic.com/artwork/1000x1000bb.jpg';
+  assert.equal(nowPlayingWidgetHass(hass, entity.entity_id, cover).states[entity.entity_id].attributes.entity_picture, cover);
+  assert.equal(hass.states[entity.entity_id].attributes.entity_picture, entity.attributes.entity_picture);
 });

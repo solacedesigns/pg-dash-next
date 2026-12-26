@@ -2196,7 +2196,9 @@ class PgDash extends HTMLElement {
 
   _widgetHass(entityId) {
     const key = nowPlayingArtworkKey(this._hass.states[entityId]);
-    if (!key || this._config.metadata_lookup === false || !this._hass.services) return nowPlayingWidgetHass(this._hass, entityId);
+    // Artwork lookup only needs the public catalog. HA may omit the lazily
+    // loaded services registry on wall displays and during startup.
+    if (!key || this._config.metadata_lookup === false) return nowPlayingWidgetHass(this._hass, entityId);
     let entry = this._nowPlayingArtwork.get(key);
     if (!entry || entry.retryAt < Date.now()) {
       entry = {picture: '', retryAt: Infinity};
