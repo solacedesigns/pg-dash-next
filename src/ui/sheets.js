@@ -8,7 +8,7 @@ import {homePlayers, roomPlayersOn} from '../core/players.js';
 import {itemBits, sectionAttr, sectionLabel, itemName} from './arrange.js';
 import {roomIcon} from './rooms.js';
 import {arranged, HOME_CARDS} from '../core/arrange.js';
-import {MP, fanStep, browseSources} from '../core/actions.js';
+import {MP, fanStep, browseSources, isHeldOut, isAppliance} from '../core/actions.js';
 import {COVER} from '../core/model.js';
 import {isLockedAct} from '../core/lock.js';
 import {CONTACT_WORDS, CONTACT_SECTIONS, PLACEABLE} from '../core/finder.js';
@@ -17,6 +17,10 @@ import {roomOf} from '../core/spaces.js';
 import {ptzSection, patrolSection} from '../core/ptz.js';
 import {SWATCHES, fxId} from '../core/lightfx.js';
 import {CAM_SC_MAX} from '../core/profiles.js';
+import {deviceTileSize} from '../core/tilephotos.js';
+import {photoRows} from './photorows.js';
+import {roomPicLayer} from './roompic.js';
+import {airTip} from '../core/airing.js';
 
 export const closeX = `<button class="iconbtn" data-act="close-sheet" aria-label="Close">${icon('x')}</button>`;
 const WHITES = [2200, 2700, 3500, 4500, 6000];
@@ -26,13 +30,13 @@ const HUE_MODE_RE = /^(hs|xy|rgb|rgbw|rgbww)$/;
 const plainEffect = fx => !fx || /^(none|solid|off)$/i.test(fx);
 
 /** The shared Rename · Move · Hide controls, plus Add to shortcuts, as a row of chips (where a richer panel opens on hold). */
-function sharedChips(m, id, section, inShortcuts = null, locked = false, skip = null) {
+function sharedChips(m, id, section, inShortcuts = null, locked = false, skip = null, pics = '') {
   if (locked) return '';
   // Held out of All off (3.0.0): the same toggle as the hold menu's row, worded for what it is.
   const e = m.entities[id], shade = e?.kind === 'cover', out = skip?.includes(id);
   const allOff = skip && e ? `<button class="chip ghost" data-act="alloff-toggle" data-id="${esc(id)}" title="${esc(shade ? 'Open every one and Close every one leave it where it is' : 'All off, All lights off and the screen saver’s Lights off leave it on')}">${icon(out ? 'power' : 'hand')}${out ? (shade ? 'Include in Open all and Close all' : 'Include in All off') : (shade ? 'Exclude from Open all and Close all' : 'Exclude from All off')}</button>` : '';
   return `<div class="tools">${inShortcuts == null ? '' : `<button class="chip ghost" data-act="shortcut-toggle" data-id="${esc(id)}">${icon(inShortcuts ? 'check' : 'plus')}${inShortcuts ? 'In shortcuts' : 'Add to shortcuts'}</button>`}<button class="chip ghost" data-act="rename" data-id="${esc(id)}">${icon('pencil')}Rename</button>
-    ${section ? `<button class="chip ghost" data-act="move" data-sec="${esc(section)}">${icon('grip')}Reorder</button><button class="chip ghost" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}">${icon('eyeoff')}Hide from ${esc(sectionLabel(m, section))}</button>` : ''}${allOff}</div>`;
+    ${section ? `<button class="chip ghost" data-act="move" data-sec="${esc(section)}">${icon('grip')}Reorder</button><button class="chip ghost" data-act="hide-item" data-sec="${esc(section)}" data-id="${esc(id)}">${icon('eyeoff')}Hide from ${esc(sectionLabel(m, section))}</button>` : ''}${allOff}${pics}</div>`;
 }
 
 /** The panes a light's panel offers: White (shades of white), Color, and Effects (its effects and saved presets). */
@@ -47,7 +51,7 @@ function currentHs(e) {
   return [30, 0];
 }
 
-export function lightSheet(e, m, section, {tab, inShortcuts = null, locked = false, ids = false, skip = null} = {}) {
+export function lightSheet(e, m, section, {tab, inShortcuts = null, locked = false, ids = false, skip = null, pics = ''} = {}) {
   const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0;
   const room = m.rooms[e.room]?.name || '';
   const tabs = lightTabs(e);
@@ -69,7 +73,7 @@ export function lightSheet(e, m, section, {tab, inShortcuts = null, locked = fal
           <button class="btn ${e.on ? '' : 'primary'}" data-act="toggle" data-id="${esc(e.id)}">${icon('power')}${e.on ? 'Turn off' : 'Turn on'}</button>
           <button class="btn" data-act="more" data-id="${esc(e.id)}">More settings</button>
         </div>
-        ${sharedChips(m, e.id, section, inShortcuts, locked, skip)}
+        ${sharedChips(m, e.id, section, inShortcuts, locked, skip, pics)}
       </div>
     </div>${ids ? menuIdLine(e.id) : ''}`;
 }
@@ -98,7 +102,7 @@ function effectsPane(e) {
 }
 
 /** A fan's panel: speed (a slider, steps or percent), presets, oscillation and direction — whichever it supports. */
-export function fanSheet(e, m, section, {inShortcuts = null, locked = false, ids = false, skip = null} = {}) {
+export function fanSheet(e, m, section, {inShortcuts = null, locked = false, ids = false, skip = null, pics = ''} = {}) {
   const room = m.rooms[e.room]?.name || '', n = e.speeds, id = esc(e.id), step = fanStep(e);
   const frac = e.on ? (n ? step / n : 1) : 0;
   const steps = !n ? [] : n <= 6 ? [...Array(n)].map((_, i) => [i + 1, speedLabel(e, i + 1)]) : [25, 50, 75, 100].map(p => [Math.max(1, Math.round(p * n / 100)), `${p}%`]);
@@ -117,13 +121,13 @@ export function fanSheet(e, m, section, {inShortcuts = null, locked = false, ids
           <button class="btn ${e.on ? '' : 'primary'}" data-act="toggle" data-id="${id}">${icon('power')}${e.on ? 'Turn off' : 'Turn on'}</button>
           <button class="btn" data-act="more" data-id="${id}">More settings</button>
         </div>
-        ${sharedChips(m, e.id, section, inShortcuts, locked, skip)}
+        ${sharedChips(m, e.id, section, inShortcuts, locked, skip, pics)}
       </div>
     </div>${ids ? menuIdLine(e.id) : ''}`;
 }
 
 /** A shade, blind, awning or other cover: only the buttons it supports, and a slider where it can stop part way. Opening a garage, gate or door asks first. */
-export function coverSheet(e, m, section, {locked = false, ids = false, skip = null} = {}) {
+export function coverSheet(e, m, section, {locked = false, ids = false, skip = null, pics = ''} = {}) {
   const f = e.features || 0, id = esc(e.id), room = m.rooms[e.room]?.name || '', at = e.state === 'closed' ? 0 : e.position ?? (e.state === 'open' ? 100 : 0), slides = (f & COVER.position) && !e.access;
   const btn = (bit, attrs, ic, label, off = false) => (f & bit ? `<button class="btn" ${attrs} ${off ? 'disabled' : ''}>${icon(ic)}${label}</button>` : '');
   const main = [btn(COVER.open, e.access ? `data-act="ask-garage-open" data-id="${id}"` : `data-act="cover" data-id="${id}" data-v="open"`, 'upload', 'Open', e.state === 'open' && (e.position == null || e.position >= 100)),
@@ -136,7 +140,7 @@ export function coverSheet(e, m, section, {locked = false, ids = false, skip = n
         <div class="cover-btns">${main || '<p class="hint">Home Assistant offers no open or close for this one.</p>'}</div>
         ${tilt ? `<div class="sect-t">Slats</div><div class="cover-btns">${tilt}</div>` : ''}
         <div class="sheet-actions" style="justify-content:flex-start;flex-wrap:wrap"><button class="btn" data-act="more" data-id="${id}">More settings</button></div>
-        ${sharedChips(m, e.id, section, null, locked, e.access ? null : skip)}
+        ${sharedChips(m, e.id, section, null, locked, e.access ? null : skip, e.access ? '' : pics)}
       </div>
     </div>${ids ? menuIdLine(e.id) : ''}`;
 }
@@ -163,6 +167,11 @@ function itemActions(ctx, id, section, tile = null) {
     const roomId = id.slice(5), on = roomDeviceIds(ctx, roomId).some(x => m.entities[x]?.on && ['light', 'fan'].includes(m.entities[x].kind));
     if ((section?.startsWith('climate:') || tile) && roomSensors(m, roomId).length) out.push(['sensor-history', 'thermo', 'View sensor history', 'Temperature and humidity graphs', `data-room="${q(roomId)}"`]);
     out.push(['open-room', 'grid', 'Open room', 'Lights, fans and media', `data-room="${q(roomId)}"`]);
+    // Rooms page with photo tiles (3.7.0): this room's name on its photo, on this display. Only while it has a photo.
+    if (section?.startsWith('rooms:') && ctx.p.roomTiles === 'photos' && roomOf(ctx, roomId)?.picture) {
+      const shown = !(ctx.p.roomsNoName || []).includes(roomId);
+      out.push(['room-name', 'eye', 'Show name on photo', shown ? 'Shown on this display' : 'Hidden on this display · holding the room still names it', `data-room="${q(roomId)}"`, shown]);
+    }
     if (on) out.push(['room-off', 'power', 'Turn off lights and fans', 'In this room', `data-room="${q(roomId)}"`]);
     return out;
   }
@@ -254,12 +263,15 @@ export function menuSheet(ctx, s) {
   const sec = s.section, shortcut = sec === 'shortcuts', homeMedia = sec === 'home-media', climateSc = sec === 'climate-sc', homeCam = sec === 'home-camera', camSc = !!sec?.startsWith('camsc:');
   const own = itemActions(ctx, id, sec, s.tile || null).filter(a => !p.locked || !isLockedAct(a[0]));
   const details = e && !own.some(a => a[0] === 'more') ? row('more', 'settings', e.kind === 'opening' || e.kind === 'safety' || sensor ? 'History & details' : 'More settings', 'Home Assistant', `data-id="${esc(id)}"`) : '';
+  // A light's, switch's, fan's or shade's photo (item 111), the same rows as Tile Home's; not on a washer's power switch, whose tile is the cycle.
+  // 3.7.1: scenes, scripts, automations and buttons too, wherever they're held (Classic Home's shortcuts).
+  const pics = !isArea && !sensor && e && !e.laundry ? photoRows(ctx, id) : '';
   // Interface lock: what the thing can do, and nothing that changes the dashboard.
   if (p.locked) return `${head}<div class="actions-list">${own.map(a => row(...a)).join('')}${details}</div><p class="hint">${icon('lock')} Interface lock is on, so this can’t be renamed, moved or hidden. Turn it off in Settings.</p>${foot}`;
   return `${head}<div class="actions-list">
-    ${own.map(a => row(...a)).join('')}${allOffRow(e, p, row)}${own.length || allOffRow(e, p, row) ? '<div class="menu-gap"></div>' : ''}
+    ${own.map(a => row(...a)).join('')}${allOffRow(e, p, row)}${pics}${own.length || allOffRow(e, p, row) || pics ? '<div class="menu-gap"></div>' : ''}
     ${row('rename', 'pencil', 'Rename', alias ? 'Alias set · this display only' : 'On this display only', `data-id="${esc(id)}"`)}
-    ${!isArea && PLACEABLE.has(id.split('.')[0]) ? row('place-open', 'home', 'Move to another room', roomName ? `Now in ${roomName}` : 'Choose its room', `data-id="${esc(id)}"`) : ''}
+    ${!isArea && (PLACEABLE.has(id.split('.')[0]) || id.startsWith('media_player.')) ? row('place-open', 'home', 'Move to another room', roomName ? `Now in ${roomName}` : 'Choose its room', `data-id="${esc(id)}"`) : ''}
     ${camSc ? (ctx.admin ? `${camScIds(ctx, `camera.${sec.slice(6)}`).length > 1 ? row('move', 'grip', 'Reorder', 'In this camera’s shortcuts · every display', `data-sec="${esc(sec)}"`) : ''}${row('hide-item', 'eyeoff', 'Remove from this camera', 'On every display · an admin can add it again', `data-sec="${esc(sec)}" data-id="${esc(id)}"`)}` : '') : sec === 'thermostats' ? row('page-arrange', 'grip', 'Move', 'On the Climate page', 'data-v="climate"') : homeCam ? row('hide-item', 'eyeoff', 'Hide from Home Screen', 'It stays on Security · show it again in Settings → Home Page', `data-sec="${HOME_CARDS}" data-id="card.camera"`) : sec && !(homeMedia && homePlayers(ctx).ids.length < 2) ? row('move', 'grip', 'Reorder', `In ${shortcut ? 'the shortcuts' : sectionLabel(m, sec)}`, `data-sec="${esc(sec)}"`) : ''}
     ${shortcut ? row('add-sc', 'plus', 'Add more shortcuts', 'Scripts, scenes, lights & more') : ''}
     ${pz && pz.kind === 'preset' && !pz.home ? row('hide-item', 'trash', 'Remove position', 'Only from this display · add it again any time', `data-id="${esc(id)}" data-sec="${esc(sec)}"`) : ''}
@@ -278,12 +290,13 @@ function allOffRow(e, p, row) {
     return row('alloff-toggle', out ? 'power' : 'hand', out ? 'Include in All media off' : 'Exclude from All media off',
       out ? 'Now left on when All media off is tapped' : 'All media off will leave this one on', `data-id="${esc(e.id)}"`);
   }
-  if (!e?.id || !(e.kind === 'light' || e.kind === 'fan' || (e.kind === 'cover' && !e.access))) return '';
-  const out = (p.allOffSkip || []).includes(e.id), shade = e.kind === 'cover';
+  // Switches since 3.7.1 (a room's All off turns them off), not a washer's or dryer's; appliances start held out (isHeldOut).
+  if (!e?.id || !(e.kind === 'light' || e.kind === 'fan' || (e.kind === 'switch' && !e.laundry) || (e.kind === 'cover' && !e.access))) return '';
+  const out = isHeldOut(p, e), shade = e.kind === 'cover';
   const label = shade ? (out ? 'Include in Open all and Close all' : 'Exclude from Open all and Close all') : out ? 'Include in All off' : 'Exclude from All off';
   const sub = shade
     ? (out ? 'Now left where it is when every shade in its room opens or closes' : 'Opening or closing every shade in its room will leave this one where it is')
-    : out ? `Now stays on when All off is tapped` : `All off buttons will turn off everything else and leave this ${e.kind === 'fan' ? 'fan' : 'light'} on`;
+    : out ? (isAppliance(e) && !(p.allOffSkip || []).includes(e.id) ? 'An appliance: left on by All off unless you include it' : 'Now stays on when All off is tapped') : `All off buttons will turn off everything else and leave this ${e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'switch' : 'light'} on`;
   return row('alloff-toggle', out ? 'power' : 'hand', label, sub, `data-id="${esc(e.id)}"`);
 }
 
@@ -308,17 +321,18 @@ export function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false
   const lightsOn = real.filter(e => e.on).length, fansOn = fans.filter(id => m.entities[id].on).length;
   const players = R.space ? [] : roomPlayersOn(ctx.p, m, roomId), few = players.length > ROOM_PLAYERS + 1 && !showPlayers ? players.slice(0, ROOM_PLAYERS) : players;
   const scenes = arranged(ctx.p, `scenes:${roomId}`, (R.scenes || []).filter(id => m.entities[id])).length || ctx.arrange === `scenes:${roomId}` ? sceneChips(ctx, roomId) : '';
-  const anyOn = lightsOn + fansOn > 0;
+  // All off (3.7.1: switches too, but not appliances or anything held out)
+  const anyOn = lightsOn + fansOn > 0 || switches.some(id => m.entities[id].on && !m.entities[id].laundry && !isHeldOut(ctx.p, m.entities[id]));
   const cols = n => (n > 2 ? 3 : 2);
-  // Settings → Rooms → Room tiles: Short makes the panel's tiles and players short too
-  const short = ctx.p.roomTiles === 'short';
+    // Device tiles (item 111): Small and Small with photos make the panel's tiles short; the players follow, as with Short before.
+  const tsize = deviceTileSize(ctx.p, ctx.layout?.name), short = tsize === 'small' || tsize === 'smallphoto', dts = short ? ' dt-s' : '';
   // Offline devices fold away behind "N offline" (all show while arranging), so working ones stay on top.
   const arranging = ctx.arrange === sec;
   const group = (title, sub, list) => {
     const off = list.filter(id => !m.entities[id].available), fold = !arranging && off.length > 1;
     const shown = fold && !showOffline ? list.filter(id => m.entities[id].available) : list;
     return `<div class="rs-group" data-key="rs-${title}"><div class="sect-t">${title}<span class="n">${esc(sub)}</span></div>
-    ${shown.length ? `<div class="tiles" ${sectionAttr(sec)} style="grid-template-columns:repeat(${cols(list.length)},1fr)">${roomTiles(ctx, roomId, shown).join('')}</div>` : ''}
+    ${shown.length ? `<div class="tiles${dts}" ${sectionAttr(sec)} style="grid-template-columns:repeat(${cols(list.length)},1fr)">${roomTiles(ctx, roomId, shown).join('')}</div>` : ''}
     ${fold ? `<button class="chip ghost more-off" data-act="room-offline" aria-expanded="${showOffline}">${icon(showOffline ? 'minus' : 'plus')}${showOffline ? 'Hide' : 'Show'} ${off.length} offline</button>` : ''}</div>`;
   };
   const own = R.space ? R.items.length : R.lights.length + R.fans.length + (R.switches || []).length + (R.covers || []).filter(id => !m.entities[id].access).length;
@@ -329,20 +343,38 @@ export function roomSheet(ctx, roomId, {showOffline = false, showPlayers = false
   const rd = (kind, v, text, cls) => `<button class="${cls}" data-act="sensor-history" data-room="${esc(roomId)}" data-kind="${kind}" aria-label="${kind === 'humidity' ? 'Humidity' : 'Temperature'} ${esc(v)}: show history">${esc(text)}</button>`;
   const tv = `${Math.round(R.temperature)}°`, hv = `${Math.round(R.humidity)}%`;
   const reads = R.temperature != null || R.humidity != null ? `<div class="rs-read">${R.temperature != null ? rd('temperature', tv, tv, 'rs-t num') : ''}${R.humidity != null ? rd('humidity', hv, `${hv} humidity`, 'rs-h') : ''}</div>` : '';
-  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span><div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span></div>${reads}<span class="end" style="display:flex;gap:8px">${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
+  // Room photo in the popup (item 120): the room's picture as a band behind this heading only; no picture, the heading as before.
+  const pic = ctx.p.roomPopPhoto ? roomPicLayer(ctx, R) : '';
+  // Room activity (item 122): a clock button, for real rooms, while the display hasn't turned it off. Nothing loads until it's tapped.
+  // On a phone the heading has no room for it (the room's name would be cut), so it's a button at the end of the panel there.
+  const hasAct = ctx.p.roomActivity !== false && !R.space, phone = ctx.layout?.name === 'phone';
+  // Room activity is a clock button in the heading on every layout (3.7.1: phones too, in place of a chip at the end).
+  const actBtn = hasAct ? `<button class="iconbtn rs-act" data-act="room-activity" data-room="${esc(roomId)}" aria-label="Room activity" title="Room activity">${icon('clock')}</button>` : '';
+  // A room's camera (item 124): its cameras as Security shows them (not hidden, online), while the display hasn't turned it off.
+  // In the heading beside Room activity; on a phone, beside it at the end of the panel. Nothing streams until one is opened.
+  const cams = ctx.p.roomCamera !== false && !R.space ? roomCams(ctx, R) : [];
+  const camLabel = cams.length === 1 ? `Camera: ${itemName(m, cams[0])}` : `Cameras (${cams.length})`;
+  const camBtn = cams.length && !phone ? `<button class="iconbtn rs-cam" data-act="room-cam" data-room="${esc(roomId)}" aria-label="${esc(camLabel)}" title="${esc(camLabel)}">${icon('camera')}</button>` : '';
+  const camChip = cams.length && phone ? `<button class="chip ghost rs-cam-row" data-act="room-cam" data-room="${esc(roomId)}">${icon('camera')}${cams.length === 1 ? 'Camera' : `${cams.length} cameras`}</button>` : '';
+  const actRow = camChip ? `<div class="rs-group rs-end-row" data-key="rs-activity">${camChip}</div>` : '';
+  // Airing tips (item 123): one quiet line under the status, only when the display turned them on and there's something to say.
+  const tip = ctx.p.airTips ? airTip(m, R, ctx.units?.temp) : null;
+  const tipLine = tip ? `<span class="rs-tip" data-tip="${tip.kind}">${icon(tip.icon)}${esc(tip.text)}</span>` : '';
+  return `<div class="sheet-h${pic ? ' rs-ph' : ''}">${pic}${pic ? '' : `<span class="iconbtn" style="background:var(--track)">${icon(roomIcon(R.name))}</span>`}<div class="rs-title"><h2>${esc(R.name)}</h2><span>${esc(status)}</span>${tipLine}</div>${reads}<span class="end" style="display:flex;gap:8px">${camBtn}${actBtn}${anyOn ? `<button class="chip rs-off" data-act="room-off" data-room="${esc(roomId)}" aria-label="Turn off the lights and fans" title="Lights and fans">${icon('power')}<span class="lbl">All off</span></button>` : ''}${closeX}</span></div>
     <div class="room-panel" data-tiles="${short ? 'short' : 'large'}">
       ${lights.length ? group('Lights', real.length ? `${lightsOn} of ${real.length} on` : '', lights) : ''}
       ${fans.length ? group('Fans', fansOn ? `${fansOn} on` : 'Off', fans) : ''}
-      ${wash.length || washSw.length ? `<div class="rs-group" data-key="rs-laundry"><div class="sect-t">Laundry<span class="n">${esc((n => (n ? `${n} running` : 'Not running'))(wash.filter(a => a.phase === 'running').length + washSw.filter(id => m.laundry?.find(a => a.id === m.entities[id].laundry)?.phase === 'running').length))}</span></div><div class="tiles" ${washSw.length ? sectionAttr(sec) : ''} style="grid-template-columns:repeat(${cols(wash.length + washSw.length)},1fr)">${roomTiles(ctx, roomId, washSw).join('')}${wash.map(a => laundryRoomTile(a, ctx.use24, ctx.now)).join('')}</div></div>` : ''}
+      ${wash.length || washSw.length ? `<div class="rs-group" data-key="rs-laundry"><div class="sect-t">Laundry<span class="n">${esc((n => (n ? `${n} running` : 'Not running'))(wash.filter(a => a.phase === 'running').length + washSw.filter(id => m.laundry?.find(a => a.id === m.entities[id].laundry)?.phase === 'running').length))}</span></div><div class="tiles${dts}" ${washSw.length ? sectionAttr(sec) : ''} style="grid-template-columns:repeat(${cols(wash.length + washSw.length)},1fr)">${roomTiles(ctx, roomId, washSw).join('')}${wash.map(a => laundryRoomTile(a, ctx.use24, ctx.now)).join('')}</div></div>` : ''}
       ${switches.length ? group('Switches', switchesOn ? `${switchesOn} on` : 'Off', switches) : ''}
       ${covers.length ? group('Shades & covers', coversOpen ? `${coversOpen} open` : 'Closed', covers) : ''}
       ${locks.length ? group('Locks', (n => (n ? `${n} unlocked` : 'Locked'))(locks.filter(id => m.entities[id].locked !== true).length), locks) : ''}
       ${doors.length ? group('Doors & windows', (n => (n ? `${n} open` : 'Closed'))(doors.filter(id => m.entities[id].open || !m.entities[id].available).length), doors) : ''}
       ${nothing}
-      ${lines.length ? `<div class="rs-group" data-key="rs-lines"><div class="sect-t">Sensors</div><div class="rs-lines" ${sectionAttr(sec)}>${lines.map(id => { const x = m.readings[id], b = itemBits(ctx, sec, id); return `<button class="page-row${x.lit ? ' lit' : ''}${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(id)}"`} ${b.attrs} data-key="rl-${esc(id)}${b.on ? '-mv' : ''}">${b.badge}<span class="ic">${entityIcon(x)}</span><b>${esc(x.name)}</b><small class="num">${esc(x.text)}</small>${rowId(id, ctx.p.showIds)}</button>`; }).join('')}</div></div>` : ''}
+      ${lines.length ? `<div class="rs-group" data-key="rs-lines"><div class="sect-t">Sensors</div><div class="rs-lines" ${sectionAttr(sec)}>${lines.map(id => { const x = m.readings[id], b = itemBits(ctx, sec, id); return `<button class="page-row${x.lit ? ' lit' : ''}${b.cls}" ${b.on ? '' : `data-act="more" data-id="${esc(id)}"`} ${b.attrs} data-key="rl-${esc(id)}${b.on ? '-mv' : ''}">${b.badge}<span class="ic">${entityIcon(x)}</span><b>${esc(x.name)}</b><small class="num">${esc(x.text)}</small></button>`; }).join('')}</div></div>` : ''}
       ${scenes ? `<div class="rs-group" data-key="rs-scenes"><div class="sect-t">Scenes</div>${scenes}</div>` : ''}
       ${players.length ? `<div class="rs-group rs-media" data-key="rs-media"><div class="sect-t">Media</div>${few.map(e => playerRow(e, ctx, {hold: `data-hold="${esc(e.id)}" data-sec="players"`, multi: short || players.length > 1})).join('')}
         ${players.length > ROOM_PLAYERS + 1 ? `<button class="chip ghost more-off" data-act="room-players" aria-expanded="${showPlayers}">${icon(showPlayers ? 'minus' : 'plus')}${showPlayers ? 'Show fewer' : `Show ${players.length - few.length} more`}</button>` : ''}</div>` : ''}
+      ${actRow}
     </div>`;
 }
 
@@ -388,7 +420,10 @@ export function pickerList(m, chosen, group, query, ids = false, source = null) 
   if (!items.length) return `<div class="empty">${query ? 'Nothing matches.' : 'Nothing here.'}</div>`;
   return items.map(e => {
     const on = chosen.includes(e.id);
-    return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span style="min-width:0"><b>${esc(e.name)}</b><small>${esc(e.kind === 'light' ? (m.rooms[e.room]?.name || 'Light') : query ? `${e.group} · ${e.id}` : e.id)}</small></span>${e.kind === 'light' && !query ? rowId(e.id, ids) : ''}<span class="st">${on ? icon('check') : ''}</span></button>`;
+    // 3.7.1: a light's room follows its name on the same line (each in its own size and color), and the second line is its ID, as for
+    // switches and fans; no ID squeezed in at the right.
+    const room = e.kind === 'light' && !query ? m.rooms[e.room]?.name || '' : '';
+    return `<button class="pick ${on ? 'sel' : ''}" data-act="pick" data-id="${esc(e.id)}"><span class="ic">${entityIcon(e)}</span><span style="min-width:0"><b>${esc(e.name)}${room ? `<small class="pk-room">${esc(room)}</small>` : ''}</b>${room && !ids ? '' : `<small>${esc(query ? `${e.group} · ${e.id}` : e.id)}</small>`}</span><span class="st">${on ? icon('check') : ''}</span></button>`;
   }).join('');
 }
 
@@ -439,6 +474,28 @@ function pickerItems(m, group, query, source = null) {
  * src/core/camstatus.js): Live, Connecting, Reconnecting, Snapshot, No connection or Offline, each in its own color. The
  * snapshot sits under the video, so it shows until the first frame and whenever the video can't come through.
  */
+/** A room's cameras (item 124): in its area, as Security shows them (Security's order, its hidden ones left out, offline ones too). */
+export function roomCams({m, p}, R) {
+  return arranged(p, 'cameras', R?.cameras || []).filter(id => m.entities[id]?.kind === 'camera' && m.entities[id].available);
+}
+
+/**
+ * Several cameras in a room (item 124; 3.7.1 as pictures): each camera's snapshot with its name, as on Security and Tiles, to pick
+ * one; a tap opens its live view, a hold its menu (Security's, section `cameras`). Snapshots only: nothing streams until one is opened.
+ */
+export function roomCamsSheet(ctx, roomId) {
+  const {m, hassUrl = u => u, camTick = 0} = ctx, R = m.rooms[roomId], ids = R ? roomCams(ctx, R) : [];
+  if (!ids.length) return '';
+  const tile = id => {
+    const e = m.entities[id], b = itemBits(ctx, 'cameras', id), src = e.picture ? `${hassUrl(e.picture)}${e.picture.includes('?') ? '&' : '?'}t=${camTick}` : '';
+    return `<button class="cam" data-act="room-cam-pick" data-id="${esc(id)}" ${b.attrs} data-key="rc-cam-${esc(id)}" aria-label="${esc(itemName(m, id))}: live view">
+      <span class="nofeed">${icon('camera')}</span>${src ? `<img class="feed" src="${esc(src)}" alt="" onerror="this.style.visibility='hidden'" onload="this.style.visibility=''">` : ''}
+      <span class="lbl">${esc(itemName(m, id))}</span></button>`;
+  };
+  return `<div class="sheet-h"><span class="iconbtn" style="background:var(--track)">${icon('camera')}</span><div><h2>Cameras</h2><span>${esc(R.name)} · tap one for live video</span></div><span class="end">${closeX}</span></div>
+    <div class="room-cams">${ids.map(tile).join('')}</div>`;
+}
+
 export function cameraSheet(ctx, id, st, moving = null) {
   const {m, p} = ctx, e = m.entities[id];
   if (e?.kind !== 'camera') return '';

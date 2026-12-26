@@ -2,7 +2,8 @@
 // The cards come from the register (src/core/cardreg.js); this file draws each kind (TILE_VIEWS) and the screen around them. Taps, slides
 // and holds are PG Dash's own: a light is a `data-tile` like every device tile, anything else names an existing action and menu.
 import {icon} from './icons.js';
-import {esc, entityIcon, glowOf, menuSwitch} from './html.js';
+import {esc, entityIcon, glowOf, menuSwitch, rowId} from './html.js';
+import {RR, RR_TEMP, RR_HUM, roomReadings, rrSection} from '../core/roomclimate.js';
 import {swActive, swElapsed, swText} from '../core/stopwatch.js';
 import {clockParts, greetingFor, whenText, timeText, agoText, alarmWhen, untilText, usDate} from '../core/time.js';
 import {weatherIcon, weatherLabel, setpointText, coverStatus, fanStatus, speedLabel, avatar, primaryName, shortcutButton, thermostatName, alarmFor, roomDeviceIds} from './home.js';
@@ -10,7 +11,7 @@ import {shownClimate} from '../core/units.js';
 import {fanStep, helperChange, alarmModes, volumeControl, volumePlayer} from '../core/actions.js';
 import {skyScene, skyNight} from './wxsky.js';
 import {energyParts, energyNow, powerText, sparkPath} from '../core/energy.js';
-import {shownGames, gameStatus} from '../core/sports.js';
+import {shownGames, gameStatus, sportIcon} from '../core/sports.js';
 import {nowPlayingActive} from '../core/now-playing.js';
 import {carReading, carWhere, carLockState} from '../core/cars.js';
 import {carDrawing, carCard} from './vehicles.js';
@@ -22,12 +23,21 @@ import {laundryText} from '../core/laundry.js';
 import {shortcutItem} from '../core/lightfx.js';
 import {haTileView, haMenuRows} from './hacards.js';
 import {roomOf} from '../core/spaces.js';
+import {tilePhotoOf} from '../core/tilephotos.js';
+import {photoRows} from './photorows.js';
+import {roomPicLayer} from './roompic.js';
+import {daylight} from '../core/daylight.js';
 import {CARD_REG, cardOf, cardSizes, cardExists, addChoices, withHaNew, startScreens, isSingle, HELPER_WORDS} from '../core/cardreg.js';
 import {tilesOn, tileLayout, screensFor, cleanTiles, TILE_SIZE_NAMES} from '../core/tileset.js';
 import {analogFace} from './analog.js';
-import {shownTiles, suggestSwap, tileFits, packTiles, dimAxis, tilesFit} from '../core/tiles.js';
+import {shownTiles, suggestSwap, tileFits, placeTiles, tileDims, dimAxis, tilesFit} from '../core/tiles.js';
 import {dockOf} from '../core/profiles.js';
 import {watchingNow} from '../core/watching.js';
+import {choreBoard, choresListId, familyPeople} from '../core/family.js';
+import {comingsText} from '../core/comings.js';
+import {lightsOn} from './house.js';
+import {isHidden} from '../core/arrange.js';
+import {zDate, zDay, zHour, zMinute, zMonth, zSecond, zWeekday, zYear} from '../core/zone.js';
 
 const tlR = n => (n == null || !Number.isFinite(+n) ? '–' : Math.round(n));
 const tlHd = (ic, t, badge = '') => `<div class="tt-hd">${icon(ic)}<span>${esc(t)}</span>${badge}</div>`;
@@ -35,6 +45,15 @@ const tlHd = (ic, t, badge = '') => `<div class="tt-hd">${icon(ic)}<span>${esc(t
 const tlDoing = (ic, c = '') => `<i class="tt-do ${c}">${ic === 'eq' ? '<b></b><b></b><b></b>' : icon(ic)}</i>`;
 const tlFx = (ctx, html) => (ctx.tileFx === 'off' ? '' : html);
 const tlBg = (ctx, cls, css = '', inner = '') => tlFx(ctx, `<i class="tt-bg ${cls}" style="${css}" aria-hidden="true">${inner}</i>`);
+/**
+ * A team's crest on a sports tile (3.7.0): its logo, or (logos off, none, or it doesn't load) its short name on a disc in its color,
+ * as on the Sports page. A logo is only ever a web address (`spLogo()`).
+ */
+const tlBadge = (t, logos) => (logos && t?.logo
+  ? `<span class="tt-logo has-logo"><img src="${esc(t.logo)}" alt="" loading="lazy" onerror="this.parentNode.classList.remove('has-logo');this.remove()"><b>${esc(String(t.abbr || '').slice(0, 4))}</b></span>`
+  : `<span class="tt-logo" style="--c:${esc(t?.color || 'var(--track)')}"><b>${esc(String(t?.abbr || '').slice(0, 4))}</b></span>`);
+/** The tile's picture (3.7.0): the logos large and faint behind it, drawn once and never moving; with none, or none loading, the sport's icon. */
+const tlCrest = (logos, ic, one = false) => `<span class="tt-crest${one ? ' one' : ''}" aria-hidden="true">${logos.map((l, i) => (l ? `<img class="g${i}" src="${esc(l)}" alt="" loading="lazy" onerror="this.remove()">` : '')).join('')}</span><span class="tt-bgic tt-spic" aria-hidden="true">${icon(ic)}</span>`;
 const tlName = (ctx, id, fallback) => ctx.p.aliases?.[id] || fallback;
 /** A device's name: its short name on a screen named for its room ("Ceiling" on Living Room), else with the room ("Living Room Ceiling"). */
 const tlDev = (ctx, e) => ctx.p.aliases?.[e.id] || (ctx.screenName && ctx.m.rooms[e.room]?.name === ctx.screenName ? e.name : e.fullName || e.name);
@@ -54,16 +73,51 @@ function roomGlow(ctx, ids) {
   return lit.length ? tlBg(ctx, 'tt-glow', `background:${lit.map((e, i) => `radial-gradient(circle at ${spots[i]},rgba(${glowOf(e)},.34),transparent 46%)`).join(',')}`) : '';
 }
 
-/** The sun's path through the day, or the moon at night, behind the clock. */
-function dayArc(ctx) {
-  const d = ctx.now, mins = d.getHours() * 60 + d.getMinutes(), up = 418, dn = 1045, sun = mins >= up && mins < dn;
-  const f = sun ? (mins - up) / (dn - up) : ((mins - dn + 1440) % 1440) / (1440 - dn + up), x = 8 + f * 84, y = 86 - Math.sin(f * Math.PI) * 62;
-  const g = sun ? '255,190,90' : '170,185,255', path = Array.from({length: 21}, (_, i) => `${i ? 'L' : 'M'}${(8 + i * 4.2).toFixed(1)} ${(86 - Math.sin(i / 20 * Math.PI) * 62).toFixed(1)}`).join('');
-  return tlBg(ctx, 'tt-arc', `--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--g:${g}`, `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${path}"/></svg><b class="${sun ? '' : 'moon'}"></b>`);
+/**
+ * A room's picture behind a tile (item 109): the room tile, a thermostat's or reading's room with Room photos on, and Room climate
+ * always (`always`). Gray, as on the Rooms page, while the room has lights and none is on. {pic, cls}, both empty with no picture.
+ */
+function roomPhoto(ctx, rid, always = false) {
+  const R = rid ? roomOf(ctx, rid) : null, pic = R && (always || ctx.p.tiles?.roomPhoto === 'photo') ? roomPicLayer(ctx, R) : '';
+  if (!pic) return {pic: '', cls: ''};
+  const ls = roomDeviceIds(ctx, rid).map(x => ctx.m.entities[x]).filter(e => e?.kind === 'light');
+  return {pic, cls: ` tt-pic${ctx.p.roomsGray && ls.length && !ls.some(e => e.on && !e.members) ? ' tt-gray' : ''}`};
+}
+
+/**
+ * A shortcut tile's own photo (item 110): this display's, else the household's, under the room tiles' scrim. {pic, cls}, both empty
+ * without one; a picture that doesn't load removes itself (roomPicLayer's handler) and the tile has its icon again.
+ */
+function shortcutPhoto(ctx, id) {
+  const ph = tilePhotoOf(ctx.p.tilePhotos, ctx.tilePhotos, id), pic = ph ? roomPicLayer(ctx, {picture: ph.url}) : '';
+  return pic ? {pic, cls: ' tt-pic tt-shot'} : {pic: '', cls: ''};
+}
+
+/** A light's, switch's, fan's or shade's own photo on its tile (item 111): as a shortcut's, in gray while it's off or closed. */
+function devicePhoto(ctx, e, on) {
+  const ph = shortcutPhoto(ctx, e.id);
+  return ph.pic ? {pic: ph.pic, cls: `${ph.cls}${on ? '' : ' tt-gray'}`} : ph;
+}
+
+/** Stars for the night sky, as one background each (static) and a few that twinkle: positions are fixed, so every display agrees. */
+const SKY_STARS = (() => {
+  let a = 11; const r = () => (a = (a * 16807) % 2147483647) / 2147483647, dot = () => `radial-gradient(circle at ${(4 + r() * 92).toFixed(1)}% ${(4 + r() * 62).toFixed(1)}%,#fff ${r() > .7 ? 1.6 : 1}px,transparent ${r() > .7 ? 2.4 : 1.8}px)`;
+  return {still: Array.from({length: 12}, dot).join(','), tw: Array.from({length: 5}, dot).join(',')};
+})();
+/**
+ * The light outside behind the clock (3.7.0, item 108): the tile is the sky, from sun.sun (`daylight()`): blue by day, warm at dawn and
+ * dusk, deep blue with a crescent moon and stars at night, the sun or moon on its arc between sunrise and sunset. Static gradients,
+ * painted once a minute with the clock; only the stars' opacity moves. The phase also goes on the tile (`sky-<phase>`) for its ink.
+ */
+function daySky(ctx) {
+  const d = daylight(ctx.states, ctx.now), x = 8 + d.f * 84, y = 82 - Math.sin(d.f * Math.PI) * 60, low = d.phase === 'dawn' || d.phase === 'dusk';
+  const orb = d.sun ? '<b class="sun"></b>' : low ? '' : '<b class="moon"></b>';
+  const stars = d.phase === 'day' ? '' : `<s style="background:${SKY_STARS.still}"></s>${d.phase === 'night' ? `<s class="tw" style="background:${SKY_STARS.tw}"></s>` : ''}`;
+  return {phase: d.phase, html: tlBg(ctx, `tt-sky ${d.phase}`, `--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--hx:${d.phase === 'dawn' || (d.phase !== 'dusk' && d.f < .5) ? 15 : 85}%`, `${stars}<u></u>${orb}`)};
 }
 
 /** "2 PM", or "14:00" in 24-hour time. */
-const tlHour = (ctx, at) => { const hr = new Date(at).getHours(); return ctx.use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
+const tlHour = (ctx, at) => { const hr = zHour(new Date(at)); return ctx.use24 ? `${hr}:00` : `${hr % 12 || 12} ${hr < 12 ? 'AM' : 'PM'}`; };
 /** Running timers and appliances as small pills (the clock's), with a countdown that ticks by itself (data-end). */
 function watchPills(ctx, max) {
   const run = watchingNow(ctx).filter(w => w.state === 'running' || w.state === 'paused'), sw = ctx.sw;
@@ -100,31 +154,42 @@ export const TILE_VIEWS = {
     const c = clockParts(ctx.now, ctx.use24), date = usDate(ctx.now, {weekday: 'long', month: 'long', day: 'numeric'});
     const alarm = z === 'l' || z === 'w' ? alarmLines(ctx, z === 'l' ? 3 : 1) : '';
     const t = cleanTiles(ctx.p.tiles), look = t.clock, secs = t.clockSec && ctx.motion?.mode === 'on', label = `${c.time}${c.ampm ? ` ${c.ampm}` : ''}, ${date}`;
-    const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? 1 : 0);
-    const greet = `${alarm}<div><div class="tt-greet">${esc(greetingFor(ctx.now.getHours(), primaryName(ctx)))}</div><div class="tt-s">${esc(date)}</div></div>`;
+    const pills = watchPills(ctx, z === 'l' ? 3 : z === 'w' ? 1 : 0), sky = daySky(ctx), lit = sky.html ? ` sky-${sky.phase}` : '';
+    const greet = `${alarm}<div><div class="tt-greet">${esc(greetingFor(zHour(ctx.now), primaryName(ctx)))}</div><div class="tt-s">${esc(date)}</div></div>`;
     // Beside a dial, the stacked numbers or the one-line time on a wide tile, there's room for the date, one alarm and one pill.
     const side = `<div class="tt-clk-side"><div class="tt-s">${esc(date)}</div>${alarm}${pills}</div>`;
     if (look !== 'digital' && look !== 'stacked') {   // a dial; Bolt is too small to read on a small tile, so it gets the plain dial there
       const lk = look === 'character' && z === 's' ? 'plain' : look;
       const dial = `<div class="tt-dial" data-key="tt-dial-${lk}">${analogFace({now: ctx.now, look: lk, seconds: secs, label: timeText(ctx.now, ctx.use24)})}</div>`;
-      return {cls: `clk tt-an tt-an-${lk}`, label, body: `${dayArc(ctx)}${dial}${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
+      return {cls: `clk tt-an tt-an-${lk}${lit}`, label, body: `${sky.html}${dial}${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
     }
-    const sec = secs ? `<span class="tt-sec" data-tsec>:${String(ctx.now.getSeconds()).padStart(2, '0')}</span>` : '';
+    const sec = secs ? `<span class="tt-sec" data-tsec>:${String(zSecond(ctx.now)).padStart(2, '0')}</span>` : '';
     const [hh, mm] = c.time.split(':');
-    if (look === 'stacked') return {cls: 'clk tt-stk', label, body: `${dayArc(ctx)}<div class="tt-clock tt-stack num"><span>${hh}</span><span>${mm}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</span></div>${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
+    if (look === 'stacked') return {cls: `clk tt-stk${lit}`, label, body: `${sky.html}<div class="tt-clock tt-stack num"><span>${hh}</span><span>${mm}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</span></div>${z === 'l' ? greet + pills : z === 'w' ? side : ''}`};
     // Wide: the time beside its side column, as the stacked numbers have it. Under the time, the date, alarm and pills were cut off.
-    if (z === 'w') return {cls: 'clk tt-dw', label, body: `${dayArc(ctx)}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>${side}`};
-    return {cls: 'clk', label, body: `${dayArc(ctx)}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
+    if (z === 'w') return {cls: `clk tt-dw${lit}`, label, body: `${sky.html}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>${side}`};
+    return {cls: `clk${lit}`, label, body: `${sky.html}<div class="tt-clock num">${c.time}${sec}${c.ampm ? `<small>${c.ampm}</small>` : ''}</div>
       ${z === 'l' ? greet : ''}
       ${pills}`};
   },
   status: (ctx, id, z) => {
-    const iss = ctx.issues || [], lights = Object.values(ctx.m.entities).filter(e => e.kind === 'light' && e.on && !e.members).length;
+    const iss = ctx.issues || [], lights = lightsOn(ctx.m, ctx.p).length;
     const playing = ctx.m.players.map(x => ctx.m.entities[x]).filter(e => e?.state === 'playing');
     const lines = [...iss.slice(0, z === 'l' ? 4 : 2).map(i => [i.severity === 'bad' ? 'alert' : 'alert', i.title, i.severity]),
       ...(lights ? [['bulb', `${lights} light${lights === 1 ? '' : 's'} on`, '']] : []), ...playing.slice(0, 1).map(e => ['music', `${e.title || 'Playing'} · ${e.name}`, ''])];
     return {cls: iss.length ? 'tt-attn' : '', label: `Around the house: ${iss.length ? `${iss.length} need attention` : 'all clear'}`,
       body: `${tlHd('home', 'Around the house')}<div class="tt-lines">${(lines.length ? lines : [['check', 'All clear', 'good']]).slice(0, z === 'l' ? 6 : 3).map(([ic, t, sev]) => `<div class="tt-li ${sev}">${icon(ic)}<span>${esc(t)}</span></div>`).join('')}</div>`};
+  },
+  // Announcements (3.2.0): each saved group recalls its speakers at a tap, as on the Announcements page; Announce opens the page, ready.
+  announce: (ctx, id, z) => {
+    const sets = ctx.annSets || [], last = ctx.p.announceLast, hid = ctx.p.hidden?.ann || [];
+    const picked = g => { const ids = g.ids.filter(x => !hid.includes(x)); return !!last && (last.kind === 'set' ? last.id === g.id : ids.length > 0 && ids.length === (last.ids || []).length && ids.every(x => last.ids.includes(x))); };
+    const now = sets.find(picked), n = last?.kind === 'pick' ? (last.ids || []).length : 0;
+    const who = now ? now.name : n ? (n === 1 ? '1 speaker' : `${n} speakers`) : 'Choose speakers';
+    const go = `<button class="btn primary tt-ann-go" data-act="nav" data-v="announce">${icon('megaphone')}Announce</button>`;
+    if (z === 's') return {cls: 'tt-ann tt-ann-s', label: `Announcements: ${who}`, body: `${tlHd('megaphone', 'Announce')}<div class="tt-s">${esc(who)}</div>${go}`};
+    const chips = sets.slice(0, z === 'l' ? 8 : 3).map(g => `<button class="chip tog ${picked(g) ? 'on' : ''}" data-act="ann-group" data-id="${esc(g.id)}" aria-pressed="${picked(g)}">${icon('group')}${esc(g.name)}</button>`).join('');
+    return {cls: 'tt-ann', label: `Announcements: ${who}`, body: `${tlHd('megaphone', 'Announcements')}<div class="tt-ann-g">${chips || '<div class="tt-s">Save a speaker group on the Announcements page to recall it here</div>'}</div>${go}`};
   },
   sc: (ctx, id, z) => {
     const items = ctx.p.shortcuts.map(x => shortcutItem(ctx.m, x)).filter(Boolean).slice(0, z === 'l' ? 8 : 4);
@@ -159,39 +224,55 @@ export const TILE_VIEWS = {
     const c = shownClimate(e0), act = runningOf(c), name = tlName(ctx, id, thermostatName(c));
     const lo = c.low ?? c.target, hi = c.high ?? c.target, say = !c.available ? 'Offline' : act === 'heat' ? `Heating to ${tlR(c.low ?? c.target)}°` : act === 'cool' ? `Cooling to ${tlR(c.high ?? c.target)}°`
       : c.mode === 'off' ? 'Off' : c.low != null && c.high != null ? `Keep ${tlR(lo)}–${tlR(hi)}°` : setpointText(c);
-    return {cls: act ? `tt-${act}` : '', label: `${name}: ${tlR(c.current)}°, ${say}`, body: `${act ? tlBg(ctx, 'tt-breath') : ''}${tlHd('thermo', name, act ? tlDoing(act === 'heat' ? 'flame' : 'snow', act) : '')}
+    const ph = roomPhoto(ctx, e0.room);   // item 109: its room's picture, with Room photos on; the tint's breath stays over it
+    return {cls: `${act ? `tt-${act}` : ''}${ph.cls}`, label: `${name}: ${tlR(c.current)}°, ${say}`, body: `${ph.pic}${act ? tlBg(ctx, 'tt-breath') : ''}${tlHd('thermo', name, act ? tlDoing(act === 'heat' ? 'flame' : 'snow', act) : '')}
       <div><div class="tt-v num">${tlR(c.current)}°</div><div class="tt-s">${esc(say)}${z === 'w' && c.humidity != null ? ` · ${tlR(c.humidity)}% humidity` : ''}</div></div>`};
   },
   reading: (ctx, id, z) => {
     const s = (ctx.m.sensors?.[id]?.air && ctx.m.readings?.[id]) || ctx.m.sensors?.[id] || ctx.m.readings?.[id];   // an air reading: its text, in its unit
     if (!s) return null;
     const v = s.kind === 'reading' ? s.text : s.value != null ? `${tlR(s.value)}${s.kind === 'humidity' ? '%' : '°'}` : '–', name = tlName(ctx, id, s.name);
-    return {cls: '', label: `${name}: ${v}`, body: `${tlHd(s.kind === 'humidity' ? 'droplet' : 'thermo', name)}<div><div class="tt-v num">${esc(v ?? '–')}</div><div class="tt-s">${esc(ctx.m.rooms[s.room]?.name || (s.available === false ? 'Offline' : ''))}</div></div>`};
+    const ph = roomPhoto(ctx, s.room);
+    return {cls: ph.cls.trim(), label: `${name}: ${v}`, body: `${ph.pic}${tlHd(s.kind === 'humidity' ? 'droplet' : 'thermo', name)}<div><div class="tt-v num">${esc(v ?? '–')}</div><div class="tt-s">${esc(ctx.m.rooms[s.room]?.name || (s.available === false ? 'Offline' : ''))}</div></div>`};
+  },
+  // Room climate (item 109): the room's picture (whenever it has one), its first reading large and the rest beside it; a tap opens their history.
+  roomclimate: (ctx, id, z) => {
+    const rid = id.slice(RR.length), R = ctx.m.rooms[rid];
+    if (!R) return null;
+    const all = roomReadings(ctx.m, rid), rs = roomReadings(ctx.m, rid, ctx.p), name = tlName(ctx, id, R.name), ph = roomPhoto(ctx, rid, true);
+    if (!all.length) return null;
+    const txt = x => (x.kind === 'reading' || x.value == null ? x.text : `${tlR(x.value)}${x.kind === 'humidity' ? '%' : '°'}`), [top, ...rest] = rs;
+    const ic = x => (x.kind === 'humidity' ? 'droplet' : x.kind === 'temperature' ? 'thermo' : 'gauge');
+    const more = z === 's' ? `<div class="tt-s">${esc(rest.slice(0, 2).map(x => (x.kind === 'humidity' ? `${txt(x)} humidity` : `${x.name} ${txt(x)}`)).join(' · ') || (top ? '' : 'Every reading is hidden'))}</div>`
+      : z === 'l' ? `${top ? '' : '<div class="tt-s">Every reading is hidden</div>'}<div class="tt-rrl">${rest.map(x => `<span>${icon(ic(x))}<span class="tt-pt">${esc(x.name)}</span><b class="num">${esc(txt(x))}</b></span>`).join('')}</div>`
+      : `${top ? '' : '<div class="tt-s">Every reading is hidden</div>'}<div class="tt-chips tt-rr">${rest.map(x => `<span class="tt-pill">${icon(ic(x))}<span class="tt-pt">${esc(x.kind === 'humidity' && x.key === RR_HUM ? txt(x) : `${x.name} ${txt(x)}`)}</span></span>`).join('')}</div>`;
+    return {cls: `tt-rclim${ph.cls}`, label: `${name}: ${rs.map(x => `${x.name} ${txt(x)}`).join(', ') || 'every reading hidden'}`, body: `${ph.pic}${tlHd(top ? ic(top) : 'thermo', name)}
+      <div>${top ? `<div class="tt-v num">${esc(txt(top))}</div>${top.key === RR_TEMP ? '' : `<div class="tt-s">${esc(top.name)}</div>`}` : ''}${more}</div>`};
   },
   light: (ctx, id, z) => {
     const e = ctx.m.entities[id];
     if (!e) return null;
-    const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0, name = tlDev(ctx, e);
-    return {tile: true, cls: `tt-lt${e.on ? ' on' : ''}${e.dimmable ? '' : ' onoff'}${e.available ? '' : ' unavail'}`, style: `--v:${pct / 100};--c:${glowOf(e)}`, label: `${name}, ${!e.available ? 'offline' : e.on ? `${pct} percent` : 'off'}`,
-      body: `<span class="fill"></span><div class="tt-row"><span class="tt-ic">${entityIcon(e, false)}</span><span class="pct num">${e.on && e.dimmable ? `${pct}%` : ''}</span></div>
+    const pct = e.on ? (e.dimmable ? e.brightness || 100 : 100) : 0, name = tlDev(ctx, e), ph = devicePhoto(ctx, e, e.on);
+    return {tile: true, cls: `tt-lt${e.on ? ' on' : ''}${e.dimmable ? '' : ' onoff'}${e.available ? '' : ' unavail'}${ph.cls}`, style: `--v:${pct / 100};--c:${glowOf(e)}`, label: `${name}, ${!e.available ? 'offline' : e.on ? `${pct} percent` : 'off'}`,
+      body: `${ph.pic}<span class="fill"></span><div class="tt-row"><span class="tt-ic">${entityIcon(e, false)}</span><span class="pct num">${e.on && e.dimmable ? `${pct}%` : ''}</span></div>
         <div><div class="tt-n">${esc(name)}</div><div class="tt-s">${!e.available ? 'Offline' : e.on ? (e.effect && !/^(none|solid)$/i.test(e.effect) ? esc(e.effect) : 'On') : 'Off'}</div></div>`};
   },
   fan: (ctx, id) => {
     const e = ctx.m.entities[id];
     if (!e) return null;
-    const step = fanStep(e), n = e.speeds, frac = e.on ? (n ? step / n : 1) : 0, name = tlDev(ctx, e);
-    return {tile: true, cls: `tt-fan${e.on ? ' on' : ''}${n ? '' : ' onoff'}${e.available ? '' : ' unavail'}`, style: `--v:${frac};--c:120,200,255;--spd:${e.on ? Math.max(1, Math.round(frac * 3)) : 1}`, label: `${name}, ${fanStatus(e)}`,
-      body: `<span class="fill"></span><div class="tt-row"><span class="tt-ic">${icon('fan')}</span><span class="pct">${e.on && n ? esc(speedLabel(e, step)) : ''}</span></div><div><div class="tt-n">${esc(name)}</div><div class="tt-s">${esc(e.available ? fanStatus(e) : 'Offline')}</div></div>`};
+    const step = fanStep(e), n = e.speeds, frac = e.on ? (n ? step / n : 1) : 0, name = tlDev(ctx, e), ph = devicePhoto(ctx, e, e.on);
+    return {tile: true, cls: `tt-fan${e.on ? ' on' : ''}${n ? '' : ' onoff'}${e.available ? '' : ' unavail'}${ph.cls}`, style: `--v:${frac};--c:120,200,255;--spd:${e.on ? Math.max(1, Math.round(frac * 3)) : 1}`, label: `${name}, ${fanStatus(e)}`,
+      body: `${ph.pic}<span class="fill"></span><div class="tt-row"><span class="tt-ic">${icon('fan')}</span><span class="pct">${e.on && n ? esc(speedLabel(e, step)) : ''}</span></div><div><div class="tt-n">${esc(name)}</div><div class="tt-s">${esc(e.available ? fanStatus(e) : 'Offline')}</div></div>`};
   },
   shade: (ctx, id) => {
     const e = ctx.m.entities[id];
     if (!e) return null;
-    const open = e.available && e.state !== 'closed' && e.state !== 'unknown', v = !open ? 0 : e.position != null ? e.position / 100 : 1, name = tlDev(ctx, e);
-    return {tile: true, cls: `tt-shade${open ? ' on' : ''}${e.available ? '' : ' unavail'}${e.features & 4 ? '' : ' onoff'}`, style: `--v:${v};--c:150,190,235`, label: `${name}, ${coverStatus(e)}`,
-      body: `<span class="fill"></span><div class="tt-row"><span class="tt-ic">${entityIcon(e)}</span><span class="pct num"></span></div><div><div class="tt-n">${esc(name)}</div><div class="tt-s">${esc(coverStatus(e))}</div></div>`};
+    const open = e.available && e.state !== 'closed' && e.state !== 'unknown', v = !open ? 0 : e.position != null ? e.position / 100 : 1, name = tlDev(ctx, e), ph = devicePhoto(ctx, e, open);
+    return {tile: true, cls: `tt-shade${open ? ' on' : ''}${e.available ? '' : ' unavail'}${e.features & 4 ? '' : ' onoff'}${ph.cls}`, style: `--v:${v};--c:150,190,235`, label: `${name}, ${coverStatus(e)}`,
+      body: `${ph.pic}<span class="fill"></span><div class="tt-row"><span class="tt-ic">${entityIcon(e)}</span><span class="pct num"></span></div><div><div class="tt-n">${esc(name)}</div><div class="tt-s">${esc(coverStatus(e))}</div></div>`};
   },
   'lights-on': ctx => {
-    const all = Object.values(ctx.m.entities).filter(e => e.kind === 'light' && !e.members), on = all.filter(e => e.on), rooms = new Set(on.map(e => e.room).filter(Boolean)).size;
+    const on = lightsOn(ctx.m, ctx.p), lit = new Set(on.map(e => e.id)), all = [...on, ...Object.values(ctx.m.entities).filter(e => e.kind === 'light' && !e.members && !lit.has(e.id) && !isHidden(ctx.p, `room:${e.room}`, e.id))], rooms = new Set(on.map(e => e.room).filter(Boolean)).size;
     return {cls: '', label: `Lights on: ${on.length}`, body: `${tlHd('bulb', 'Lights on')}<div><div class="tt-v num">${on.length}</div><div class="tt-s">${on.length ? `${rooms || 1} room${rooms === 1 ? '' : 's'}` : 'All off'}</div></div>
       ${tlFx(ctx, `<span class="tt-bulbs" aria-hidden="true">${all.slice(0, 12).map(e => `<i class="${e.on ? 'on' : ''}" style="--c:${glowOf(e)}"></i>`).join('')}</span>`)}`};
   },
@@ -284,8 +365,9 @@ export const TILE_VIEWS = {
     if (!e) return null;
     const name = tlName(ctx, id, e.fullName || e.name), what = {scene: 'Scene', script: 'Script', input_button: 'Button'}[e.domain] || 'Shortcut', running = e.domain === 'script' && e.state === 'on';
     const say = !e.available ? 'Offline' : running ? 'Running' : what;
-    return {cls: `tt-act${running ? ' on' : ''}${e.available ? '' : ' unavail'}`, label: `${name}, ${say.toLowerCase()}`,
-      body: `<span class="tt-bgic" aria-hidden="true">${entityIcon(e)}</span><div class="tt-row"><span class="tt-ic">${icon('play')}</span></div><div><div class="tt-n tt-clip">${esc(name)}</div><div class="tt-s">${esc(say)}</div></div>`};
+    const ph = shortcutPhoto(ctx, id);
+    return {cls: `tt-act${running ? ' on' : ''}${e.available ? '' : ' unavail'}${ph.cls}`, label: `${name}, ${say.toLowerCase()}`,
+      body: `${ph.pic}<span class="tt-bgic" aria-hidden="true">${entityIcon(e)}</span><div class="tt-row"><span class="tt-ic">${icon('play')}</span></div><div><div class="tt-n tt-clip">${esc(name)}</div><div class="tt-s">${esc(say)}</div></div>`};
   },
   'helper-toggle': (ctx, id) => TILE_VIEWS.automation(ctx, id),
   'helper-button': (ctx, id, z) => TILE_VIEWS.action(ctx, id, z),
@@ -300,8 +382,8 @@ export const TILE_VIEWS = {
       ${steps ? `<span class="tt-steps">${btn(-1, 'minus', 'Less')}${btn(1, 'plus', 'More')}</span>` : ''}</div>`};
   },
   automation: (ctx, id) => {
-    const v = TILE_VIEWS.plain(ctx, id);
-    return v && {...v, tile: true, cls: `${v.cls} tt-auto`, label: `${v.label}, automation`};
+    const v = TILE_VIEWS.plain(ctx, id), ph = v ? shortcutPhoto(ctx, id) : null;
+    return v && {...v, tile: true, cls: `${v.cls} tt-auto${ph.cls}`, label: `${v.label}, automation`, body: ph.pic + v.body};
   },
   room: (ctx, id, z) => {
     const rid = id.startsWith('area.') ? id.slice(5) : id, R = roomOf(ctx, rid);
@@ -310,32 +392,94 @@ export const TILE_VIEWS = {
     const t = R.temperature, hum = R.humidity, scenes = (R.scenes || []).filter(x => ctx.m.entities[x]).slice(0, z === 'l' ? 4 : 2);
     const off = lit ? `<button class="tt-pill" data-act="room-off" data-room="${esc(rid)}">${icon('power')}All off</button>` : '';
     // A bigger tile does more (GitHub #19, 3.1.0): Wide adds a chip for each light that's on (a tap turns it off), Large one for every
-    // light, fan and switch in the room (a tap toggles it). Chips that don't fit wrap out of sight, whole.
+    // light, fan and switch in the room (a tap toggles it). Wide keeps them on one row that scrolls sideways (GitHub #31: a second
+    // row was cut in half); Large wraps them, and a long name ends in an ellipsis.
     const devs = z === 's' ? [] : ids.map(x => ctx.m.entities[x]).filter(e => e?.available && !e.members && (z === 'l' ? ['light', 'fan', 'switch'].includes(e.kind) : e.kind === 'light' && e.on));
-    const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}${esc(e.name)}</button>`;
-    return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}°` : ''}`, body: `${roomGlow(ctx, ids)}${tlHd('sofa', name)}
+    const {pic, cls: picCls} = roomPhoto(ctx, rid);
+    const chip = e => `<button class="tt-pill${e.on ? ' on' : ''}" data-act="toggle" data-id="${esc(e.id)}" aria-pressed="${!!e.on}" aria-label="${esc(e.name)}: ${e.on ? 'on' : 'off'}">${icon(e.kind === 'fan' ? 'fan' : e.kind === 'switch' ? 'power' : 'bulb')}<span class="tt-pt">${esc(e.name)}</span></button>`;
+    return {cls: `tt-room${devs.length ? ' tt-ctl' : ''}${picCls}`, label: `${name}: ${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'lights off'}${t != null ? `, ${tlR(t)}°` : ''}`, body: `${pic || roomGlow(ctx, ids)}${tlHd('sofa', name)}
       <div>${t != null ? `<div class="tt-v num">${tlR(t)}°${hum != null && z !== 's' ? `<small>${tlR(hum)}%</small>` : ''}</div>` : ''}<div class="tt-s">${lit ? `${lit} light${lit === 1 ? '' : 's'} on` : 'Lights off'}</div>
-      ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}">${esc(ctx.m.entities[x].name)}</button>`).join('')}</div>` : ''}</div>`};
+      ${z !== 's' ? `<div class="tt-chips">${off}${devs.map(chip).join('')}${scenes.map(x => `<button class="tt-pill" data-act="run" data-id="${esc(x)}"><span class="tt-pt">${esc(ctx.m.entities[x].name)}</span></button>`).join('')}</div>` : ''}</div>`};
   },
-  people: ctx => {
+  people: (ctx, id, z) => {
+    const favBtn = (x, face) => `<button class="tt-av" data-act="person" data-id="${esc(x.id)}" aria-label="${esc(x.name)}">${face}</button>`;
     const ps = ctx.m.people, home = ps.filter(x => x.home).length;
-    return {cls: '', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family')}<div><div class="tt-fam">${ps.slice(0, 5).map(x => avatar(x, ctx.hassUrl)).join('')}</div><div class="tt-s">${home} of ${ps.length} home</div></div>`};
+    // Large (3.2.0): each person with where they are and Find, when this login may ring them.
+    if (z === 'l') return {cls: 'tt-fam-l', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family', `<small class="tt-badge">${home} of ${ps.length} home</small>`)}<div class="tt-fl">${ps.slice(0, 6).map(x => {
+      const r = ctx.ringFor?.(x.id), can = r?.can && r.ready && r.pick, on = r?.phase === 'ringing' || r?.phase === 'calling';
+      const find = can ? `<button class="tt-pill${on ? ' on' : ''}" data-act="${r.phase === 'ringing' ? 'ring-stop' : 'ring-go'}" data-id="${esc(x.id)}"${r.phase === 'calling' ? ' disabled' : ''}>${r.phase === 'calling' ? '<i class="ring-spin" aria-hidden="true"></i>' : icon(r.phase === 'ringing' ? 'x' : 'phone')}${r.phase === 'ringing' ? 'Stop' : 'Find'}</button>` : '';
+      return `<div class="tt-fp">${favBtn(x, avatar(x, ctx.hassUrl, 'person'))}<div class="tt-grow"><b>${esc(x.name.split(' ')[0])}</b><span>${esc(x.where || (x.home ? 'Home' : x.label))}</span></div>${find}</div>`; }).join('')}</div>`};
+    // GitHub #30: Wide gives each person a column with their name and where they are; on every size a face opens that person's popup.
+    if (z === 'w') return {cls: 'tt-fam-w', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family', `<small class="tt-badge">${home} of ${ps.length} home</small>`)}<div class="tt-fw">${ps.slice(0, 4).map(x => `<div class="tt-fwp">${favBtn(x, avatar(x, ctx.hassUrl))}<b>${esc(x.name.split(' ')[0])}</b><span>${esc(x.where || (x.home ? 'Home' : x.label))}</span></div>`).join('')}</div>`};
+    return {cls: '', label: `Family: ${home} of ${ps.length} home`, body: `${tlHd('people', 'Family')}<div><div class="tt-fam">${ps.slice(0, 5).map(x => favBtn(x, avatar(x, ctx.hassUrl))).join('')}</div><div class="tt-s">${home} of ${ps.length} home</div></div>`};
   },
-  person: (ctx, id) => {
+  person: (ctx, id, z) => {
     const x = ctx.m.people.find(y => y.id === id);
     if (!x) return null;
-    const name = tlName(ctx, id, x.name);
-    return {cls: '', label: `${name}: ${x.label}`, body: `${tlHd('people', name)}<div class="tt-row tt-bot">${avatar(x, ctx.hassUrl)}<div class="tt-grow"><div class="tt-n tt-clip">${esc(x.where || (x.home ? 'Home' : x.label))}</div>${x.battery != null ? `<div class="tt-s">Phone ${tlR(x.battery)}%</div>` : ''}</div></div>`};
+    const name = tlName(ctx, id, x.name), where = x.where || (x.home ? 'Home' : x.label);
+    // Wide (3.2.0): where they are, since when, and whether their phone is still reporting, always on screen.
+    const since = z === 'w' && x.changed ? `Since ${timeText(new Date(x.changed), ctx.use24)}` : '';
+    const phone = [x.battery != null ? `Phone ${tlR(x.battery)}%` : '', z === 'w' && x.phone?.status === 'offline' ? 'Phone off' : ''].filter(Boolean).join(' · ');
+    return {cls: z === 'w' ? 'tt-pw' : '', label: `${name}: ${where}`, body: `${tlHd('people', name)}<div class="tt-row tt-bot">${avatar(x, ctx.hassUrl)}<div class="tt-grow"><div class="tt-n tt-clip">${esc(where)}</div>${since ? `<div class="tt-s">${esc(since)}</div>` : ''}${phone ? `<div class="tt-s">${esc(phone)}</div>` : ''}</div></div>`};
+  },
+  find: (ctx, id, z) => {
+    const [, pid, svc] = id.split('~'), x = ctx.m.people.find(y => y.id === pid), r = x && ctx.ringFor?.(pid, svc);
+    if (!x || !r) return null;
+    const first = x.name.split(' ')[0], dev = r.pick, title = tlName(ctx, id, svc && dev ? `Ring ${dev.name}` : `Find ${first}`);
+    const line = !r.can ? 'Only an administrator or the person can ring' : !r.ready ? 'Set up Ring device in Settings → Family' : !dev ? 'No phone linked' : r.phase === 'calling' ? `Reaching ${dev.name}…`
+      : r.phase === 'ringing' ? (z === 's' ? 'Tap to stop' : 'Ringing · tap to stop') : r.phase === 'timeout' ? (z === 's' ? 'Tap to ring' : 'Stopped after 10 minutes · tap to ring') : z === 's' || svc ? 'Tap to ring' : `Tap to ring ${dev.name}`;
+    const mark = r.phase === 'calling' ? '<i class="ring-spin" aria-hidden="true"></i>' : icon(r.phase === 'ringing' ? 'x' : 'phone');
+    return {cls: `tt-find${r.phase === 'ringing' || r.phase === 'calling' ? ' on' : ''}`, label: `${title}: ${line}`, body: `${tlHd('phone', title)}<div class="tt-row tt-bot">${avatar(x, ctx.hassUrl)}<div class="tt-grow"><div class="tt-s">${esc(line)}</div></div><span class="tt-find-b">${mark}</span></div>`};
+  },
+  chores: (ctx, id, z) => {
+    const people = familyPeople(ctx.states || {}), list = choresListId(ctx.m, ctx.p), items = list ? ctx.todo?.[list] : null;
+    const e = list && ctx.m.entities[list], can = !!e && !!(e.features & 4);
+    const rows = choreBoard(items || [], ctx.now, people).flatMap(g => g.rows.map(r => ({...r, who: g.person}))).sort((a, b) => a.done - b.done);
+    const left = rows.filter(r => !r.done).length;
+    const row = r => `<button class="tt-tk${r.done ? ' done' : ''}" ${can ? `data-act="fam-tick" data-id="${esc(list)}" data-uid="${esc(r.uid)}"` : 'disabled'} aria-pressed="${r.done}"><i>${icon('check')}</i><span>${esc(r.summary)}</span>${r.who ? `<em>${esc(r.who.short)}</em>` : ''}</button>`;
+    return {cls: 'tt-chores', label: `Today’s chores: ${rows.length ? `${left} of ${rows.length} left` : 'none'}`, body: `${tlHd('tasks', 'Today’s chores', rows.length ? `<small class="tt-badge">${rows.length - left}/${rows.length}</small>` : '')}
+      <div class="tt-tasks">${!items ? '<div class="tt-s">Loading…</div>' : rows.length ? rows.slice(0, z === 'l' ? 7 : 3).map(row).join('') : '<div class="tt-s">Nothing to do today</div>'}</div>`};
+  },
+  comings: (ctx, id, z) => {
+    const list = ctx.comings, who = c => ctx.m.people.find(x => x.id === c.id);
+    const rows = (list || []).filter(who).slice(0, z === 'l' ? 7 : 3).map(c => `<div class="tt-cw ${c.kind}">${avatar(who(c), ctx.hassUrl)}<span><b>${esc(who(c).name.split(' ')[0])}</b> ${esc(comingsText(c))}</span><em>${esc(timeText(new Date(c.at), ctx.use24))}</em></div>`).join('');
+    return {cls: 'tt-comings', label: `Who came and went: ${list?.length ? `${who(list[0])?.name || ''} ${comingsText(list[0])}` : 'nothing today'}`, body: `${tlHd('people', 'Who came and went')}<div class="tt-cws">${list == null ? '<div class="tt-s">Asking Home Assistant…</div>' : rows || '<div class="tt-s">Nobody has come or gone today</div>'}</div>`};
+  },
+  quickadd: (ctx, id, z) => {
+    const list = id.slice(4), e = ctx.m.entities[list];
+    if (!e) return null;
+    const name = e.fullName || e.name, open = (ctx.todo?.[list] || []).filter(i => i.status !== 'completed');
+    return {cls: 'tt-qa', label: `Add to ${name}: ${open.length} on it`, body: `${tlHd('plus', `Add to ${name}`, `<small class="tt-badge">${open.length} on it</small>`)}
+      <form class="tadd tt-qa-f" data-fam-add="${esc(list)}"><input class="field" name="item" placeholder="${esc(`Add to ${name}`)}" aria-label="${esc(`Add to ${name}`)}" autocomplete="off" maxlength="200" data-key="qa-${esc(list)}"><button class="iconbtn sm" aria-label="Add">${icon('plus')}</button></form>
+      <div class="tt-s tt-qa-last">${esc(open.slice(-(z === 'l' ? 5 : 2)).reverse().map(i => i.summary).join(' · '))}</div>`};
+  },
+  message: (ctx, id, z) => {
+    const to = ctx.msg?.to || [], people = ctx.m.people.filter(x => (r => r?.can && r.list.length)(ctx.ringFor?.(x.id)));
+    const chips = people.map(x => `<button class="tt-pill${to.includes(x.id) ? ' on' : ''}" data-act="msg-to" data-id="${esc(x.id)}" aria-pressed="${to.includes(x.id)}">${esc(x.name.split(' ')[0])}</button>`).join('');
+    return {cls: 'tt-msg', label: 'Message the family', body: `${tlHd('talk', 'Message the family')}<div class="tt-chips">${chips}</div>
+      <form class="tadd tt-qa-f" data-msg-form><input class="field" data-msg-text placeholder="${to.length ? 'Your message' : 'Choose who gets it'}" aria-label="Message" autocomplete="off" maxlength="300" data-key="msg-text"><button class="iconbtn sm" aria-label="Send"${to.length ? '' : ' disabled'}>${icon('send')}</button></form>`};
+  },
+  today: (ctx, id, z) => {
+    const pid = id.slice(6), x = ctx.m.people.find(y => y.id === pid);
+    if (!x) return null;
+    const end = zDate(zYear(ctx.now), zMonth(ctx.now), zDay(ctx.now) + 1);
+    const evs = (ctx.events || []).filter(e => ctx.calPeople?.[e.calendarId] === pid && e.end > ctx.now && e.start < end);
+    const list = choresListId(ctx.m, ctx.p), items = list ? ctx.todo?.[list] : null, can = !!(list && ctx.m.entities[list]?.features & 4);
+    const mine = choreBoard(items || [], ctx.now, familyPeople(ctx.states || {})).find(g => g.person?.id === pid)?.rows || [];
+    const n = z === 'l' ? 7 : 3, first = x.name.split(' ')[0];
+    const lines = [...evs.map(e => `<div class="tt-ev" style="--c:${esc(e.color)}"><span>${esc(e.title)}</span><em>${esc(whenText(e, ctx.now, ctx.use24, ctx.p.upNextDate))}</em></div>`),
+      ...mine.map(r => `<button class="tt-tk${r.done ? ' done' : ''}" ${can ? `data-act="fam-tick" data-id="${esc(list)}" data-uid="${esc(r.uid)}"` : 'disabled'} aria-pressed="${r.done}"><i>${icon('check')}</i><span>${esc(r.summary)}</span></button>`)].slice(0, n);
+    return {cls: 'tt-today tt-chores', label: `Today for ${first}: ${evs.length} events, ${mine.filter(r => !r.done).length} chores left`, body: `${tlHd('calendar', `Today for ${first}`)}<div class="tt-tasks tt-evs">${lines.join('') || `<div class="tt-s">Nothing for ${esc(first)} today</div>`}</div>`};
   },
   agenda: (ctx, id, z) => {
     const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, 8);   // as many as the tile has room for (CSS keeps the whole rows)
-    return {cls: 'tt-ag', label: evs.length ? `Up next: ${evs[0].title}, ${whenText(evs[0], ctx.now, ctx.use24)}` : 'Up next: nothing', body: `${evs[0] ? tlBg(ctx, 'tt-wash', `--c:${evs[0].color}`) : ''}${tlHd('calendar', 'Up next')}
-      <div class="tt-evs">${evs.length ? evs.map(e => `<div class="tt-ev" style="--c:${esc(e.color)}"><span>${esc(e.title)}</span><em>${esc(whenText(e, ctx.now, ctx.use24))}</em></div>`).join('') : '<div class="tt-s">Nothing on the calendar this week</div>'}</div>`};
+    return {cls: 'tt-ag', label: evs.length ? `Up next: ${evs[0].title}, ${whenText(evs[0], ctx.now, ctx.use24, ctx.p.upNextDate)}` : 'Up next: nothing', body: `${evs[0] ? tlBg(ctx, 'tt-wash', `--c:${evs[0].color}`) : ''}${tlHd('calendar', 'Up next')}
+      <div class="tt-evs">${evs.length ? evs.map(e => `<div class="tt-ev" style="--c:${esc(e.color)}"><span>${esc(e.title)}</span><em>${esc(whenText(e, ctx.now, ctx.use24, ctx.p.upNextDate))}</em></div>`).join('') : '<div class="tt-s">Nothing on the calendar this week</div>'}</div>`};
   },
   month: ctx => {
-    const d = ctx.now, y = d.getFullYear(), mo = d.getMonth(), lead = new Date(y, mo, 1).getDay(), len = new Date(y, mo + 1, 0).getDate();
-    const dots = day => [...new Set((ctx.events || []).filter(e => { const s = new Date(e.start); return s.getFullYear() === y && s.getMonth() === mo && s.getDate() === day; }).map(e => e.color))].slice(0, 3);
-    const cells = [...Array(lead).fill('<i></i>'), ...Array.from({length: len}, (_, i) => `<i class="${i + 1 === d.getDate() ? 'td' : ''}"><b>${i + 1}</b><u>${dots(i + 1).map(c => `<s style="background:${esc(c)}"></s>`).join('')}</u></i>`)];
+    const d = ctx.now, y = zYear(d), mo = zMonth(d), lead = zWeekday(zDate(y, mo, 1)), len = zDay(zDate(y, mo + 1, 0));
+    const dots = day => [...new Set((ctx.events || []).filter(e => { const s = new Date(e.start); return zYear(s) === y && zMonth(s) === mo && zDay(s) === day; }).map(e => e.color))].slice(0, 3);
+    const cells = [...Array(lead).fill('<i></i>'), ...Array.from({length: len}, (_, i) => `<i class="${i + 1 === zDay(d) ? 'td' : ''}"><b>${i + 1}</b><u>${dots(i + 1).map(c => `<s style="background:${esc(c)}"></s>`).join('')}</u></i>`)];
     return {cls: 'tt-mon', label: `Calendar: ${usDate(d, {month: 'long'})}`, body: `${tlHd('calendar', usDate(d, {month: 'long', year: 'numeric'}))}<div class="tt-month">${'SMTWTFS'.split('').map(x => `<em>${x}</em>`).join('')}${cells.join('')}</div>`};
   },
   todo: (ctx, id, z) => {
@@ -347,19 +491,22 @@ export const TILE_VIEWS = {
   },
   sports: (ctx, id, z) => {
     const games = shownGames(ctx.states, ctx.p, ctx.now), g = games[0];
-    if (!g) return {cls: '', label: 'Sports: no games', body: `${tlHd('trophy', 'Sports')}<div class="tt-s">No games</div>`};
+    if (!g) return {cls: 'tt-nogame', label: 'Sports: no games', body: `${tlCrest([], 'trophy')}${tlHd('trophy', 'Sports')}<div class="tt-s">No games</div>`};
     return TILE_VIEWS.team(ctx, `team:${g.id}`, z, games.filter(x => x.state === 'IN').length > 0 ? 'Game on now' : 'Sports');
   },
   team: (ctx, id, z, head = null) => {
     const g = shownGames(ctx.states, ctx.p, ctx.now).find(x => `team:${x.id}` === id);
     if (!g) return null;
-    const st = gameStatus(g, ctx.now, {use24: ctx.use24}), logos = ctx.p.sportsLogos !== false;
-    const badge = t => (logos && t?.logo ? `<img class="tt-logo" src="${esc(t.logo)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<span class="tt-logo none" style="--c:${esc(t?.color || 'var(--track)')}"></span>`);
-    if (g.kind === 'show') return {cls: 'tt-show', style: `--ta:${esc(wrestlingMark(g).color || g.team.color || 'var(--accent)')}`, label: `${g.team.name}: ${g.show.name}, ${st}`, body: `${tlHd('trophy', head || tlName(ctx, g.id, g.team.name))}<div><div class="tt-n tt-clip">${esc(g.show.name)}</div><div class="tt-s">${g.state === 'IN' ? '<i class="tt-dot"></i>' : ''}${esc(st)}</div></div>`};
-    const scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null;
-    return {cls: `tt-game${g.state === 'IN' ? ' tt-live' : ''}`, style: `--ta:${esc(g.team.color || '#2962c4')};--tb:${esc(g.opp.color || '#8c582a')}`, label: `${g.team.name || g.team.abbr}${scored ? ` ${g.team.score}, ${g.opp.name || g.opp.abbr} ${g.opp.score}` : ` ${g.home ? 'vs' : 'at'} ${g.opp.name || g.opp.abbr}`}. ${st}`,
-      body: `${tlHd('trophy', head || tlName(ctx, g.id, g.team.name || g.team.abbr))}
-      <div><div class="tt-score">${badge(g.team)}${scored ? `<b class="num">${g.team.score}</b><b class="num dim">${g.opp.score}</b>` : `<span class="tt-vs">${g.home ? 'vs' : 'at'}</span>`}${badge(g.opp)}</div>
+    const st = gameStatus(g, ctx.now, {use24: ctx.use24}), logos = ctx.p.sportsLogos !== false, ic = sportIcon(g);
+    if (g.kind === 'show') {
+      const mark = wrestlingMark(g);
+      return {cls: 'tt-show', style: `--ta:${esc(mark.color || g.team.color || 'var(--accent)')}`, label: `${g.team.name}: ${g.show.name}, ${st}`, body: `${tlCrest(logos ? [mark.logo] : [], ic, true)}${tlHd(ic, head || tlName(ctx, g.id, g.team.name))}
+      <div class="tt-row tt-bot">${tlBadge(mark, logos)}<div class="tt-grow"><div class="tt-n tt-clip">${esc(g.show.name)}</div><div class="tt-s">${g.state === 'IN' ? '<i class="tt-dot"></i>' : ''}${esc(st)}</div></div></div>`};
+    }
+    const scored = (g.state === 'IN' || g.state === 'POST') && g.team.score != null && g.opp.score != null, alone = g.state === 'BYE' || g.state === 'NONE';
+    return {cls: `tt-game${g.state === 'IN' ? ' tt-live' : ''}`, style: `--ta:${esc(g.team.color || '#2962c4')};--tb:${esc(g.opp.color || '#8c582a')}`, label: `${g.team.name || g.team.abbr}${scored ? ` ${g.team.score}, ${g.opp.name || g.opp.abbr} ${g.opp.score}` : alone ? '' : ` ${g.home ? 'vs' : 'at'} ${g.opp.name || g.opp.abbr}`}. ${st}`,
+      body: `${tlCrest(logos ? [g.team.logo, alone ? null : g.opp.logo] : [], ic)}${tlHd(ic, head || tlName(ctx, g.id, g.team.name || g.team.abbr))}
+      <div><div class="tt-score">${tlBadge(g.team, logos)}${scored ? `<b class="num">${g.team.score}</b><b class="num dim">${g.opp.score}</b>` : alone ? '' : `<span class="tt-vs">${g.home ? 'vs' : 'at'}</span>`}${alone ? '' : tlBadge(g.opp, logos)}</div>
       <div class="tt-s">${g.state === 'IN' ? '<i class="tt-dot"></i>' : ''}${esc(st)}</div></div>`};
   },
   appliance: (ctx, id, z) => {
@@ -375,25 +522,29 @@ export const TILE_VIEWS = {
     const e = ctx.m.entities[id];
     if (!e) return null;
     const name = tlDev(ctx, e), st = !e.available ? 'Offline' : e.on === true ? 'On' : e.on === false ? 'Off' : String(ctx.states[id]?.state || '').replace(/_/g, ' ');
-    const safe = e.kind === 'switch';
-    return {tile: safe, cls: `tt-plain onoff${e.on ? ' on' : ''}${e.available ? '' : ' unavail'}`, style: '--v:0;--c:56,189,248', label: `${name}: ${st}`, body: `<div class="tt-row"><span class="tt-ic">${entityIcon(e)}</span><span class="pct"></span></div><div><div class="tt-n">${esc(name)}</div><div class="tt-s">${esc(st)}</div></div>`};
+    const safe = e.kind === 'switch', ph = safe ? devicePhoto(ctx, e, e.on) : {pic: '', cls: ''};   // an automation adds its own photo
+    return {tile: safe, cls: `tt-plain onoff${e.on ? ' on' : ''}${e.available ? '' : ' unavail'}${ph.cls}`, style: '--v:0;--c:56,189,248', label: `${name}: ${st}`, body: `${ph.pic}<div class="tt-row"><span class="tt-ic">${entityIcon(e)}</span><span class="pct"></span></div><div><div class="tt-n">${esc(name)}</div><div class="tt-s">${esc(st)}</div></div>`};
   },
 };
 
 /** One tile, with what its tap and its hold do. `at` is "<screen>:<place>" for its menu's This tile group. */
+/** A tile's place in its screen's grid (GitHub #35), as CSS: `spot` is [column, row] from 0. Without one, the grid's own flow places it. */
+export const tileSpot = (spot, size) => (([w, h]) => `${spot[1] + 1}/${spot[0] + 1}/span ${h}/span ${w}`)(tileDims(size));
+export const tilePos = (spot, size) => (spot ? `grid-area:${tileSpot(spot, size)};` : '');
+
 export function tileHtml(ctx, it, at, {came = false, preview = false} = {}) {
-  const c = cardOf(it.card, ctx.m), arranging = ctx.arrange === 'tiles';
-  if (!c || !cardExists(it.card, ctx)) return arranging ? `<div class="card tt tt-${it.size} tt-gone" data-move="${esc(at)}" data-key="tt-${esc(it.card)}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove">${icon('minus')}</span><div class="tt-s">Not available</div></div>` : '';
+  const c = cardOf(it.card, ctx.m), arranging = ctx.arrange === 'tiles', pos = tilePos(it.at, it.size), spot = it.at ? ` data-at="${it.at.join(',')}"` : '';
+  if (!c || !cardExists(it.card, ctx)) return arranging ? `<div class="card tt tt-${it.size} tt-gone" data-move="${esc(at)}"${spot} style="${pos}" data-key="tt-${esc(it.card)}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove">${icon('minus')}</span><div class="tt-s">Not available</div></div>` : '';
   const view = (TILE_VIEWS[c.id] || TILE_VIEWS.plain)({...ctx, tileKey: it.card, tileAt: at}, it.card, it.size);
   if (!view) return '';
   const key = `tt-${it.card}${preview ? '-pv' : ''}`;
   if (preview) return `<div class="card tt tt-${it.size} ${view.cls || ''}" style="${view.style || ''}" aria-hidden="true">${view.body}</div>`;
-  if (arranging) return `<div class="card tt tt-${it.size} ${view.cls || ''} wiggle" data-move="${esc(at)}" data-key="${esc(key)}-mv" style="${view.style || ''}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove ${esc(view.label)}">${icon('minus')}</span>${view.body}</div>`;
+  if (arranging) return `<div class="card tt tt-${it.size} ${view.cls || ''} wiggle" data-move="${esc(at)}"${spot} data-key="${esc(key)}-mv" style="${pos}${view.style || ''}"><span class="rm" data-act="tile-remove" data-v="${esc(at)}" role="button" aria-label="Remove ${esc(view.label)}">${icon('minus')}</span>${view.body}</div>`;
   const sec = `tiles:${at}`, cls = `card tt tt-${it.size} ${view.cls || ''}${came ? ' tt-came' : ''}`;
   // A light, fan, shade or switch: PG Dash's device tile, so a tap switches it, a slide dims it and a hold opens its own panel.
-  if (view.tile && c.open === 'toggle' || (view.tile && c.id === 'plain')) return `<div class="${cls}" role="button" tabindex="0" data-tile="${esc(it.card)}" data-sec="${esc(sec)}" data-key="${esc(key)}" style="${view.style || ''}" aria-label="${esc(view.label)}">${view.body}</div>`;
+  if (view.tile && c.open === 'toggle' || (view.tile && c.id === 'plain')) return `<div class="${cls}" role="button" tabindex="0" data-tile="${esc(it.card)}" data-sec="${esc(sec)}" data-key="${esc(key)}" style="${pos}${view.style || ''}" aria-label="${esc(view.label)}">${view.body}</div>`;
   const tap = tileTap(ctx, c, it.card);
-  return `<div class="${cls}" role="button" tabindex="0" ${tap} data-hold="${esc(it.card)}" data-sec="${esc(sec)}" data-key="${esc(key)}" style="${view.style || ''}" aria-label="${esc(view.label)}">${view.body}</div>`;
+  return `<div class="${cls}" role="button" tabindex="0" ${tap} data-hold="${esc(it.card)}" data-sec="${esc(sec)}" data-key="${esc(key)}" style="${pos}${view.style || ''}" aria-label="${esc(view.label)}">${view.body}</div>`;
 }
 
 /**
@@ -403,7 +554,14 @@ export function tileHtml(ctx, it, at, {came = false, preview = false} = {}) {
 function tileTap(ctx, c, id) {
   const e = ctx.m.entities[id];
   if (c.id === 'hacard') return '';   // its touches are the card's own
+  if (c.id === 'quickadd' || c.id === 'message') return 'data-act="tile-focus"';   // a tile with a text box: a tap puts the cursor in it, never moves away while typing
+  if (c.id === 'today') return `data-act="person" data-id="${esc(id.slice(6))}"`;
   if (c.id === 'weather') return `data-act="weather" data-id="${esc(ctx.weather?.entity?.id || '')}"`;
+  if (c.id === 'find') {   // rings (or stops) at a tap; with nothing to ring, the person's popup says why
+    const [, pid, svc] = id.split('~'), r = ctx.ringFor?.(pid, svc), d = svc || r?.pick?.service || '';
+    if (!r?.can || !r.ready || !r.pick) return `data-act="person" data-id="${esc(pid)}"`;
+    return r.phase === 'calling' ? 'aria-busy="true"' : `data-act="${r.phase === 'ringing' ? 'ring-stop' : 'ring-go'}" data-id="${esc(pid)}" data-v="${esc(d)}"`;
+  }
   if (c.id === 'lock') {
     const busy = e?.state === 'locking' || e?.state === 'unlocking', sure = !!e && e.available && !e.jammed && e.locked != null && !busy;
     return sure ? `data-act="${e.locked ? 'ask-unlock' : 'lock'}" data-id="${esc(id)}"` : `data-act="state-history" data-id="${esc(id)}"`;
@@ -434,18 +592,23 @@ export function renderTiles(ctx) {
   const waitingAll = [];
   const pages = screens.map((s, si) => {
     const live = s.items.filter(x => cardExists(x.card, ctx) || ctx.arrange === 'tiles');
-    const pairs = live.map(x => [x.card, x.size, !!x.keep]);
+    const pairs = live.map(x => [x.card, x.size, !!x.keep, x.at]);
     const shown = si === 0 && ctx.arrange !== 'tiles' ? shownTiles(pairs, alertIds, grid, smaller) : shownTiles(pairs, [], grid, smaller);
     if (si === 0) waitingAll.push(...shown.waiting);
     const idx = new Map(s.items.map((x, i) => [x.card, i]));
-    const html = shown.tiles.map(x => tileHtml({...fxCtx, screenName: s.name}, {card: x.id, size: x.size}, `${si}:${idx.has(x.id) ? idx.get(x.id) : -1}`, {came: x.came})).join('');
-    const rows = Math.max(grid.rows - 1, packTiles(shown.tiles.map(x => [x.id, x.size]), grid) || 1);
+    const html = shown.tiles.map(x => tileHtml({...fxCtx, screenName: s.name}, {card: x.id, size: x.size, at: x.at}, `${si}:${idx.has(x.id) ? idx.get(x.id) : -1}`, {came: x.came})).join('');
+    // While arranging, every row is there to drop on; otherwise an unused last row gives the others its height
+    const used = shown.tiles.reduce((n, x) => (x.at ? Math.max(n, x.at[1] + tileDims(x.size)[1]) : n), 0);
+    const rows = ctx.arrange === 'tiles' ? grid.rows : Math.max(grid.rows - 1, used || 1);
     return `<div class="tt-page" data-screen="${si}" data-key="ttp-${esc(s.id)}" style="--rows:${rows}"${ctx.arrange === 'tiles' ? ` data-section="tiles:${si}"` : ''} aria-label="${esc(s.name)}">${html || `<div class="tt-none">Press and hold here to add a card</div>`}</div>`;
   }).join('');
   const page = Math.min(ctx.tilePage || 0, screens.length - 1);
   const waits = waitingAll.map(id => al.find(a => a.card === id)).filter(Boolean);
   const pill = a => `<button class="tt-wait ${a.kind === 'done' ? 'ok' : ''}" data-act="tiles-open" data-id="${esc(a.card)}" data-key="tw-${esc(a.card)}">${icon(a.kind === 'done' ? 'check' : 'dooropen')}${esc(a.title)}</button>`;
-  const tabs = screens.length > 1 || waits.length ? `<div class="tt-tabs" role="tablist">${waits.map(pill).join('')}${screens.length > 1 ? screens.map((s, i) => `<button role="tab" data-act="tiles-screen" data-v="${i}" ${i === page ? 'aria-current="true" aria-selected="true"' : 'aria-selected="false"'} data-key="tt-tab-${esc(s.id)}">${esc(s.name)}</button>`).join('') : ''}</div>` : '';
+  // Settings → Home Page → Screen indicator (GitHub #36): the names, small dots, or nothing. Something waiting always shows its pill.
+  const ind = t.indicator, names = screens.length > 1 && ind !== 'none';
+  const tab = (s, i) => `<button role="tab" data-act="tiles-screen" data-v="${i}" ${i === page ? 'aria-current="true" aria-selected="true"' : 'aria-selected="false"'} data-key="tt-tab-${esc(s.id)}"${ind === 'dots' ? ` aria-label="${esc(s.name)}"` : ''}>${ind === 'dots' ? '<i></i>' : esc(s.name)}</button>`;
+  const tabs = names || waits.length ? `<div class="tt-tabs${ind === 'dots' ? ` dots${waits.length ? ' tall' : ''}` : ''}" role="tablist">${waits.map(pill).join('')}${names ? screens.map(tab).join('') : ''}</div>` : '';
   const dim = dimAxis(t.dim, screens.length);
   return `<div class="view tiles-home" data-key="tiles" data-dim="${dim}" data-tfx="${t.fx}" data-space="${t.space}" style="--cols:${grid.cols}"><div class="tt-pages" data-tt-pages data-page="${page}">${pages}</div>${tabs}</div>`;
 }
@@ -455,14 +618,17 @@ export function tileGroup(ctx, at) {
   const now = tilesNow(ctx), [si, i] = at.split(':').map(Number), s = now.screens[si], it = s?.items[i];
   if (!it) return '';
   const c = cardOf(it.card, ctx.m), sizes = cardSizes(c, it.card, ctx).split('');
+  const spots = placeTiles(s.items.map(x => [x.card, x.size, false, x.at]), now.grid), mine = spots[i], key = a => (a ? a[1] * 100 + a[0] : 1e4);
+  const first = !spots.some((a, k) => k !== i && key(a) < key(mine)), last = !spots.some((a, k) => k !== i && key(a) > key(mine));
   const row = (attrs, ic, label, sub = '') => `<button class="gn" ${attrs}><span class="st" style="background:var(--track)">${icon(ic)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
   if (ctx.p.locked) return '';
   const others = now.screens.map((x, k) => [x, k]).filter(([, k]) => k !== si);
   const e = ctx.m.entities[it.card], hist = e && stateKind(e) ? row(`data-act="state-history" data-id="${esc(it.card)}"`, 'clock', 'History', 'What it did, and when') : '';
   return `${hist ? `<div class="actions-list tt-menu">${hist}</div>` : ''}<div class="sect-t tt-grp">This tile</div><div class="actions-list tt-menu">
     ${sizes.length > 1 ? `<div class="gn gsw"><span class="st" style="background:var(--track)">${icon('apps')}</span><span class="gsw-t">Size</span><div class="seg">${sizes.map(z => `<button data-act="tile-size" data-v="${esc(at)}" data-z="${z}" aria-pressed="${z === it.size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div></div>` : ''}
-    <div class="gn gsw"><span class="st" style="background:var(--track)">${icon('grip')}</span><span class="gsw-t">Move</span><div class="seg"><button data-act="tile-move" data-v="${esc(at)}" data-by="-1" ${i ? '' : 'disabled'}>Earlier</button><button data-act="tile-move" data-v="${esc(at)}" data-by="1" ${i < s.items.length - 1 ? '' : 'disabled'}>Later</button>${others.map(([x, k]) => `<button data-act="tile-move" data-v="${esc(at)}" data-to="${k}">To ${esc(x.name)}</button>`).join('')}</div></div>
+    <div class="gn gsw"><span class="st" style="background:var(--track)">${icon('grip')}</span><span class="gsw-t">Move</span><div class="seg"><button data-act="tile-move" data-v="${esc(at)}" data-by="-1" ${first ? 'disabled' : ''}>Earlier</button><button data-act="tile-move" data-v="${esc(at)}" data-by="1" ${last ? 'disabled' : ''}>Later</button>${others.map(([x, k]) => `<button data-act="tile-move" data-v="${esc(at)}" data-to="${k}">To ${esc(x.name)}</button>`).join('')}</div></div>
     ${screenPicture(ctx, now, si, i)}
+    ${photoRows(ctx, it.card)}
     ${menuSwitch('tile-keep', 'check', 'Always show', 'Nothing that comes forward covers it', !!it.keep, `data-v="${esc(at)}"`)}
     ${row(`data-act="tile-arrange"`, 'grid', 'Arrange this screen', 'Drag the tiles into order')}
     ${row(`data-act="tile-remove" data-v="${esc(at)}"`, 'trash', 'Remove', `From ${s.name} · add it again any time`)}
@@ -470,11 +636,26 @@ export function tileGroup(ctx, at) {
   </div>`;
 }
 
-/** A small picture of a screen, with one tile marked. */
-export function screenPicture(ctx, now, si, mark = -1) {
+/**
+ * A small picture of a screen as it's drawn, its free places too, with one tile marked. With `pick` ({size, at}, Add a card), each free
+ * place is a button that chooses where the new card goes (GitHub #35), and the card's room is marked there.
+ */
+export function screenPicture(ctx, now, si, mark = -1, pick = null) {
   const s = now.screens[si];
   if (!s) return '';
-  return `<div class="tt-mini" style="--n:${now.grid.cols};--r:${now.grid.rows}" aria-hidden="true">${s.items.filter(x => cardExists(x.card, ctx)).map((x, k) => `<i class="tt-mini-${x.size}${k === mark ? ' me' : ''}">${icon(cardOf(x.card, ctx.m)?.icon || 'power')}</i>`).join('')}</div>`;
+  const {cols, rows} = now.grid, items = s.items.map((x, k) => [x, k]).filter(([x]) => cardExists(x.card, ctx));
+  const spots = placeTiles(items.map(([x]) => [x.card, x.size, false, x.at]), now.grid), full = new Set();
+  const cells = items.map(([x, k], n) => { const a = spots[n]; if (!a) return ''; const [w, h] = tileDims(x.size);
+    for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) full.add(`${a[0] + i},${a[1] + j}`);
+    return `<i class="${k === mark ? 'me' : ''}" style="${tilePos(a, x.size)}">${icon(cardOf(x.card, ctx.m)?.icon || 'power')}</i>`; }).join('');
+  let free = '';
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    if (full.has(`${x},${y}`)) continue;
+    const spot = `grid-area:${y + 1}/${x + 1}`;
+    free += pick ? `<button class="tt-mini-free" style="${spot}" data-act="tile-add-cell" data-v="${x},${y}" aria-label="Put it here: column ${x + 1}, row ${y + 1}"></button>` : `<b class="tt-mini-free" style="${spot}"></b>`;
+  }
+  const mine = pick?.at ? `<i class="me new" style="${tilePos(pick.at, pick.size)}">${icon('plus')}</i>` : '';
+  return `<div class="tt-mini" style="--n:${cols};--r:${rows}"${pick ? '' : ' aria-hidden="true"'}>${free}${cells}${mine}</div>`;
 }
 
 /** The alarms coming up around the house (3.0): every phone and display with one set, soonest first; this display's own says so. */
@@ -543,10 +724,18 @@ export function tileCardSheet(ctx, s) {
     people: row('data-act="tiles-open" data-id="people"', 'people', 'Everyone', 'Where they are'),
     timers: row('data-act="timer-open"', 'clock', 'Start a timer', ''),
     hacard: ctx.p.locked ? '' : haMenuRows(s.id, row),
+    roomclimate: row(`data-act="tiles-open" data-id="${esc(s.id)}"`, 'clock', 'History', 'Each reading over time') + row(`data-act="open-room" data-room="${esc(s.id.slice(RR.length))}"`, 'sofa', 'Open the room', ''),
     appliance: (a => (a?.status ? row(`data-act="state-history" data-id="${esc(a.status)}"`, 'clock', 'History', 'Its cycles, and when') + row(`data-act="more" data-id="${esc(a.status)}"`, 'settings', 'More settings', 'Home Assistant') : ''))((ctx.m.laundry || []).find(a => `wash.${a.id}` === s.id)),
   }[c?.id] || '';
-  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(c?.icon || 'grid')}</span><div><h2>${esc(c?.id === 'hacard' ? cardName(ctx, s.id) : c?.name || 'Card')}</h2><span>${c?.id === 'hacard' ? 'Home Assistant card on Home' : 'Card on Home'}</span></div>${close}</div>
-    ${own ? `<div class="actions-list">${own}</div>` : ''}${c?.id === 'clock' && !ctx.p.locked ? `<div class="sect-t">Its look</div><div class="tt-clk-set">${clockTileRows(ctx)}</div>` : ''}`;
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon(c?.icon || 'grid')}</span><div><h2>${esc(c?.id === 'hacard' ? cardName(ctx, s.id) : c?.id === 'roomclimate' ? tlName(ctx, s.id, ctx.m.rooms[s.id.slice(RR.length)]?.name || 'Room') : c?.name || 'Card')}</h2><span>${c?.id === 'hacard' ? 'Home Assistant card on Home' : c?.id === 'roomclimate' ? 'Room climate on Home' : 'Card on Home'}</span></div>${close}</div>
+    ${own ? `<div class="actions-list">${own}</div>` : ''}${c?.id === 'clock' && !ctx.p.locked ? `<div class="sect-t">Its look</div><div class="tt-clk-set">${clockTileRows(ctx)}</div>` : ''}${c?.id === 'roomclimate' && !ctx.p.locked ? rrSwitches(ctx, s.id.slice(RR.length)) : ''}`;
+}
+
+/** Room climate's hold menu (item 109): a switch for each of the room's readings, shown or hidden on this display. */
+function rrSwitches(ctx, rid) {
+  const all = roomReadings(ctx.m, rid), shown = new Set(roomReadings(ctx.m, rid, ctx.p).map(x => x.key));
+  const ic = x => (x.kind === 'humidity' ? 'droplet' : x.kind === 'temperature' ? 'thermo' : 'gauge');
+  return all.length ? `<div class="sect-t">Readings</div><div class="actions-list">${all.map(x => menuSwitch('rr-show', ic(x), x.name, x.text, shown.has(x.key), `data-room="${esc(rid)}" data-id="${esc(x.key)}"`)).join('')}</div>` : '';
 }
 
 /** Puts the This tile group into a menu's popup, above the ID line at its foot (or at its end). */
@@ -576,7 +765,7 @@ export function tileAddSheet(ctx, s) {
 export function tileAddList(ctx, s, now = tilesNow(ctx)) {
   const groups = s.change ? addChoices(ctx) : withHaNew(addChoices(ctx)), seen = now.t.seen, q = (s.q || '').trim().toLowerCase();
   const here = new Set((now.screens[s.to ?? s.screen ?? 0]?.items || []).map(x => x.card));
-  const pick = x => `<button class="pick${here.has(x.id) ? ' on' : ''}" ${here.has(x.id) ? 'disabled aria-disabled="true"' : `data-act="${x.id === 'ha~new' ? 'hacard-new' : s.change ? 'tile-change-do' : 'tile-add-card'}" data-id="${esc(x.id)}"`}><span class="ic">${icon(x.icon)}</span><span><b>${esc(x.name)}</b><small>${esc(here.has(x.id) ? 'Already on this screen' : x.sub || '')}</small></span></button>`;
+  const pick = x => `<button class="pick${here.has(x.id) ? ' on' : ''}" ${here.has(x.id) ? 'disabled aria-disabled="true"' : `data-act="${x.id === 'ha~new' ? 'hacard-new' : s.change ? 'tile-change-do' : 'tile-add-card'}" data-id="${esc(x.id)}"`}><span class="ic">${icon(x.icon)}</span><span><b>${esc(x.name)}</b><small>${esc(here.has(x.id) ? 'Already on this screen' : x.sub || '')}</small>${rowId(ctx.states?.[x.id] ? x.id : '', ctx.p.showIds)}</span></button>`;
   if (q) {
     // By name, room or entity ID (3.1.0): `cover.` lists the covers, `open_outer` finds script.open_outer_door; every word must match.
     const words = q.split(/\s+/), hay = x => `${x.name} ${x.sub || ''} ${x.id}`.toLowerCase();
@@ -589,10 +778,26 @@ export function tileAddList(ctx, s, now = tilesNow(ctx)) {
     <div class="actions-list" style="margin-top:16px"><button class="gn" data-act="tile-arrange"><span class="st" style="background:var(--track)">${icon('grid')}</span>Adjust layout<span></span></button><button class="gn" data-act="set-open" data-v="home"><span class="st" style="background:var(--track)">${icon('settings')}</span>Home Page settings<span></span></button></div>`;
 }
 
+/** The place a card of this size takes to cover the free place tapped (`cell`): there if it fits, else up or left of it, else null. */
+export function cellAt(tiles, id, size, grid, cell) {
+  if (!cell) return null;
+  const [w, h] = tileDims(size);
+  for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) {
+    const at = [cell[0] - dx, cell[1] - dy];
+    if (at[0] >= 0 && at[1] >= 0 && tileFits(tiles, id, size, grid, null, at)) return at;
+  }
+  return null;
+}
+
 function tilePlaceSheet(ctx, s, now, close) {
   const c = cardOf(s.card, ctx.m), sizes = cardSizes(c, s.card, ctx).split(''), size = sizes.includes(s.size) ? s.size : c.id === 'hacard' ? 'l' : sizes[0];
-  const to = s.to ?? s.screen ?? 0, scr = now.screens[to], tiles = (scr?.items || []).filter(x => cardExists(x.card, ctx)).map(x => [x.card, x.size, !!x.keep]);
+  const to = s.to ?? s.screen ?? 0, scr = now.screens[to], tiles = (scr?.items || []).filter(x => cardExists(x.card, ctx)).map(x => [x.card, x.size, !!x.keep, x.at]);
+  const at = scr ? cellAt(tiles, s.card, size, now.grid, s.at) : null;
   const fits = scr ? tileFits(tiles, s.card, size, now.grid) : true, swap = fits ? null : s.swap ?? suggestSwap(tiles, s.card, size, now.grid);
+  // GitHub #35: what does fit, when this size doesn't
+  const dimsOf = z => tileDims(z).join('×'), room = scr && !fits ? sizes.filter(z => z !== size && tileFits(tiles, s.card, z, now.grid)) : [];
+  const roomFor = scr && !fits ? ['l', 'w', 's'].find(z => tileFits(tiles, s.card, z, now.grid)) : null;
+  const needs = scr && !fits ? `<p class="hint">A ${TILE_SIZE_NAMES[size].toLowerCase()} tile needs ${dimsOf(size)}; ${roomFor ? `the most room free on ${esc(scr.name)} is ${dimsOf(roomFor)}` : `${esc(scr.name)} has no free place`}.${room.length ? '' : ' Replace a tile, or choose another screen.'}</p>${room.length ? `<div class="seg">${room.map(z => `<button data-act="tile-add-size" data-v="${z}">Add it ${TILE_SIZE_NAMES[z].toLowerCase()}</button>`).join('')}</div>` : ''}` : '';
   const name = addChoices(ctx).flatMap(g => g.cards).find(x => x.id === s.card)?.name || c.name;
   const isCam = c.id === 'camera', live = isCam && (ctx.p.liveCameras || []).includes(s.card);
   const verb = !scr ? `Add to a new screen` : fits ? `Add to ${scr.name}` : swap != null ? `Replace ${cardName(ctx, tiles[swap][0])}` : '';
@@ -602,11 +807,11 @@ function tilePlaceSheet(ctx, s, now, close) {
       ${sizes.length > 1 ? `<div class="sect-t">Size</div><div class="seg">${sizes.map(z => `<button data-act="tile-add-size" data-v="${z}" aria-pressed="${z === size}">${TILE_SIZE_NAMES[z]}</button>`).join('')}</div>` : ''}
       <div class="sect-t">Screen</div><div class="seg">${now.screens.map((x, k) => `<button data-act="tile-add-to" data-v="${k}" aria-pressed="${k === to}">${esc(x.name)}</button>`).join('')}${now.screens.length < 5 ? `<button data-act="tile-add-to" data-v="new" aria-pressed="${!scr}">New screen</button>` : ''}</div>
       ${isCam ? `<div class="sect-t">Picture</div><div class="seg"><button data-act="tile-add-live" data-v="1" aria-pressed="${live}">Live</button><button data-act="tile-add-live" data-v="0" aria-pressed="${!live}">Snapshot</button></div>` : ''}
-      ${scr && !fits ? (swap != null ? `<div class="sect-t">${esc(scr.name)} is full</div><div class="seg">${tiles.map((x, k) => [x, k]).filter(([x, k]) => tileFits(tiles, s.card, size, now.grid, k) && !x[2] || k === swap).map(([x, k]) => `<button data-act="tile-add-swap" data-v="${k}" aria-pressed="${k === swap}">${esc(cardName(ctx, x[0]))}</button>`).join('')}</div>`
-        : `<p class="hint">No ${TILE_SIZE_NAMES[size].toLowerCase()} place is free on ${esc(scr.name)}. Try another size or screen.</p>`) : ''}
-      ${screenPicture(ctx, now, to)}
+      ${needs}${scr && !fits ? (swap != null ? `<div class="sect-t">Or replace</div><div class="seg">${tiles.map((x, k) => [x, k]).filter(([x, k]) => tileFits(tiles, s.card, size, now.grid, k) && !x[2] || k === swap).map(([x, k]) => `<button data-act="tile-add-swap" data-v="${k}" aria-pressed="${k === swap}">${esc(cardName(ctx, x[0]))}</button>`).join('')}</div>`
+        : '') : ''}
+      ${scr ? `${fits ? `<div class="sect-t">Place</div><p class="hint">${at ? 'Where it goes · tap another free place to move it' : 'The first free place · or tap a free place to choose'}</p>` : ''}${screenPicture(ctx, now, to, -1, fits ? {size, at} : null)}` : ''}
     </div></div>
-    <div class="sheet-actions"><button class="btn primary" ${verb ? `data-act="tile-add-do" data-z="${size}"${swap != null ? ` data-swap="${swap}"` : ''}` : 'disabled'}>${icon('plus')}${esc(verb || 'No room here')}</button></div>`;
+    <div class="sheet-actions"><button class="btn primary" ${verb ? `data-act="tile-add-do" data-z="${size}"${swap != null ? ` data-swap="${swap}"` : ''}${at && fits ? ` data-at="${at.join(',')}"` : ''}` : 'disabled'}>${icon('plus')}${esc(verb || 'No room here')}</button></div>`;
 }
 
 /** A card's name on this display. */
@@ -626,7 +831,7 @@ export function helperText(ctx, e) {
   if (e.num != null) return String(e.num);
   if (e.domain === 'input_datetime' && e.value) {
     const [d, t] = e.hasDate ? e.value.split(' ') : [null, e.value], [y, mo, da] = (d || '').split('-').map(Number), [h, mi] = (t || '').split(':').map(Number);
-    const day = d && y ? usDate(new Date(y, mo - 1, da), {month: 'short', day: 'numeric'}) : '';
+    const day = d && y ? usDate(zDate(y, mo - 1, da), {month: 'short', day: 'numeric'}) : '';
     const time = e.hasTime && t ? (ctx.use24 ? `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}` : `${h % 12 || 12}:${String(mi).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`) : '';
     return [day, time].filter(Boolean).join(', ') || e.value;
   }
@@ -639,7 +844,7 @@ export function tilePopSheet(ctx, s, extra = {}) {
   const li = (attrs, ic, t, sub, end = '') => `<div class="tt-li2" ${attrs}><span class="st">${ic}</span><div><b>${esc(t)}</b><small>${esc(sub)}</small></div>${end}</div>`;
   const {m} = ctx, id = s.id;
   if (id === 'lights-on') {
-    const on = Object.values(m.entities).filter(e => e.kind === 'light' && e.on && !e.members).sort((a, b) => a.fullName.localeCompare(b.fullName));
+    const on = lightsOn(m, ctx.p).sort((a, b) => a.fullName.localeCompare(b.fullName));
     return `${head('bulb', 'Lights on', on.length ? `${on.length} on` : 'All off')}${on.length ? `<div class="sheet-actions" style="justify-content:flex-start;margin:0 0 14px"><button class="btn primary" data-act="house-off">${icon('power')}All off</button></div>` : ''}
       <div class="tt-list">${on.map(e => `<button class="gn" data-act="toggle" data-id="${esc(e.id)}"><span class="st" style="background:rgba(${glowOf(e)},.3);color:rgb(${glowOf(e)})">${entityIcon(e, false)}</span>${esc(e.fullName || e.name)}<span>${e.dimmable ? `${e.brightness || 100}%` : 'On'}</span></button>`).join('') || '<p class="hint">Every light is off.</p>'}</div>`;
   }
@@ -654,7 +859,7 @@ export function tilePopSheet(ctx, s, extra = {}) {
   }
   if (id === 'agenda') {
     const evs = (ctx.events || []).filter(e => e.end > ctx.now).slice(0, 20);
-    return `${head('calendar', 'Up next', `${evs.length} event${evs.length === 1 ? '' : 's'}`)}<div class="tt-list">${evs.map(e => li(`data-act="cal-event" data-v="${esc(e.key)}" role="button" tabindex="0" style="--c:${esc(e.color)}"`, '<i class="tt-evbar"></i>', e.title, `${whenText(e, ctx.now, ctx.use24)}${e.where ? ` · ${e.where}` : ''}`)).join('') || '<p class="hint">Nothing on the calendar this week.</p>'}</div>`;
+    return `${head('calendar', 'Up next', `${evs.length} event${evs.length === 1 ? '' : 's'}`)}<div class="tt-list">${evs.map(e => li(`data-act="cal-event" data-v="${esc(e.key)}" role="button" tabindex="0" style="--c:${esc(e.color)}"`, '<i class="tt-evbar"></i>', e.title, `${whenText(e, ctx.now, ctx.use24, ctx.p.upNextDate)}${e.where ? ` · ${e.where}` : ''}`)).join('') || '<p class="hint">Nothing on the calendar this week.</p>'}</div>`;
   }
   if (id === 'people') return `${head('people', 'Family', `${m.people.filter(x => x.home).length} of ${m.people.length} home`)}<div class="tt-list">${m.people.map(x => `<button class="tt-li2" data-act="person" data-id="${esc(x.id)}">${avatar(x, ctx.hassUrl)}<div><b>${esc(x.name)}</b><small>${esc(x.label)}${x.battery != null ? ` · phone ${tlR(x.battery)}%` : ''}</small></div></button>`).join('')}</div>`;
   if (id === 'sc') return `${head('grid', 'Shortcuts', `${ctx.p.shortcuts.length}`)}<div class="tt-scg big">${ctx.p.shortcuts.map(x => shortcutButton(shortcutItem(m, x), {...ctx, arrange: null})).join('')}</div>`;
@@ -729,12 +934,15 @@ export function tilesSettings(ctx) {
     <div class="set-row"><div><b>Tile size</b><span>${({large: 'Large · the fewest, biggest tiles, readable from across the room', standard: 'Standard', compact: 'Compact · the most tiles, for a screen you stand close to'})[t.space]} · ${now.grid.cols} × ${now.grid.rows} here</span></div>${tlSeg('space', t.space, [['large', 'Large'], ['standard', 'Standard'], ['compact', 'Compact']])}</div>
     <div class="set-row"><div><b>Add a card</b><span>Or press and hold any empty space on Home</span></div><button class="chip" data-act="tile-add" data-v="0">${icon('plus')}Add a card</button></div>
     <div class="set-row"><div><b>Start from</b><span>Replaces this size’s screens with a starting point built from the house</span></div><div class="seg"><button data-act="tiles-start" data-v="one">One screen</button><button data-act="tiles-start" data-v="three">Three screens</button></div></div>
+    <div class="set-row"><div><b>Room photos</b><span>${t.roomPhoto === 'photo' ? 'Photo: rooms, thermostats and room readings show their room’s picture from Home Assistant’s area settings · rooms without one stay plain' : 'Plain · or rooms, thermostats and room readings with their room’s picture from Home Assistant'}</span></div>${tlSeg('roomPhoto', t.roomPhoto, [['plain', 'Plain'], ['photo', 'Photo']])}</div>
+    ${t.roomPhoto === 'photo' ? `<div class="set-row inline sub-row"><div><b>Gray when the lights are off</b><span>${p.roomsGray ? 'A room’s picture is in gray while all its lights are off · on the Rooms page too' : 'Off · every picture in color · on the Rooms page too'}</span></div><button class="set-switch" data-act="set" data-k="roomsGray" data-v="${!p.roomsGray}" role="switch" aria-checked="${p.roomsGray}" aria-label="Gray when the lights are off"><span class="switch ${p.roomsGray ? 'on' : ''}"><i></i></span></button></div>` : ''}
     <div class="set-row"><div><b>Tile effects</b><span>${t.fx === 'full' ? 'Color, and movement where something is happening' : t.fx === 'calm' ? 'Color only' : 'Plain tiles'}</span></div>${tlSeg('fx', t.fx, [['full', 'Full'], ['calm', 'Calm'], ['off', 'Off']])}</div>
     <div class="set-row"><div><b>Slide to dim</b><span>${t.dim === 'auto' ? 'Up and down once there’s more than one screen' : t.dim === 'up' ? 'Up and down; sideways changes screens' : 'Sideways, as everywhere in PG Dash'}</span></div>${tlSeg('dim', t.dim, [['side', 'Sideways'], ['up', 'Up and down'], ['auto', 'Automatic']])}</div>
     ${clockTileRows(ctx)}
     ${tlToggle('urgent', t.urgent, 'Bring urgent things forward', 'An open door or window comes forward on the first screen, in amber')}
     ${tlToggle('finished', t.finished, 'Bring finished things forward', 'A finished washer, dryer or timer comes forward in green until Got it')}
     <div class="set-row"><div><b>Screens</b><span>${now.screens.length} of 5${now.own ? '' : ' · a starting point until you change it'}</span></div>${now.screens.length < 5 ? `<button class="chip" data-act="tiles-screen-add">${icon('plus')}Add a screen</button>` : ''}</div>
+    ${now.screens.length > 1 ? `<div class="set-row"><div><b>Screen indicator</b><span>${({labels: 'The screens’ names under the tiles', dots: 'Small dots: tap one, or swipe · the tiles get the room', none: 'Nothing: swipe between screens · the tiles get the room'})[t.indicator]}</span></div>${tlSeg('indicator', t.indicator, [['labels', 'Labels'], ['dots', 'Dots'], ['none', 'None']])}</div>` : ''}
     <div class="tt-scrs">${screens}</div>`;
 }
 

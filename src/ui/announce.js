@@ -2,11 +2,12 @@
 // Its popups: Choose speakers (and Save as a set). Settings → Announcements is annSettings(). Logic in src/core/announce.js; the calls
 // to HA-nnounce in src/index.js. `ctx.ann` is the page's state: {status, info, error, rec, busy, result, text, volume, chime}.
 import {icon} from './icons.js';
-import {esc, menuIdLine} from './html.js';
+import {esc, menuIdLine, menuSwitch} from './html.js';
 import {closeX} from './sheets.js';
 import {itemBits, sectionAttr} from './arrange.js';
+import {roomTile, roomIcon} from './rooms.js';
 import {arranged} from '../core/arrange.js';
-import {ANN_HACS, ANN_REPO, ANN_TEXT_MAX, MIC_WHY, choiceTargets, annQuietLine, annSection, speakerAreas, speakerLabel, cleanVoice, voiceSpot, voiceWord} from '../core/announce.js';
+import {ANN_HACS, ANN_REPO, ANN_TEXT_MAX, MIC_WHY, choiceTargets, annQuietLine, annSection, speakerAreas, speakerLabel, cleanVoice, voiceSpot, voiceWord, ANN_CLEAR_CHOICES, annClearLabel} from '../core/announce.js';
 
 const annChimeName = c => ({none: 'No chime', ding_dong: 'Ding dong', soft: 'Soft', three_tone: '3 tones', custom: 'Your own'}[c] || c.replace(/_/g, ' '));
 const annMmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -60,6 +61,29 @@ function annToCompact(ctx, choice, sets, t, info) {
     ${sv.row}${note}</div>`;
 }
 
+/** Devices or Rooms (3.7.1): how the speakers are offered, kept per display (profile `annView`). */
+const annViewSeg = (p, act = 'ann-view') => `<div class="seg ann-view" role="tablist">${[['devices', 'Devices'], ['rooms', 'Rooms']].map(([v, t]) => `<button data-act="${act}" data-v="${v}" role="tab" aria-pressed="${(p.annView || 'devices') === v}">${t}</button>`).join('')}</div>`;
+
+/**
+ * The Rooms view (3.7.1): a tile for each room with speakers, at the Rooms page's tile size (Settings → Rooms → Room tiles) and with
+ * its photo when that's Photos; a tap ticks every speaker in it that answers, or unticks them once all are. `act`: ann-room on the
+ * page, ann-tick-room in Choose speakers. Speakers with no area share a plain tile.
+ */
+export function annRoomTiles(ctx, speakers, on, act = 'ann-room') {
+  const {m, p, hassUrl = u => u} = ctx, avail = new Set(speakers.filter(s => s.available).map(s => s.id));
+  const tiles = speakerAreas(speakers).map(ar => {
+    const real = ar.id && m?.rooms?.[ar.id], R = real || {id: ar.id, name: ar.name}, can = ar.ids.filter(id => avail.has(id));
+    const all = can.length > 0 && can.every(id => on.has(id)), some = !all && can.some(id => on.has(id)), n = ar.ids.length;
+    const tile = real ? roomTile(p, R) : p.roomTiles === 'large' ? 'large' : 'short';
+    const bg = tile === 'photo' ? `<span class="rc-ph" style="background-image:url('${esc(hassUrl(R.picture))}')"></span>` : '';
+    const say = `${some ? `${can.filter(id => on.has(id)).length} of ${n}` : n} speaker${n === 1 ? '' : 's'}`;
+    return `<button class="rc ann-rc${all ? ' lit sel' : ''}${tile === 'large' ? '' : ` ${tile}`}" data-act="${act}" data-v="${esc(ar.id)}" role="checkbox" aria-checked="${all ? 'true' : some ? 'mixed' : 'false'}" ${can.length ? '' : 'disabled'} data-key="ann-rc-${esc(ar.id || 'none')}">
+      ${bg}<span class="row">${tile === 'photo' ? '<span></span>' : `<span class="ric">${icon(roomIcon(R.name))}</span>`}<span class="ann-box">${all ? icon('check') : some ? icon('minus') : ''}</span></span>
+      <b>${esc(R.name)}</b><small class="rc-line">${esc(can.length ? say : 'Not answering')}</small></button>`;
+  }).join('');
+  return tiles ? `<div class="rooms ann-rooms" data-tiles="${esc(p.roomTiles || 'large')}"${p.roomsGray ? ' data-gray' : ''}>${tiles}</div>` : '';
+}
+
 /**
  * Who hears it: every speaker HA-nnounce offers, under its room, each one ticked on its own (a room is only a heading: tapping it
  * never picks the whole room). Saved groups sit on top and tick their speakers; Save group names the ones ticked now; Clear all.
@@ -81,7 +105,7 @@ function annToCard(ctx, choice, sets, t, info) {
   // Save group sits beside Clear all in the heading; naming the group opens right under it (3.0.0).
   const saveBtn = sv.btn, nameRow = sv.row;
   return `<section class="card ann-to" data-key="ann-to"><div class="card-h"><h3>To</h3><span class="sub">${t.ids.length ? `${t.ids.length} chosen` : 'Tap the speakers to send to'}</span><span class="end ann-hbtns">${saveBtn}${t.ids.length ? `<button class="chip" data-act="ann-clear">${icon('x')}Clear all</button>` : ''}</span></div>
-    ${nameRow}${groups}<div class="ann-list">${rows || '<div class="empty">HA-nnounce offers no speakers. Choose which ones it may use in its options in Home Assistant.</div>'}</div>${note}</section>`;
+    ${nameRow}${groups}${info.speakers.length ? annViewSeg(ctx.p) : ''}${ctx.p.annView === 'rooms' && info.speakers.length ? annRoomTiles(ctx, info.speakers, on) : `<div class="ann-list">${rows || '<div class="empty">HA-nnounce offers no speakers. Choose which ones it may use in its options in Home Assistant.</div>'}</div>`}${note}</section>`;
 }
 
 /** The talk button or the text box, the message's options and what happened. */
@@ -142,7 +166,9 @@ export function annGroupSheet(ctx, s) {
     <p class="hint">For every display in the house.</p>`;
   if (ctx.p.locked) return `${head}<p class="hint">${icon('lock')} Interface lock is on, so this can’t be renamed, moved or deleted. Turn it off in Settings.</p>`;
   const row = (act, i, label, sub, attrs = '') => `<button class="gn" data-act="${act}" ${attrs}><span class="st" style="background:var(--track)">${icon(i)}</span>${esc(label)}<span>${esc(sub)}</span></button>`;
+  const def = ctx.p.announceDefault === g.id, mins = ctx.p.announceClear;
   return `${head}<div class="actions-list">
+    ${menuSwitch('ann-default', 'check', 'Default group', mins ? `This display ticks it again after ${annClearLabel(mins)} untouched` : 'Used once Start fresh is on in Settings → Announcements', def, `data-id="${esc(g.id)}"`)}
     ${row('ann-set-edit', 'speaker', 'Edit speakers', `${g.ids.length === 1 ? '1 speaker' : `${g.ids.length} speakers`} · every display`, `data-id="${esc(g.id)}"`)}
     ${row('ann-grp-ren', 'pencil', 'Rename', 'Every display', `data-id="${esc(g.id)}"`)}
     ${ctx.annSets.length > 1 ? row('move', 'grip', 'Reorder', 'In the groups · every display', 'data-sec="ann-groups"') : ''}
@@ -176,7 +202,8 @@ export function annPickSheet(ctx, s) {
   const chosen = new Set(s.ids || []), q = (s.q || '').trim().toLowerCase(), moving = ctx.arrange?.startsWith('ann:');
   return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('speaker')}</span><div><h2>${s.edit || s.create ? 'Speaker group' : 'Choose speakers'}</h2><span><b>${chosen.size}</b> chosen</span></div><span class="end">${closeX}</span></div>
     ${moving ? `<p class="hint ann-moving">${icon('grip')} Drag a speaker by its handle to move it within its room.</p>` : `<label class="search">${icon('search')}<input data-ann-search type="search" placeholder="Search speakers" value="${esc(s.q || '')}"></label>`}
-    <div class="ann-list" data-ann-list>${annPickList(info.speakers, chosen, q, ctx)}</div>
+    ${moving || !info.speakers.length ? '' : annViewSeg(ctx.p)}
+    ${!moving && ctx.p.annView === 'rooms' && !q ? annRoomTiles(ctx, info.speakers, chosen, 'ann-tick-room') : `<div class="ann-list" data-ann-list>${annPickList(info.speakers, chosen, q, ctx)}</div>`}
     ${moving ? '<div class="rename ann-save"><button class="btn primary" data-act="arrange-done" style="flex:1;justify-content:center">Done</button></div>' : `<div class="rename ann-save">${s.forAlarm ? '<span class="hint" style="flex:1">The alarm is read out on these, with HA-nnounce’s chime.</span>' : `<input class="field" data-ann-setname value="${esc(s.name || '')}" maxlength="40" placeholder="${s.edit || s.create ? 'Name: Upstairs' : 'Save as a group (optional): Upstairs'}" autocomplete="off">`}
       ${s.edit ? `<button class="btn" data-act="ann-set-del" data-id="${esc(s.edit)}">${icon('trash')}Delete</button>` : ''}
       <button class="btn primary" data-act="ann-pick-done" ${chosen.size ? '' : 'disabled'}>${s.edit || s.create ? 'Save group' : s.forAlarm ? 'Done' : 'Use these'}</button></div>`}
@@ -252,10 +279,14 @@ export function annSettings(ctx, {setCard, pageCard, setRow}) {
   const mode = `<div class="set-row"><div><b>Start with</b><span>${can === 'voice' ? 'Which one the page opens in' : 'Voice comes back where the microphone works'}</span></div>
     <div class="seg"><button data-act="set" data-k="announceMode" data-v="voice" aria-pressed="${p.announceMode !== 'text'}">Voice</button><button data-act="set" data-k="announceMode" data-v="text" aria-pressed="${p.announceMode === 'text'}">Text</button></div></div>`;
   const vrow = `<div class="set-row inline"><div><b>Voice for typed messages</b><span>${esc(voiceWord(p.announceVoice))} · kept on this display until changed here</span></div><button class="chip" data-act="ann-voice" ${info?.tts ? '' : 'disabled'}>${icon('megaphone')}Change</button></div>`;
-  const here = setCard('On this display', `${setRow('Can send', `${annCanWord(can)} · ${why}`)}${mode}${vrow}`, {key: 'ann-here'});
-  const sets = ctx.annSets || [];
+  const sets = ctx.annSets || [], defG = sets.find(g => g.id === p.announceDefault), mins = p.announceClear;
+  // Start fresh (3.3.0): the ticked speakers clear, or go back to the default group, once the display is left alone.
+  const fresh = `<div class="set-row"><div><b>Start fresh</b><span>${mins ? `After ${annClearLabel(mins)} without a tap, ${defG ? `the speakers go back to ${esc(defG.name)}` : 'the ticked speakers and a typed message clear'}` : 'The ticked speakers stay until changed'}</span></div>
+    <div class="seg">${ANN_CLEAR_CHOICES.map(v => `<button data-act="set" data-k="announceClear" data-v="${v}" aria-pressed="${mins === v}">${annClearLabel(v)}</button>`).join('')}</div></div>
+    <div class="set-row inline"><div><b>Default group</b><span>${defG ? `${esc(defG.name)} · ticked again each time it starts fresh` : sets.length ? 'None · hold a group on the page and choose Default group' : 'None · save a speaker group first, then hold it on the page'}</span></div>${defG ? `<button class="chip" data-act="ann-default" data-id="${esc(defG.id)}">${icon('trash')}Remove</button>` : ''}</div>`;
+  const here = setCard('On this display', `${setRow('Can send', `${annCanWord(can)} · ${why}`)}${mode}${vrow}${fresh}`, {key: 'ann-here'});
   const setList = setCard('Speaker groups', `<p class="set-note">Named groups of speakers, shown on top of the page: a tap ticks their speakers. For every display in the house. Save one on the page with <b>Save group</b>, or here.</p>
-    ${sets.map(s => `<div class="set-row inline"><div><b>${esc(s.name)}</b><span>${s.ids.length === 1 ? '1 speaker' : `${s.ids.length} speakers`}</span></div><button class="chip" data-act="ann-set-edit" data-id="${esc(s.id)}">${icon('pencil')}Change</button></div>`).join('')}
+    ${sets.map(s => `<div class="set-row inline"><div><b>${esc(s.name)}</b><span>${s.ids.length === 1 ? '1 speaker' : `${s.ids.length} speakers`}${s.id === p.announceDefault ? ' · default on this display' : ''}</span></div><button class="chip" data-act="ann-set-edit" data-id="${esc(s.id)}">${icon('pencil')}Change</button></div>`).join('')}
     <div class="set-row inline"><div><b>New group</b><span>Choose speakers and give them a name</span></div><button class="chip" data-act="ann-set-edit" ${info ? '' : 'disabled'}>${icon('plus')}New group</button></div>`, {key: 'ann-sets'});
   let theirs;
   if (info) {
@@ -344,7 +375,10 @@ export const ANNOUNCE_CSS = `
 .pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-vol{width:100%;margin-inline:auto;padding-left:30px;box-sizing:border-box}.pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-vol b{min-width:48px;text-align:left}   /* the number's width matched on the icon's side, so the bar sits in the middle */
 .pg:is([data-layout=wide],[data-layout=portrait]) .ann-talkcard .ann-text{width:100%;text-align:left}
 .pg[data-layout=wide] .ann{align-items:stretch}
-.pg[data-layout=wide] .ann-talkcard{min-height:calc(100vh - 96px);justify-content:space-evenly}
+.pg[data-layout=wide] .ann-talkcard{min-height:min(calc(100vh - 96px),100%);justify-content:space-evenly}
+/* GitHub #29: on a short window the talk card scrolls inside itself (Wide), or the page scrolls (the other layouts), so Voice stays reachable. */
+.pg[data-layout=wide] .ann>.ann-talkcard{max-height:100%;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.pg:not([data-layout=wide]) #view>.view[data-key=announce]{overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
 .ann-mode{align-self:center}
 .ann-mode button .i{width:16px;height:16px;margin-right:6px;vertical-align:-3px}
 .ann-voice{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 0}

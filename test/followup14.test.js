@@ -43,19 +43,19 @@ test('the overview opens every section; on a wide screen the list stays beside t
 
 test('every setting has its place', () => {
   const HOMES = {
-    device: ['data-set="name"', 'data-set="room"', 'data-set="person"', 'data-set="deviceSize"', 'data-act="device-edit"', 'data-k="unitTemp"', 'data-k="timeFormat"', 'data-k="unitMeasure"', 'data-k="locked"', 'data-k="showIds"'],
+    device: ['data-set="name"', 'data-set="room"', 'data-set="person"', 'data-set="deviceSize"', 'data-act="device-edit"', 'data-k="unitTemp"', 'data-k="timeFormat"', 'data-k="timeZone"', 'data-k="unitMeasure"', 'data-k="locked"', 'data-k="showIds"'],
     navigation: ['data-k="hideSidebar"', 'data-k="layout"', 'data-k="navScroll"', 'data-act="toggle-page" data-v="rooms"', 'data-act="toggle-page" data-v="alerts"', 'data-k="dock"', 'data-k="dockWide"', 'data-set="defaultPage"', 'data-k="idleHome"', 'data-set="pageHelper"', 'data-act="pg-change"'],
     look: ['data-k="skin"', 'data-k="animations"', 'data-k="theme"', 'data-k="accent"', 'data-k="tint"', 'data-k="accentSliders"', 'data-act="th-preview"', 'data-act="th-group"', 'data-act="sched-on"', 'data-act="sched-add"', 'data-act="bday-add"', 'data-act="bday-preview"', 'data-act="bday-set"'],
     clock: ['data-act="saver" data-op="kind"', ...['idle', 'date', 'weather', 'events', 'tapClose', 'dim', 'shift', 'face'].map(k => `data-act="clock-set" data-k="${k}"`), 'clock-actions', 'data-saver-rule="0:from"', 'data-saver-rule="0:to"', 'data-saver-rule="0:kind"', 'data-op="add"'],
     hidden: ['data-act="unhide-item"', 'data-act="unhide"'],
     home: ['data-key="home-style"', 'data-k="statusCard"', 'data-k="allSecure"', 'data-k="timersOn"', 'add-sc', 'home-add', 'data-set="alarm"', 'data-set="timer"', 'data-k="energy"', 'data-set="energy"'],
     nowplaying: ['Home widget', 'data-id="card.nowplaying"', 'data-k="media"'],
-    rooms: ['data-act="toggle-page" data-v="rooms"', 'data-k="roomTiles"', 'data-key="layout-rooms"', 'quick-adjust', 'quick-preset', 'data-k="room"', 'data-k="rooms"'],
+    rooms: ['data-act="toggle-page" data-v="rooms"', 'data-k="roomTiles"', 'data-k="deviceTiles"', 'data-key="layout-rooms"', 'quick-adjust', 'quick-preset', 'data-k="room"', 'data-k="rooms"'],
     climate: ['data-v="climate"', 'climate-sc-add', 'data-sec="thermostats"', 'data-act="reading-open"', 'data-act="clock-set" data-k="weather"', 'data-k="tempStep"'],
     covers: ['data-v="covers"', 'data-k="coversName"', 'data-k="coverSwipe"'],
-    media: ['data-v="media"', 'player-add-open', 'data-sec="players"', 'data-hold="player.media_player.'],
+    media: ['data-v="media"', 'data-k="mediaByRoom"', 'player-add-open', 'data-sec="players"', 'data-hold="player.media_player.'],
     security: ['data-v="security"', 'data-k="confirmSecurity"', 'data-set="alarmPanel"', 'data-act="contact-open"', 'data-act="protect-pick"'],
-    calendar: ['data-v="calendar"', 'data-act="toggle-cal"', 'data-act="clock-set" data-k="events"', 'data-act="ticker-on"', 'data-act="cal-extra" data-k="todos"', 'data-act="cal-extra" data-k="wx"', 'data-act="cal-person"'],
+    calendar: ['data-v="calendar"', 'data-act="toggle-cal"', 'data-act="clock-set" data-k="events"', 'data-act="ticker-on"', 'data-act="cal-extra" data-k="todos"', 'data-act="cal-extra" data-k="wx"', 'data-act="cal-person"', 'data-k="upNextDate"'],
     tasks: ['data-v="tasks"', 'data-sec="todos"', 'data-set="choresList"', 'data-k="familyWho"', 'data-k="sounds"'],
     vehicles: ['data-v="vehicles"'],
     sports: ['TeamTracker'],

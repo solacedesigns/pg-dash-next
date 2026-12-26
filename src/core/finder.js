@@ -12,8 +12,10 @@ const KIND_INFO = {light: ['Light', 0], switch: ['Switch', 1], fan: ['Fan', 1], 
   vacuum: ['Vacuum', 2], lawn_mower: ['Lawn mower', 2], humidifier: ['Humidifier', 2], water_heater: ['Water heater', 2], valve: ['Valve', 2], siren: ['Siren', 2], remote: ['Remote', 4], select: ['Choice list', 6], input_select: ['Choice list', 6], number: ['Number', 6], input_number: ['Number', 6],
   text: ['Text', 6], input_text: ['Text', 6], input_datetime: ['Date or time', 6], automation: ['Automation', 6], update: ['Update', 7], device_tracker: ['Tracker', 7], event: ['Event', 7], timer: ['Timer', 6], counter: ['Counter', 6]};
 export const kindName = domain => KIND_INFO[domain]?.[0] || String(domain).replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
-/** Kinds that can be put in a room by hand, as a tile or (sensors) a line in the room's panel. */
-export const PLACEABLE = new Set(['light', 'switch', 'fan', 'cover', 'scene', 'sensor', 'binary_sensor']);
+/** Kinds that are a line in a room's panel when put there by hand: a reading, not a control (numbers since 3.6.0, GitHub #39). */
+export const READING_KINDS = new Set(['sensor', 'binary_sensor', 'number', 'input_number']);
+/** Kinds that can be put in a room by hand, as a tile or (readings) a line in the room's panel. */
+export const PLACEABLE = new Set(['light', 'switch', 'fan', 'cover', 'scene', ...READING_KINDS]);
 /** Kinds that can be one of Home's shortcuts. */
 export const SHORTCUTTABLE = new Set(['light', 'fan', 'switch', 'scene', 'script', 'input_boolean', 'button', 'input_button']);
 
@@ -62,9 +64,10 @@ export function whereIs(ctx, id) {
   const listed = (sec, k, label) => page(k, label) || (isHidden(p, sec, id) ? off(`Hidden from ${label}`, 'It was hidden on this display.', 'unhide', {sec}) : on(label));
   const e = m.entities[id];
 
-  if (domain === 'sensor' || domain === 'binary_sensor') {
+  if (READING_KINDS.has(domain)) {
     const line = m.readings?.[id], t = m.sensors?.[id];
     if (line) return isHidden(p, `room:${line.room}`, id) ? off(`Hidden from ${roomName(line.room)}`, 'It was hidden on this display.', 'unhide', {sec: `room:${line.room}`}) : on(`${roomName(line.room)} panel`);
+    if (domain === 'number' || domain === 'input_number') return add('Not in a room', `${hiddenHa || 'PG Dash doesn’t show numbers by itself.'} You can add it to a room’s panel, where it shows its value. Tapping it there opens Home Assistant’s controls to change it.`, 'place');
     const picked = Object.entries(p.roomSensors || {}).find(([k, v]) => v === id && m.rooms[k.split('|')[0]]);
     if (picked) return on(`${roomName(picked[0].split('|')[0])}’s ${picked[0].split('|')[1]}`, 'Chosen by hand for that room.');
     if (p.inside === id) return on('Inside tile on Home');
@@ -114,20 +117,74 @@ export function whereIs(ctx, id) {
 
 const tidyWords = t => String(t).toLowerCase().replace(/[_.]/g, ' ');
 
+/** How far back New devices looks on a display that has never marked them seen (item 121). */
+export const FIND_NEW_DAYS = 30;
+const ON_WORDS = {cover: ['open', 'opening', 'closing'], valve: ['open', 'opening', 'closing'], media_player: ['on', 'playing', 'buffering'], lock: ['unlocked', 'unlocking', 'open', 'opening'], vacuum: ['cleaning', 'returning'], lawn_mower: ['mowing', 'returning']};
+const ON_PLAIN = new Set(['light', 'switch', 'fan', 'input_boolean', 'humidifier', 'siren', 'binary_sensor']);
+/** On only: on, open, playing, unlocked, running, or a thermostat or water heater that isn't off. */
+export function isOnNow(id, s) {
+  const d = id.split('.')[0], st = s?.state;
+  if (!st || st === 'unavailable' || st === 'unknown') return false;
+  if (ON_PLAIN.has(d)) return st === 'on';
+  if (d === 'climate' || d === 'water_heater') return st !== 'off';
+  return !!ON_WORDS[d]?.includes(st);
+}
+/** Since when (seconds) a device counts as new on this display: when it was last marked seen, or FIND_NEW_DAYS ago. */
+export const newSince = (p, now = Date.now()) => p?.findSeen || Math.floor(now / 1000) - FIND_NEW_DAYS * 86400;
+/** Whether a filter is on: {kinds: [kind names], on, fresh}. */
+export const filterOn = f => !!(f && (f.kinds?.length || f.on || f.fresh));
+
+/**
+ * The test each entity passes for Find a Device's filters (item 121). Kinds go by kindName, so Sensor covers both kinds of sensor.
+ * New is known only for devices: Home Assistant dates each device it adds (devices from before 2024 have 0), not entities without one.
+ */
+export function findFilter(ctx, f) {
+  if (!filterOn(f)) return null;
+  const since = newSince(ctx.p, ctx.now), devs = f.fresh ? new Map((ctx.devices || []).map(d => [d.id, d])) : null, kinds = f.kinds?.length ? new Set(f.kinds) : null;
+  return id => (!kinds || kinds.has(kindName(id.split('.')[0]))) && (!f.on || isOnNow(id, ctx.states[id]))
+    && (!f.fresh || (devs.get(ctx.registry.get(id)?.device_id)?.created_at || 0) > since);
+}
+
+/**
+ * The kinds this house has, for the filter chips: [{name, n}], controls first. Only kinds PG Dash shows (the rest are still found by
+ * searching), so the row stays short; settings and diagnostic entities aren't counted.
+ */
+export function findKinds(ctx) {
+  const n = new Map();
+  for (const id of Object.keys(ctx.states)) {
+    const reg = ctx.registry.get(id) || {}, d = id.split('.')[0];
+    if (reg.entity_category || reg.hidden || !SUPPORTED.has(d)) continue;
+    const k = kindName(d);
+    if (!n.has(k)) n.set(k, {name: k, n: 0, rank: KIND_INFO[d]?.[1] ?? 8});
+    n.get(k).n++;
+  }
+  return [...n.values()].sort((a, b) => a.rank - b.rank || b.n - a.n).map(({name, n}) => ({name, n}));
+}
+
+/** How many devices with something in Home Assistant now were added since this display last looked. */
+export function newDeviceCount(ctx) {
+  const since = newSince(ctx.p, ctx.now), fresh = new Set((ctx.devices || []).filter(d => (d.created_at || 0) > since).map(d => d.id)), seen = new Set();
+  if (!fresh.size) return 0;
+  for (const id of Object.keys(ctx.states)) { const d = ctx.registry.get(id)?.device_id; if (d && fresh.has(d)) seen.add(d); }
+  return seen.size;
+}
+
 /**
  * Devices matching a search, each with its entities: [{key, name, room, items: [{id, name, domain, kind, minor}]}]. A match on the device's own
  * name (or its room, maker or model) brings all of its entities, controls first; otherwise only the entities that match.
  * With no query, the controls this display could show and doesn't, so what's missing is there without typing.
  */
-export function findDevices(ctx, query, {limit = 60} = {}) {
-  const {m, states, registry, devices} = ctx, words = tidyWords(query || '').split(/\s+/).filter(Boolean);
+export function findDevices(ctx, query, {limit = 60, f = null} = {}) {
+  const {m, states, registry, devices} = ctx, words = tidyWords(query || '').split(/\s+/).filter(Boolean), pass = findFilter(ctx, f);
   const byId = new Map((devices || []).map(d => [d.id, d])), groups = new Map();
   for (const [id, s] of Object.entries(states)) {
     const reg = registry.get(id) || {}, dev = byId.get(reg.device_id), domain = id.split('.')[0], name = String(s.attributes?.friendly_name || id);
     const area = (ctx.areas || []).find(a => a.area_id === (reg.area_id || dev?.area_id))?.name || '', alias = ctx.p.aliases?.[id] || '';
     const own = tidyWords(`${name} ${alias} ${id} ${kindName(domain)} ${s.attributes?.device_class || ''}`), around = tidyWords(`${dev?.name || ''} ${dev?.manufacturer || ''} ${dev?.model || ''} ${area}`);
     const minor = !!(reg.entity_category || reg.hidden);
+    if (pass && !pass(id)) continue;
     if (words.length) { if (!words.every(w => own.includes(w) || around.includes(w))) continue; }
+    else if (pass) { if (minor) continue; }   // filtered with nothing typed: everything that matches, on this display or not
     else if (minor || m.vehicles?.[id] || !['light', 'switch', 'fan', 'cover', 'lock', 'climate'].includes(domain) || !['add', 'off'].includes(whereIs(ctx, id).state)) continue;
     const key = dev ? dev.id : id;
     if (!groups.has(key)) groups.set(key, {key, name: dev?.name || alias || name, room: area, items: []});
@@ -150,11 +207,12 @@ export function findDevices(ctx, query, {limit = 60} = {}) {
  * thing first within a group. Settings and diagnostic entities (entity_category or hidden) are left out unless `minor`;
  * `skipped` counts them. Only ids, so a home with thousands of entities stays quick; rows are drawn only for an opened group.
  */
-export function browseGroups(ctx, by = 'room', {minor = false} = {}) {
-  const {states, registry, devices} = ctx, byId = new Map((devices || []).map(d => [d.id, d])), areas = new Map((ctx.areas || []).map(a => [a.area_id, a.name]));
+export function browseGroups(ctx, by = 'room', {minor = false, f = null} = {}) {
+  const {states, registry, devices} = ctx, pass = findFilter(ctx, f), byId = new Map((devices || []).map(d => [d.id, d])), areas = new Map((ctx.areas || []).map(a => [a.area_id, a.name]));
   const groups = new Map();
   let skipped = 0;
   for (const id of Object.keys(states)) {
+    if (pass && !pass(id)) continue;
     const reg = registry.get(id) || {};
     if (!minor && (reg.entity_category || reg.hidden)) { skipped++; continue; }
     const domain = id.split('.')[0];

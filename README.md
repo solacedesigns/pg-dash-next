@@ -21,6 +21,8 @@ New here? The plain-English tour of every page, the three touches, and why PG Da
 [![Version](https://img.shields.io/github/v/release/power-geek-tech/pg-dash-next?label=version)](https://github.com/power-geek-tech/pg-dash-next/releases)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.4%2B-18BCF2.svg)](https://www.home-assistant.io/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/powergeektech)
+[![Become a Patron](https://img.shields.io/badge/Patreon-Join-F96854?logo=patreon&logoColor=white)](https://www.patreon.com/c/powergeektech)
 
 <a href="https://power-geek-tech.github.io/pg-dash-next/demo/"><img src="docs/screenshots/home-dark.webp" alt="PG Dash (Next) on a wall tablet: the clock, weather, this room's lights, now playing, shortcuts and the family" width="100%"></a>
 
@@ -91,6 +93,76 @@ If you selected **Set up** after installing, only step 3 is left. Otherwise, or 
 3. Open the dashboard on each tablet, display or phone. The first time, PG Dash asks a few questions about the device, its room and how it will be used. Then a short [Dashboard Tutorial](docs/SETTINGS.md#dashboard-tutorial) shows how to control things and where the menus are. That's all.
 
 Most homes need no other configuration. If you do, see the [card options](docs/SETTINGS.md#card-options).
+
+## What's new in 3.7.3
+
+- 🔄 **Check now finds the update**: Settings → About → Software update → *Check now* refreshes PG Dash in the Marketplace itself, so a new version shows up without refreshing it there by hand.
+
+## What's new in 3.7.2
+
+- 🖼️ **Room photos are one choice**: turning on photos on the Rooms page or Home turns them on everywhere: room tiles, the Inside reading, the room popup, device tiles and shortcuts.
+- 📱 **A phone's room popup keeps its name**, with the readings under it and *Room activity* as a clock button at the top.
+- 🔄 **Turning a phone sideways** now fits the screen and scrolls everywhere.
+- 📢 The Announcements *Devices / Rooms* bar is only as wide as its buttons.
+
+## What's new in 3.7.1
+
+- 🔌 **A room's All off takes its switches**, and leaves the fridge, freezer, ice maker and other kitchen appliances on. Hold any device for *Exclude from All off* or *Include in All off*.
+- 📷 **A room's cameras as pictures**: with several, pick one from its snapshot, and hold it for its menu.
+- 📢 **Announcements by room**: *Devices* or *Rooms* at the top of the speakers; Rooms shows room tiles, with photos if you use them.
+- 🖼️ **Photos everywhere**: a device's photo from its panel in a room, photos on Classic Home's Inside reading and on any shortcut, shown on every display. Round device tiles and the room photo in the popup are now on by default.
+- 🧹 **Tidier lists**: no entity IDs on a room's sensors, a light's room beside its name in the shortcut picker, and no stray line in *New event*.
+
+## What's new in 3.7.0
+
+- 🖼️ **Room pictures on Tiles** ([#40](https://github.com/power-geek-tech/pg-dash-next/issues/40)) and in the room popup: the picture from the room's area settings in Home Assistant, as a setting.
+- 🕒 **Room activity**: what happened in a room today, yesterday or this week, from its popup.
+- 📷 **A room's camera**: its live view from the room popup.
+- 🪟 **Airing tips** (off by default): *Stuffy*, *Warm* or *Humid* when opening a window would help.
+- 🔍 **Filters in Find a Device**: On only, New devices, and kinds such as Lights.
+- 📄 **Pages of Home Assistant cards**: make a page of your own and fill it with Lovelace cards.
+- 🎵 **More on the Media page**: full-screen artwork, album, label and year, and radio titles split into song and artist (idea from solacedesigns).
+- 🌅 **The sky on the clock tile**, a day of the forecast in words with weather warnings, photos on shortcut and sports tiles, smaller device tiles, and Light, Dark or Auto when you set up.
+
+## What's new in 3.6.0
+
+- ☑️ **Select several in Find a Device** (Settings → Find a Device → Select several): tick a handful of sensors or devices, even from different devices, and add them all to a room at once.
+- 🔢 **Numbers in a room**: a number entity, such as a thermometer probe's alarm setting, can be added to a room's panel. Tap it to change it in Home Assistant.
+
+## What's new in 3.5.0
+
+- 🕰️ **Home Assistant's time zone** (Settings → This Device → Time zone): away from home, a display can show the house's time on the clock, calendar, Up Next, alarms and graphs. *Automatic* follows the time zone choice in your Home Assistant profile.
+
+## What's new in 3.4.0
+
+- 🧩 **Tiles stay where you put them**: drag one and only the tiles it covers make way, with a placeholder showing where it lands. Removing, adding or resizing a tile leaves the others alone.
+- ➕ **No more "Main is full" beside empty space**: a card goes wherever it fits, and **Add a card** lets you tap the free place you want.
+- ⚪ **Screen indicator** (Settings → Home Page): names, small dots, or nothing, so the tiles get the room.
+- ⌨️ Renaming a screen on a landscape tablet no longer loses the box when the keyboard opens.
+
+## What's new in 3.3.0
+
+- 📣 **Announcements start fresh**: after 15 minutes untouched, the ticked speakers clear (or go back to a **Default group** you choose by holding it). **Settings → Announcements → Start fresh** sets the time, or Never.
+- 💡 **Lights on matches the Rooms page**: second copies of a lamp hidden from their room no longer count.
+- 📅 **Date in Up next** (Settings → Calendar) and 🩶 **gray photos for rooms with the lights off** (Settings → Rooms), both optional.
+- 👨‍👩‍👧 **Family tile**: tap a face to open that person; Wide shows where each person is.
+- 🧩 Fixes for Room tile chips, long shade names, short Announcements and Weather windows, Security's hidden parts and the Vehicles cards' heights.
+
+## What's new in 3.2.1
+
+- 👆 **No more menus from the phone's home swipe**: swiping up from the bottom edge, in the Home Assistant app on Android too, no longer opens the hold menu of whatever was under your finger.
+
+## What's new in 3.2.0
+
+- 📱 **Ring device shows it's working**: a wheel turns while Home Assistant starts the ring, then *Now ringing*. A person's popup lists only their own phones.
+- 🔊 **Speakers and TVs by room** on the Media page, and **Move to another room** in a player's hold menu.
+- 🚪 **Photo room tiles show the photo**: no icon over it, and an open door in the corner while a door is open.
+- 📣 **Announcements tile**: your speaker groups and Announce, on the tile Home.
+- 👨‍👩‍👧 **Family on Home**: Find a person's phone in one tap, who came and went, today's chores, quick add to a list, message the family, today for one person, and a Large Family tile. Classic Home gets chores and to-do cards (added when you want them) and Find in the Family card.
+
+## What's new in 3.1.3
+
+- 📱 **No stray menus on Android**: going to another app with the home pill, or swiping back to Home, no longer opens a card's or a page's menu when you return.
 
 ## What's new in 3.1.2
 
@@ -198,6 +270,18 @@ More is planned for **January 2027**, including shared family lists and a redesi
 
 Bug reports and ideas are welcome in [Issues](https://github.com/power-geek-tech/pg-dash-next/issues). Please include a screenshot of **Settings → About**: it shows the version, the device you selected, and the detected screen and browser. Developer notes are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
+## Thanks
+
+Some features started in other people's forks of PG Dash. Thank you:
+
+- [solacedesigns/pg-dash-next](https://github.com/solacedesigns/pg-dash-next): a radio station's song and artist, the artwork full screen, and album, label and year on the Media page, and the idea for pages of Home Assistant cards (3.7.0).
+
 ## License
 
 [MIT](LICENSE) © 2026 Power Geek Technologies
+
+PG Dash is free and open source. You can use it, change it and share it under the MIT license, as long as every copy keeps the copyright notice and the license text.
+
+**The name is not part of the license.** "PG Dash", "PG Dash (Next)" and "Power Geek Technologies", and their logos, are names of Power Geek Technologies. Forks are welcome, but please give yours its own name and logo, and say it's based on PG Dash with a link back here. A fork must not suggest it is the official PG Dash or made by Power Geek Technologies.
+
+The official home of PG Dash is https://github.com/power-geek-tech/pg-dash-next.

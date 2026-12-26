@@ -1,6 +1,6 @@
+import {playerRelease} from './release-metadata.js';
 // Builds PG Dash's view of the house from Home Assistant: floors → rooms (areas) → devices.
 // Pure function of HA data, so it is unit-tested without a browser or a live HA.
-import {playerRelease} from './release-metadata.js';
 import {displayName} from './names.js';
 import {calendarColors} from './calcolors.js';
 import {personStatus} from './people.js';
@@ -24,22 +24,6 @@ export const FAN = {speed: 1, oscillate: 2, direction: 4, preset: 8};
 const HELPER_DOMAINS = new Set(['input_number', 'input_select', 'counter', 'input_text', 'input_datetime']);
 const SHORTCUT_DOMAINS = {script: 'Scripts', scene: 'Scenes', input_boolean: 'Toggles', button: 'Buttons', input_button: 'Buttons'};
 const MEDIA_ACTIVE = new Set(['playing', 'paused']);
-// Radio integrations can put the station in media_artist and send one ICY title.
-function radioTrack(a) {
-  const title = typeof a.media_title === 'string' ? a.media_title.trim() : '';
-  const station = typeof a.media_artist === 'string' ? a.media_artist.trim() : '';
-  const radio = /^(radio|channel)$/i.test(a.media_content_type || '')
-    || /^(?:[^:]+:\/\/radio\/|radio:)/i.test(a.media_content_id || '')
-    || /^the current$/i.test(station);
-  if (!radio || !title || title.toLowerCase() === station.toLowerCase()) return null;
-  const separator = /\s+[-–—]\s+/g;
-  const spaced = [...title.matchAll(separator)].at(-1);
-  const index = spaced?.index ?? title.lastIndexOf('-');
-  if (index < 1) return null;
-  const song = title.slice(0, index).trim();
-  const artist = title.slice(index + (spaced?.[0].length ?? 1)).trim();
-  return song && artist ? {title: song, artist, trackArtist: artist, station, radioTrack: true} : null;
-}
 // When one speaker/TV appears through several integrations, show the most capable one.
 // Manufacturer integrations first, then aggregators, then generic casting. Unknown platforms sit in the middle.
 const MEDIA_PRIORITY = ['sonos', 'apple_tv', 'braviatv', 'samsungtv', 'webostv', 'roku', 'denonavr', 'yamaha_musiccast', 'heos', 'bluesound',
@@ -50,6 +34,29 @@ const MEDIA_PRIORITY = ['sonos', 'apple_tv', 'braviatv', 'samsungtv', 'webostv',
  * Uses hvac_action; without it, an equipment-running attribute that names the stage (ecobee's equipment_running,
  * e.g. "heatPump,fan" or "compCool1").
  */
+// Item 118, from solacedesigns/pg-dash-next: a radio station often sends one title, "Song - Artist", with the station as the artist.
+// Split it so the song and artist read as they do for any other track, and keep the station's name beside it.
+export function radioTrack(a) {
+  const title = typeof a.media_title === 'string' ? a.media_title.trim() : '';
+  const station = typeof a.media_artist === 'string' ? a.media_artist.trim() : '';
+  const radio = /^(radio|channel)$/i.test(a.media_content_type || '') || /^(?:[^:]+:\/\/radio\/|radio:)/i.test(a.media_content_id || '');
+  if ((!radio && !/^the current$/i.test(station)) || !title || title.toLowerCase() === station.toLowerCase()) return {};
+  const spaced = [...title.matchAll(/\s+[-–—]\s+/g)].at(-1);
+  const index = spaced?.index ?? (/^the current$/i.test(station) ? title.lastIndexOf('-') : -1);
+  if (index < 1) return {};
+  const song = title.slice(0, index).trim(), artist = title.slice(index + (spaced?.[0].length ?? 1)).trim();
+  return song && artist ? {title: song, artist, station: station || null} : {};
+}
+
+/** Album, label and year from the player's own attributes (Music Assistant adds label and year); nothing is looked up elsewhere. */
+export function mediaRelease(a) {
+  const text = v => (typeof v === 'string' ? v.trim() : '');
+  const label = text(a.media_record_label || a.media_label);
+  const year = String(a.media_release_year || a.media_album_year || a.media_release_date || '').match(/^([12]\d{3})(?:-|$)/)?.[1] || '';
+  const r = {album: text(a.media_album_name), label: label.toLowerCase() === '[no label]' ? '' : label, year};
+  return r.album || r.label || r.year ? r : null;
+}
+
 export function hvacActivity(mode, a = {}) {
   if (UNAVAILABLE.has(mode) || mode === 'off') return null;
   const act = a.hvac_action;
@@ -163,19 +170,19 @@ export function buildModel(ha, opts = {}) {
     picture: typeof a.picture === 'string' && a.picture ? a.picture : null,
     // Renamed areas keep their original id ("office" → "Library"); entity names often still use it.
     names: [...new Set([a.name, idToName(a.area_id), ...(a.aliases || [])])],
-    lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {}, air: [],
+    lights: [], fans: [], media: [], climate: [], covers: [], switches: [], readings: [], motion: [], locks: [], cameras: [], scenes: [], alarms: [], temperature: null, humidity: null, sources: {temperature: [], humidity: []}, offline: {temperature: [], humidity: []}, aside: {temperature: [], humidity: []}, picked: {}, air: [],
   };
 
   const entities = {}, shortcuts = [], deviceButtons = [], media = [], groups = [], mediaAll = [];
   const people = [], weather = [], calendars = [], readings = {}, sensors = {};
   const climates = [], cameras = [], openings = [], safety = [], alarmPanels = [], todos = [];
-  const fans = [], presetSelects = [], switches = [], contacts = [], extra = {};
+  const fans = [], presetSelects = [], switches = [], contacts = [], extra = {}, motion = {};
   const kiosks = kioskDevices(ha.states || {}, registry), mains = mainDevices(ha.states || {}, registry);
 
   for (const [id, s] of Object.entries(ha.states || {})) {
     const reg = registry.get(id) || {};
     const unlisted = !!(reg.hidden || reg.entity_category), domain = id.split('.')[0], a = s.attributes || {};
-    const byHand = Object.hasOwn(placed, id) && domain !== 'media_player';
+    const byHand = Object.hasOwn(placed, id);   // speakers and TVs too, since 3.2.0 (Move to another room in their hold menu)
     if (exclude.has(id) || (unlisted && domain !== 'media_player' && !byHand && !keep.has(id))) continue;
     const device = devices.get(reg.device_id);
     const roomId = (byHand && rooms[placed[id]] ? placed[id] : null) || reg.area_id || device?.area_id || null;
@@ -193,9 +200,11 @@ export function buildModel(ha, opts = {}) {
     const base = {id, domain, name, fullName, room: room ? roomId : null, state: s.state, available: stateless ? s.state !== 'unavailable' : !UNAVAILABLE.has(s.state),
       platform: reg.platform || null, device: reg.device_id || null};
 
-    // A sensor added by hand is a line in its room's panel, as well as anything else it counts for. So is a room's own air-quality sensor (3.1.2).
+    // Motion and occupancy sensors, for a room's activity (item 122): kept aside by room, nothing else changes for them.
+    if (domain === 'binary_sensor' && room && !unlisted && MOTION_CLASSES.has(a.device_class)) { room.motion.push(id); motion[id] = {id, name, room: roomId}; }
+    // A sensor (or, since 3.6.0, a number) added by hand is a line in its room's panel, as well as anything else it counts for. So is a room's own air-quality sensor (3.1.2).
     const air = domain === 'sensor' && AIR_CLASSES.has(a.device_class) && !unlisted && !cars.has(reg.device_id);
-    if ((byHand || air) && room && (domain === 'sensor' || domain === 'binary_sensor')) {
+    if ((byHand || air) && room && ['sensor', 'binary_sensor', 'number', 'input_number'].includes(domain)) {
       extra[id] = {...base, kind: 'reading', deviceClass: a.device_class || null, ...readingText(s, units), icon: a.icon || null};
       room.readings.push(id);
     }
@@ -272,8 +281,9 @@ export function buildModel(ha, opts = {}) {
     } else if (domain === 'media_player') {
       mediaAll.push({id, name: fullName, room: base.room, platform: base.platform, available: base.available, state: s.state, hidden: unlisted});   // all of them, for Settings → Media
       if (unlisted && !added.has(id)) continue;
-      item = {...base, kind: 'media', title: a.media_title || null, artist: a.media_artist || appName(a.app_name), trackArtist: a.media_artist || '',
-        ...radioTrack(a), release: playerRelease(a), mediaType: a.media_content_type || '', contentId: a.media_content_id || '',
+      const radio = radioTrack(a);
+      item = {...base, kind: 'media', title: a.media_title || null, artist: a.media_artist || appName(a.app_name), station: null,
+        ...radio, trackArtist: radio.artist || a.media_artist || '', radioTrack: !!radio.title, release: playerRelease(a), mediaType: a.media_content_type || '', contentId: a.media_content_id || '',
         picture: a.entity_picture || null, position: num(a.media_position), duration: num(a.media_duration),
         positionAt: Date.parse(a.media_position_updated_at || '') || null, source: null,
         volume: num(a.volume_level), muted: !!a.is_volume_muted, features: a.supported_features || 0, app: appName(a.app_name),
@@ -289,6 +299,7 @@ export function buildModel(ha, opts = {}) {
     } else if (domain === 'weather') {
       // Thermostats often expose a weather entity too; prefer real forecast providers (they support forecasts).
       weather.push({id, name: a.friendly_name || id, state: s.state, temperature: convertTemp(num(a.temperature), tempUnit(a.temperature_unit) || units.ha, units.chosen), unit: a.temperature_unit || '°',
+        humidity: num(a.humidity),   // item 123's airing tips
         forecast: !!(a.supported_features & 3), hourly: !!(a.supported_features & 2), room: roomId, device: reg.device_id || null});
       continue;
     } else if (domain === 'binary_sensor' && HOUSE_CONTACTS.has(a.device_class)) {
@@ -409,6 +420,7 @@ export function buildModel(ha, opts = {}) {
     rooms, entities, players, offlinePlayers: offline, mediaAll: mediaAll.sort((a, b) => a.name.localeCompare(b.name)),
     sensors,    // temperature and humidity sensors by id; `left` says why one isn't in its room's reading
     readings: extra,   // sensors added to a room by hand, by id
+    motion,   // motion and occupancy sensors by id, with their room (item 122)
     shades: Object.values(entities).filter(e => e.kind === 'cover' && !e.access).length,   // the shades page is in the navigation only while there are some
     cars: carList(ha, cars, {exclude, names: aliases, photos: opts.carPhotos}),   // the Vehicles page: each car and what it reports (cars.js)
     vehicles,   // what belongs to a car and is left out of the house's lists, by id
@@ -495,6 +507,7 @@ export function isOwnScreen(id, states, registry) {
   return id.startsWith('switch.') && SCREEN_SWITCH.test(id) && (KIOSK_PLATFORMS.has(r?.platform) || kioskDevices(states, registry).has(r?.device_id));
 }
 
+const MOTION_CLASSES = new Set(['motion', 'occupancy', 'presence']);
 const ON_OFF_WORDS = {motion: ['Motion', 'No motion'], occupancy: ['Occupied', 'Empty'], presence: ['Present', 'Away'], moving: ['Moving', 'Still'], vibration: ['Vibration', 'Still'], sound: ['Sound', 'Quiet'],
   door: ['Open', 'Closed'], window: ['Open', 'Closed'], garage_door: ['Open', 'Closed'], opening: ['Open', 'Closed'], lock: ['Unlocked', 'Locked'], moisture: ['Wet', 'Dry'], smoke: ['Smoke', 'Clear'], gas: ['Gas', 'Clear'], carbon_monoxide: ['CO found', 'Clear'],
   battery: ['Low', 'Normal'], battery_charging: ['Charging', 'Not charging'], connectivity: ['Connected', 'Disconnected'], plug: ['Plugged in', 'Unplugged'], power: ['Power', 'No power'], running: ['Running', 'Not running'], problem: ['Problem', 'OK'],

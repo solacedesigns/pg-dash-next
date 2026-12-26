@@ -162,6 +162,20 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .tile .fill{position:absolute;inset:0;z-index:-1;transform-origin:left;transform:scaleX(var(--v));background:linear-gradient(90deg,rgba(var(--tglow,var(--glow)),.55),rgba(var(--tglow,var(--glow)),.85));opacity:0;transition:transform .45s var(--ease),opacity .3s}
 .tile.on .fill{opacity:1}
 .tile.dragging .fill{transition:none}
+/* Device tile photos (3.7.0, item 111): Photo puts it behind a large tile under a fixed dark scrim (no blend, for weak tablets), gray
+   while off, its level a bar at the foot; Small with photos shows it round in place of the icon. A picture that fails removes itself. */
+.tile>.tph{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;background:#2a2d33;pointer-events:none}
+.tile>.tph img,.tile .ic>.tph-r img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.tile>.tph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.42) 0,rgba(0,0,0,.08) 38%,rgba(0,0,0,.24) 60%,rgba(0,0,0,.8) 100%)}
+.tile.ph-off>.tph img,.tile.ph-r:not(.on) .ic>.tph-r img{filter:grayscale(1) brightness(.8)}
+.pg .tile.ph,.pg .tile.ph.on{color:#fff!important;border-color:transparent;text-shadow:0 1px 5px rgba(0,0,0,.55)}
+.pg .tile.ph small,.pg .tile.ph .pct{color:rgba(255,255,255,.86)!important}
+.pg .tile.ph .ic{background:rgba(20,22,26,.55);color:#fff}
+.pg .tile.ph.on .ic{background:rgba(255,255,255,.92);color:rgb(var(--tglow,var(--glow)));text-shadow:none}
+.pg .tile.ph>.fill{inset:auto 0 0 0;height:5px;z-index:0;background:rgb(var(--tglow,var(--glow)))!important}
+.tile .ic:has(>.tph-r){position:relative}
+.tile .ic>.tph-r{position:absolute;inset:0;border-radius:50%;overflow:hidden;background:var(--track)}
+.tile.ph-r.on .ic>.tph-r{box-shadow:0 0 0 2px rgb(var(--tglow,var(--glow)))}
 .tile .top{display:flex;align-items:center;justify-content:space-between}
 .tile .ic{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--track);transition:background .3s,color .3s}
 .tile.on .ic{background:rgba(255,255,255,.92);color:rgb(var(--tglow,var(--glow)))}
@@ -230,6 +244,22 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .sc{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:8px;min-height:84px;padding:11px 12px;line-height:1.2;border-radius:var(--r-md);background:var(--tile);border:1px solid var(--stroke);font-size:14px;font-weight:600;text-align:left;transition:transform .35s var(--spring),background .3s,color .3s;position:relative;overflow:hidden}
 .sc .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--track);flex:none;transition:background .3s,color .3s}
 .sc .ic svg.i{width:19px;height:19px}
+/* 3.7.1: a shortcut's photo on Classic Home, as Device tiles show them: round in place of the icon, or behind the button */
+.pg .sc.sc-r .ic{position:relative;overflow:hidden;border-radius:50%!important}   /* round in every theme */
+.sc .scph-r,.sc>.scph{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;background:#2a2d33}
+.sc .scph-r img,.sc>.scph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.sc.sc-r.on .ic{box-shadow:0 0 0 2px rgb(var(--glow))}
+.sc.sc-pic{isolation:isolate;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.sc.sc-pic>.scph{z-index:-1}
+.sc.sc-pic>.scph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.72))}
+.sc.sc-pic .ic{background:rgba(0,0,0,.35);color:#fff}
+.sc.sc-pic.on{border-color:rgba(var(--glow),.8)}
+/* 3.7.1: Classic Home's Inside tile with its room's picture (Settings → Home Page → Room photos) */
+.gt.gt-pic{position:relative;isolation:isolate;overflow:hidden;color:#fff;--ink:#fff;--ink2:rgba(255,255,255,.86);text-shadow:0 1px 5px rgba(0,0,0,.6);background:#2a2d33}
+.gt.gt-pic>.tt-rph{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;pointer-events:none;display:block}
+.gt.gt-pic>.tt-rph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.gt.gt-pic>.tt-rph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.5),rgba(0,0,0,.2) 45%,rgba(0,0,0,.72))}
+.gt.gt-gray>.tt-rph img{filter:grayscale(1) brightness(.8)}
 .sc.on{background:rgba(var(--glow),.22);border-color:rgba(var(--glow),.45)}
 .sc.on .ic{background:var(--accent);color:var(--accent-ink)}
 .sc.run::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(var(--glow),.35),transparent);animation:sweep 1s var(--ease)}
@@ -270,9 +300,11 @@ main{position:relative;padding:18px 20px 18px 4px;min-height:0;overflow:hidden}
 .rc.short small{grid-area:s;margin:0;font-size:12px;line-height:1.3}
 .rc.photo{grid-row:span 2;color:#fff;isolation:isolate}
 .rc.photo .rc-ph{position:absolute;inset:0;z-index:-1;background:#333 center/cover no-repeat}
+.rooms[data-gray] .rc.photo.unlit .rc-ph{filter:grayscale(1) brightness(.8)}
 .rc.photo .rc-ph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.3),rgba(0,0,0,0) 40%,rgba(0,0,0,.72))}
 .rc.photo.lit::before{display:none}
 .pg .rooms .rc.photo .ric{background:rgba(0,0,0,.45);color:#fff;box-shadow:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}.pg .rooms .rc.photo.lit .ric{background:var(--accent);color:#fff}
+.rc.photo .temp{margin-left:auto}.pg .rooms .rc.photo .rc-door{width:auto;min-width:40px;padding:0 9px;gap:4px;grid-auto-flow:column;color:#fff}.pg .rooms .rc.photo .rc-door.bad{background:rgba(214,48,49,.88)}.pg .rooms .rc.photo .rc-door.warn{background:rgba(196,122,10,.9)}.rc-door i{font-style:normal;font-weight:700;font-size:14px}
 .rc.photo :is(.temp,small,b){color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .rc.photo .rc-open.bad{color:#ff8a80}.rc.photo .rc-open.warn{color:#ffd180}
 .pg[data-layout=mini] .rc.photo{display:flex;align-items:stretch;min-height:0;padding:12px 14px}
@@ -506,6 +538,7 @@ input[type=range]{accent-color:var(--accent);width:220px}
 .pick .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--track);flex:none}
 .pick b{display:block;font-size:14px;font-weight:600}
 .pick small{display:block;font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.pick b>small.pk-room{display:inline!important;margin-left:7px;font-weight:500;max-width:none;vertical-align:baseline}   /* 3.7.1: a light's room after its name */
 .pick .st{margin-left:auto;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--stroke-hi);flex:none}
 .pick .st svg.i{width:15px;height:15px;stroke-width:2.6}
 .pick.sel{border-color:rgba(var(--glow),.5);background:rgba(var(--glow),.1)}

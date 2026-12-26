@@ -1,7 +1,9 @@
 // Settings for this display: an overview that lists every section with its current state, and one page per section (SETTINGS_PAGES).
 // Device holds what applies to the whole display; Pages & features has one section for each part of the dashboard with settings
 // of its own. Wide screens show the list and the open section side by side; the rest show one at a time, with Back.
+import {CAP_ALERTS_URL} from '../core/wxalerts.js';
 import {tilesSettings} from './tiles.js';
+import {cleanTiles, tilesOn} from '../core/tileset.js';
 import {annSettings, annCanWord} from './announce.js';
 import {familySettings} from './family.js';
 import {familyListIds, choresListId} from '../core/family.js';
@@ -25,6 +27,8 @@ import {wrestlingStatus} from '../core/wrestling.js';
 import {spaceNameInput} from './spaces.js';
 import {pageLayoutRow} from './pages.js';
 import {FILE_SKINS, SEASON_SKINS, INSPIRED_SKINS} from '../core/themefile.js';
+import {pageHaCards, haPageKey, MAX_HA_PAGES} from '../core/hacards.js';
+import {HA_PAGE_NOTES, haPageAsk} from './hacards.js';
 import {PAGES, pageEntry, COVER_NAMES, SERVICES, SKINS, MODE_SKINS, IDLE_CHOICES, hasService, enabledPages, orderedPages, startPage, DOCKS, dockOf, dockPair, CLIMATE_SC_MAX} from '../core/profiles.js';
 import {floorRooms, roomOn, quickGroups} from '../core/quick.js';
 import {homePlayers} from '../core/players.js';
@@ -39,6 +43,7 @@ import {findPage} from './finder.js';
 import {contactList, CONTACT_WORDS} from '../core/finder.js';
 import {MONTH_NAMES, WEEKDAY_NAMES, NTH_NAMES, MAX_THEME_RULES, rangeText} from '../core/schedule.js';
 import {OS_NAMES, TYPE_NAMES, sizeInfo, sizesFor, hasDevice} from '../core/device.js';
+import {zYear} from '../core/zone.js';
 
 const LAYOUT_CHOICES = [['auto', 'Auto'], ['wide', 'Wide'], ['compact', 'Compact'], ['mini', 'Mini'], ['portrait', 'Portrait'], ['phone', 'Phone']];
 // Each theme's accents as its swatches show them: the same six names, tuned to the theme (flat-styles.js and demo-styles.js).
@@ -218,7 +223,7 @@ function aboutCard(ctx) {
         ${kv([...(d ? [['System', OS_NAMES[d.os] || 'Unknown'], ...(d.screen ? [['Screen', d.screen.join(' × ')]] : []), ['Viewport', `${d.width} × ${d.height} at ${d.ratio}×`]] : []), ['Dashboard area', `${layout.width} × ${layout.height}${layout.zoom === 1 ? '' : ` at ${Math.round(layout.zoom * 100)}%`}`],
           ...(d ? [['Orientation', d.width > d.height ? 'Landscape' : 'Portrait']] : []), ['Browser', browser ? `${browser.name}${browser.version ? ` ${browser.version}` : ''}` : 'Unknown']])}
         <div class="sect-t">This dashboard</div>
-        ${kv([['Display ID', p.id], ['Found', `${Object.keys(m.rooms).length} rooms · ${Object.values(m.entities).filter(e => e.kind === 'light').length} lights · ${m.players.length} players · ${m.shortcuts.length} shortcuts`]])}
+        ${kv([['Display ID', p.id], ['Found', `${Object.keys(m.rooms).length} rooms · ${Object.values(m.entities).filter(e => e.kind === 'light').length} lights · ${m.players.length} players · ${m.shortcuts.length} shortcuts`], ['Made by', '© 2026 Power Geek Technologies · MIT license']])}
       </section>${haCard(ctx)}`;
 }
 
@@ -283,10 +288,17 @@ export const hiddenPageOf = sec => HIDDEN_PAGE[sec.split(':')[0]] || 'other';
 // ── the sections ──
 
 // Regional formats: each follows Home Assistant until this display chooses its own.
-function formatsCard({p, units, autoUse24}) {
+function formatsCard({p, units, autoUse24, zones}) {
   const ha = units?.ha, haTime = autoUse24 == null ? '' : autoUse24 ? ' (24-hour)' : ' (12-hour)';
+  // 3.5.0, GitHub #38: Automatic follows the Time zone choice in the Home Assistant user's profile
+  const z = zones || {}, here = z.device ? ` (${z.device})` : '', house = z.ha ? ` (${z.ha})` : '';
+  const zoneLine = z.same ? `This device and Home Assistant are in the same time zone${here}`
+    : p.timeZone === 'ha' ? `Home Assistant’s${house} on this display`
+    : p.timeZone === 'device' ? `This device’s${here} on this display`
+    : `Follows your Home Assistant profile: ${z.server ? `Home Assistant’s${house}` : `this device’s${here}`}`;
   return setCard('Regional formats', `<div class="set-row"><div><b>Temperature</b><span>${p.unitTemp === 'auto' ? `Follows Home Assistant${ha ? ` (°${ha})` : ''}` : ha && p.unitTemp !== ha ? `Converted on this display · Home Assistant keeps °${ha}` : 'On this display only'}</span></div>${seg('unitTemp', p.unitTemp, [['auto', 'Home Assistant'], ['F', '°F'], ['C', '°C']])}</div>
         <div class="set-row"><div><b>Time</b><span>${p.timeFormat === 'auto' ? `Follows Home Assistant${haTime}` : 'On this display only'}</span></div>${seg('timeFormat', p.timeFormat, [['auto', 'Home Assistant'], ['12', '12-hour'], ['24', '24-hour']])}</div>
+        <div class="set-row"><div><b>Time zone</b><span>${zoneLine}</span></div>${seg('timeZone', p.timeZone, [['auto', 'Automatic'], ['device', 'This device'], ['ha', 'Home Assistant']])}</div>
         <div class="set-row"><div><b>Measurements</b><span>Wind, pressure, visibility and rain in the weather${p.unitMeasure === 'auto' ? ' · follow Home Assistant' : ''}</span></div>${seg('unitMeasure', p.unitMeasure, [['auto', 'Home Assistant'], ['imperial', 'Imperial'], ['metric', 'Metric']])}</div>`, {key: 'formats-card'});
 }
 
@@ -329,6 +341,17 @@ function syncRow(sync) {
 }
 
 // Every page in this display's order, each dragged by its grip. Settings stays last, so it's always in the same place.
+/** Pages of Home Assistant cards (item 119): the ones this display has, each opened or set up from here, and Add a page. */
+function haPagesCard(p) {
+  const pages = p.haPages || [], n = id => pageHaCards(p, id).length;
+  const row = pg => `<div class="set-row inline" data-key="hpr-${esc(pg.id)}"><div><b class="hp-rb">${icon(pg.icon)}${esc(pg.name)}</b><span>${n(pg.id) === 1 ? '1 card' : `${n(pg.id)} cards`}${pg.off ? ' · off in Pages' : ''}</span></div>
+          <span class="hp-acts"><button class="chip" data-act="nav" data-v="${haPageKey(pg.id)}"${pg.off ? ' disabled' : ''}>Open</button><button class="chip" data-act="cpage-edit" data-id="${esc(pg.id)}">${icon('settings')}Settings</button></span></div>`;
+  return setCard('Pages of Home Assistant cards', `<p class="set-note">A page of your own for any Lovelace card: from Home Assistant, from an integration or from the Marketplace, in YAML or copied from a dashboard. It sits in the navigation with the other pages, on this display. See Good to know below first.</p>
+        ${pages.map(row).join('')}`,
+    {sub: pages.length ? `${pages.length} of ${MAX_HA_PAGES}` : 'None yet', key: 'hapages-card', end: pages.length < MAX_HA_PAGES ? `<button class="chip" data-act="cpage-new">${icon('plus')}Add a page</button>` : ''});
+}
+const haPagesAbout = () => setCard('Good to know', infoList([...HA_PAGE_NOTES, ['Something PG Dash should do itself?', haPageAsk.replace(/^Is it for something PG Dash doesn’t support yet\? /, '')]]), {key: 'hapages-about'});
+
 function pagesCard(p, layout) {
   const name = k => pageName(k, p), phone = layout?.name === 'phone', dock = dockOf(p, layout?.name, layout?.width > layout?.height), flat = dock === 'top' || dock === 'bottom';
   const row = ([k, n, ic]) => `<div class="pg-row by-grip${k === 'home' || hasService(p, k) ? '' : ' off'}" data-move="page.${k}" data-key="pg-${k}"><button class="grip" data-page="${k}" aria-label="Move ${name(k)}: drag, or press the up and down arrow keys">${icon('grip')}</button>${k === 'home'
@@ -337,7 +360,7 @@ function pagesCard(p, layout) {
   return setCard('Pages', `<p class="set-note">Drag ${icon('grip')} to put the pages in the order you want. That’s their order in ${where}. A switch turns a page on or off, and one that’s off keeps its place.</p>
         <div class="page-list pg-order" data-section="pages">${orderedPages(p).map(row).join('')}</div>
         <div class="pg-row"><span class="grip"></span><div class="page-row"><span class="ic">${icon('settings')}</span><b>Settings</b><small>Always last</small></div></div>`,
-    {sub: `${enabledPages(p).length} of ${PAGES.length} on this display`, key: 'pages-card', end: p.pageOrder.length ? '<button class="chip ghost" data-act="pages-reset">Reset order</button>' : ''});
+    {sub: `${enabledPages(p).length} of ${orderedPages(p).length} on this display`, key: 'pages-card', end: p.pageOrder.length ? '<button class="chip ghost" data-act="pages-reset">Reset order</button>' : ''});
 }
 
 /** Which rooms this display shows (on Rooms, Climate and Media), then Quick Setup: in Rooms since punch list 60. */
@@ -365,11 +388,13 @@ function navigationPage({m, p, layout, states = {}, tabs = enabledPages(p), haSi
   {sub: `now ${layout.width}×${layout.height}, ${layout.name}${layout.zoom === 1 ? '' : ` · enlarged to ${Math.round(layout.zoom * 100)}%`}`})
     + setCard('Home Assistant', `<div class="set-row inline"><div><b>Home Assistant sidebar</b><span>${haSidebarShown ? 'Native navigation is available' : 'Use the native navigation to switch dashboards'}</span></div><button class="chip" data-act="ha-sidebar-toggle">${icon('layout')}${haSidebarShown ? 'Hide' : 'Show'}</button></div>`)
     + pagesCard(p, layout)
+    + haPagesCard(p)
     + setCard('Default page', `<div class="set-row"><div><b>Opens on</b><span>${start === p.defaultPage || !p.defaultPage ? 'Opens when the dashboard starts' : `${pageName(p.defaultPage, p)} is off on this display, so ${pageName(start, p)} opens until it’s back on`}</span></div>
           <select class="field" data-set="defaultPage" aria-label="Default page">${enabledPages(p).map(([k, n]) => `<option value="${k}" ${k === start ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="set-row"><div><b>Return to the default page</b><span>${p.idleHome ? `After ${idleLabel(p.idleHome)} without a tap, other pages go back to ${pageName(start, p)}` : 'Stays on the last page'} · the screen saver is set separately</span></div>
           ${seg('idleHome', p.idleHome, IDLE_CHOICES.map(v => [v, idleLabel(v)]))}</div>
-        ${pageHelperRow(p, states)}`);
+        ${pageHelperRow(p, states)}`)
+    + haPagesAbout();
 }
 
 /** Follow a helper, for Default Page (punch list 54): an input_select or input_text an automation sets to a page's name. */
@@ -435,7 +460,7 @@ function birthdayCard({m, p, states = {}, bday = [], now = new Date()}) {
         <div class="sched-end"><span>Who</span>${sel(e, 'who', [...people.map(x => [x.id, x.name]), ['', 'Someone else (type a name)']], e.person || '', 'Who')}
           ${e.person ? '' : `<input class="field" data-bd="${e.id}" data-f="name" value="${esc(e.name)}" placeholder="Name" maxlength="40" aria-label="Name">`}</div>
         <div class="sched-end"><span>Birthday</span>${sel(e, 'm', months, e.m, 'Month')}${sel(e, 'd', days([31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][e.m - 1]), e.d, 'Day')}
-          <input class="field bd-year" data-bd="${e.id}" data-f="year" type="number" inputmode="numeric" min="1900" max="${now.getFullYear()}" value="${e.year || ''}" placeholder="Year" aria-label="Birth year (optional)"></div>
+          <input class="field bd-year" data-bd="${e.id}" data-f="year" type="number" inputmode="numeric" min="1900" max="${zYear(now)}" value="${e.year || ''}" placeholder="Year" aria-label="Birth year (optional)"></div>
         <div class="sched-end"><span>Celebrate</span>${sel(e, 'span', Object.entries(SPAN_NAMES), e.span, 'Celebrate')}</div>
         ${e.person ? '' : `<div class="sched-end"><span>Photo</span><label class="chip bd-up">${e.photo ? 'Change photo' : 'Upload a photo'}<input type="file" accept="image/*" data-bd-photo="${e.id}" hidden></label>${e.photo ? `<button class="chip" data-act="bday-photo-del" data-id="${e.id}">Remove photo</button>` : ''}</div>`}
       </div></div>`;
@@ -531,9 +556,9 @@ function homeCamRow(ctx) {
  * integration's sensors, and says so here, so no one wonders where the scores come from or what's sent where.
  */
 /** Wrestling Tracker isn't in Home Assistant: a button to install it from the Marketplace (Home Assistant opens its install page). */
-const WR_INSTALL = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=power-geek-tech&repository=ha-wresting-tracker&category=integration';
+const WR_INSTALL = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=power-geek-tech&repository=ha-wrestling-tracker&category=integration';
 const TT_REPO = 'https://github.com/vasqued2/ha-teamtracker', TT_INSTALL = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=vasqued2&repository=ha-teamtracker&category=integration';
-const WR_REPO = 'https://github.com/power-geek-tech/ha-wresting-tracker';
+const WR_REPO = 'https://github.com/power-geek-tech/ha-wrestling-tracker';
 const extLink = (href, ic, label) => `<a class="chip" href="${href}" target="_blank" rel="noopener">${icon(ic)}${label}</a>`;
 /** A "Good to know" card's list (3.0.0): each point a bold lead-in and its words, shared by Sports, Vehicles and Announcements. */
 export const infoList = items => `<ul class="set-info">${items.filter(Boolean).map(([lead, text, extra = '']) => `<li><b>${lead}</b> ${text}${extra}</li>`).join('')}</ul>`;
@@ -582,9 +607,21 @@ function sportsSettings(ctx) {
 const secureRow = p => { const on = p.allSecure === 'row';
   return `<div class="set-row inline"><div><b>Detailed secure status</b><span>${on ? 'When nothing needs attention, Around the house gives All secure a row of its own that says what was checked, such as Doors locked · garage closed' : 'Off · when nothing needs attention, a small All secure chip sits beside Around the house’s title, so the lights and what’s playing move up'}</span></div>
           <button class="set-switch" data-act="set" data-k="allSecure" data-v="${on ? 'chip' : 'row'}" role="switch" aria-checked="${on}" aria-label="Detailed secure status"><span class="switch ${on ? 'on' : ''}"><i></i></span></button></div>`; };
+/**
+ * Classic Home's Room photos (3.7.1): the same setting as Tiles' (`tiles.roomPhoto`), so a display switching styles keeps it. Photo: the
+ * Inside reading shows its room's picture. Shortcuts' photos follow Settings → Rooms → Device tiles, as the room's own tiles do.
+ */
+function classicPhotoCard(p) {
+  const on = cleanTiles(p.tiles).roomPhoto === 'photo';
+  const seg = `<div class="seg">${[['plain', 'Plain'], ['photo', 'Photo']].map(([v, n]) => `<button data-act="tiles-set" data-k="roomPhoto" data-v="${v}" aria-pressed="${(on ? 'photo' : 'plain') === v}">${n}</button>`).join('')}</div>`;
+  return setCard('', `<div class="set-row"><div><b>Room photos</b><span>${on ? 'Photo: the Inside reading shows its room’s picture from Home Assistant’s area settings · rooms without one stay plain · linked with Settings → Rooms → Photos' : 'Plain · or the Inside reading with its room’s picture from Home Assistant · linked with Settings → Rooms → Photos'} · shortcuts show their photos with Settings → Rooms → Device tiles → Round or Photo</span></div>${seg}</div>`
+    + (on ? `<div class="set-row inline sub-row"><div><b>Gray when the lights are off</b><span>${p.roomsGray ? 'The picture is in gray while all the room’s lights are off · on the Rooms page too' : 'Off · the picture in color · on the Rooms page too'}</span></div><button class="set-switch" data-act="set" data-k="roomsGray" data-v="${!p.roomsGray}" role="switch" aria-checked="${p.roomsGray}" aria-label="Gray when the lights are off"><span class="switch ${p.roomsGray ? 'on' : ''}"><i></i></span></button></div>` : ''), {key: 'home-photos'});
+}
+
 function homePage(ctx) {
   const {m, p, layout} = ctx, sec = hasService(p, 'security');
   return setCard('', tilesSettings(ctx), {key: 'home-style'})
+    + (tilesOn(p, layout) ? '' : classicPhotoCard(p))
     + setCard('', pageLayoutRow(ctx, 'home', `Fixed in the ${LAYOUT_NAMES[layout.name]} layout · larger screens can rearrange it`))
     + homeCardsCard(ctx)
     + setCard('Around the house', `${setToggle('statusCard', p.statusCard, 'Show Around the house', statusNote(p, layout))}${p.statusCard && sec ? secureRow(p) : ''}${p.statusCard && sec && homeKind(layout.name) ? setToggle('statusAuto', p.statusAuto, 'Open it for something new', p.statusAuto ? 'A collapsed card opens when anything new needs attention, then collapses again once it’s dealt with' : 'Off · a collapsed card only updates its number') : ''}`, {key: 'status-set'})
@@ -593,11 +630,26 @@ function homePage(ctx) {
 }
 
 const ROOM_TILE_NOTES = {large: 'Every room gets a large square tile', short: 'Shorter tiles, so more rooms fit on screen',
-  photos: 'Rooms with a photo in Home Assistant’s area settings show it · the rest get short tiles'};
+  photos: 'Rooms with a photo in Home Assistant’s area settings show it · the rest get short tiles · Home’s room photos, the popup’s photo and device photos come on with it'};
+// Device tiles (3.7.0, item 111): lights, switches, fans and shades in a room's panel, Home's room card and Custom Home rooms.
+const DEVICE_TILE_NOTES = {auto: 'Small on phones and Mini, large on bigger screens', large: 'Large tiles, as before', small: 'Short tiles, so a room’s devices fit without scrolling',
+  smallphoto: 'Small tiles · a device with a photo shows it round, in place of its icon · Home’s shortcuts too', photo: 'Large tiles · a device with a photo shows it behind its tile, the rest stay large · Home’s shortcuts too'};
+/** Photo tiles shown without their name (3.7.0): set per room from its hold menu, all undone here. Only rooms that still have a photo count. */
+function noNameCard(m, p) {
+  const n = (p.roomsNoName || []).filter(id => m.rooms[id]?.picture).length;
+  return setCard('', `<div class="set-row"><div><b>Names on photos</b><span>${n ? `${n} room${n === 1 ? '’s name is' : 's’ names are'} hidden · hold a room to change it` : 'Every name shows · hold a room to hide its name on its photo'}</span></div>${n ? '<button class="chip" data-act="room-names-all">Show all names</button>' : ''}</div>`, {key: 'rooms-noname'});
+}
 function roomsPage(ctx) {
   const {m, p} = ctx;
   return pageCard(ctx, 'rooms')
     + setCard('', `<div class="set-row"><div><b>Room tiles</b><span>${ROOM_TILE_NOTES[p.roomTiles]}</span></div>${seg('roomTiles', p.roomTiles, [['large', 'Large'], ['short', 'Short'], ['photos', 'Photos']])}</div>`)
+    + (p.roomTiles === 'photos' ? setCard('', setToggle('roomsGray', p.roomsGray, 'Gray when the lights are off', p.roomsGray ? 'A room’s photo is in gray while all its lights are off, in color once one is on' : 'Off · every photo in color'), {key: 'rooms-gray'}) : '')
+    + (p.roomTiles === 'photos' ? noNameCard(m, p) : '')
+    + setCard('', `<div class="set-row"><div><b>Device tiles</b><span>${DEVICE_TILE_NOTES[p.deviceTiles] || DEVICE_TILE_NOTES.large} · hold a light, switch, fan or shade to give it a photo</span></div>${seg('deviceTiles', p.deviceTiles, [['auto', 'Auto'], ['large', 'Large'], ['small', 'Small'], ['smallphoto', 'Round'], ['photo', 'Photo']])}</div>`, {key: 'device-tiles'})
+    + setCard('', setToggle('roomPopPhoto', p.roomPopPhoto, 'Room photo in the popup', p.roomPopPhoto ? 'A room’s picture from Home Assistant behind its popup’s heading · rooms without one look as before' : 'Off · the room popup’s heading has its icon only'), {key: 'room-pop-photo'})
+    + setCard('', setToggle('roomActivity', p.roomActivity, 'Room activity', p.roomActivity ? 'A clock button in each room’s popup shows what happened there today, yesterday and this week' : 'Off · no activity button in the room popup'), {key: 'room-activity'})
+    + setCard('', setToggle('airTips', p.airTips, 'Airing tips', p.airTips ? 'A short line in a room’s popup and on its card when it’s stuffy (CO₂), humid or warm and opening a window would help · rules of thumb' : 'Off · rooms show their readings only'), {key: 'air-tips'})
+    + setCard('', setToggle('roomCamera', p.roomCamera, 'Room camera', p.roomCamera ? 'A camera button in the popup of a room with a camera opens its live view · cameras hidden on Security don’t show' : 'Off · cameras only on Security'), {key: 'room-camera'})
     + roomChoice(ctx)
     + lightMonCard(ctx)
     + hiddenCard(p, ['rooms']);
@@ -639,7 +691,8 @@ function climatePage(ctx) {
     + hiddenCard(p, ['climate', 'sensors', 'climate-sc'])
     + (sourceChoices(ctx, 'in').groups.length ? setCard('Inside temperature', sourceRow(ctx, 'in', 'inside', 'Thermostat or sensor', 'For the Inside tile on Home'), {key: 'inside-card'}) : '')
     + setCard('Weather', `${weather ? `<div class="page-list">${pageRow(p, 'weather', 'Show Weather page')}</div>` : ''}${weather ? sourceRow(ctx, 'out', 'weather', 'Source', 'For Home, the forecast and the screen saver') : '<p class="set-note">Home Assistant has no weather service yet. Once it has one, Home shows it here.</p>'}
-        ${clockSwitch('weather', p.clock.weather, 'Weather on the screen saver', 'The temperature and conditions outside')}`, {key: 'weather-card'});
+        ${clockSwitch('weather', p.clock.weather, 'Weather on the screen saver', 'The temperature and conditions outside')}
+        ${ctx.alertSource && !ctx.alertSource() ? `<p class="set-note" data-key="wx-alerts-how"><b>Weather warnings:</b> to see your weather service’s warnings in PG Dash, install <a href="${CAP_ALERTS_URL}" target="_blank" rel="noopener">CAP Alerts</a> from the Home Assistant Marketplace, then add it in Settings → Devices &amp; services and choose your country’s weather service. Your home location is filled in for you.</p>` : ''}`, {key: 'weather-card'});
 }
 
 // Shortcuts on the Climate page (2.37.0): a light, switch, fan or shade, for a fan by the thermostat or the shades on a sunny window.
@@ -663,6 +716,7 @@ function mediaPage(ctx) {
   const {m, p} = ctx, items = featureItems(m, p, 'players');
   const label = i => { const name = itemName(m, i.id), room = m.rooms[m.entities[i.id]?.room]?.name; return room && !name.toLowerCase().includes(room.toLowerCase()) ? `${room} · ${name}` : name; };
   return pageCard(ctx, 'media')
+    + (m.mediaAll.length ? setCard('', setToggle('mediaByRoom', p.mediaByRoom, 'Group by room', p.mediaByRoom ? 'The Media page lists speakers and TVs under their rooms, with those in no room last' : 'Off · one list of every speaker and TV'), {key: 'media-byroom'}) : '')
     + (m.mediaAll.length ? setCard('Speakers & TVs', `<p class="set-note">The Media page, Home and the rooms show only the ones that are on. Press and hold a name for its entity ID.</p>
         ${items.length ? `<div class="page-list cols">${items.map(i => [i, label(i)]).sort((a, b) => a[1].localeCompare(b[1])).map(([i, name]) => itemRow(i, name, `data-hold="player.${esc(i.id)}"`)).join('')}</div>` : '<div class="empty">None yet. Add one from the full list.</div>'}`,
       {sub: `${onOf(items)} on this display`, key: 'players-card', end: `<button class="chip" data-act="player-add-open">${icon('plus')}Add</button>`}) : '');
@@ -745,6 +799,8 @@ function calendarPage(ctx) {
     + (m.calendars.length ? setCard('Colors', `<p class="set-note">Each calendar’s color on the Calendar page, Up next and the screen saver, the same on every display. Automatic gives calendars different colors in order of name.</p>
         ${m.calendars.map(c => calColorRow(c, household?.calColors?.[c.id])).join('')}`, {key: 'cal-colors'}) : '')
     + (m.calendars.length ? calPageCard(p) + calPeopleCard(ctx) : '')
+    + (m.calendars.length ? setCard('', `<div class="set-row"><div><b>Date in Up next</b><span>${p.upNextDate === 'off' ? 'The weekday alone within the week, as Sun · All day' : `After the weekday, as Sun ${p.upNextDate === 'md' ? '12/27' : '27/12'} · All day`} · Home and its tile</span></div>
+        ${seg('upNextDate', p.upNextDate, [['off', 'Off'], ['md', '12/27'], ['dm', '27/12']])}</div>`, {key: 'cal-upnext'}) : '')
     + setCard('', clockSwitch('events', p.clock.events, 'Upcoming events on the screen saver', 'From the calendars on for this display'))
     + (m.calendars.length ? tickerCard(m, p) : '');
 }

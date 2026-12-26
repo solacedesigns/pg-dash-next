@@ -14,7 +14,7 @@ function usedWeek(hours, from, to) {
 }
 // Made-up history for locks, garage doors, and doors and windows: closed or locked most of the time, opened for a few minutes
 // every few hours, the same on every load. Smoke, CO and leak sensors stay clear. Ends in the state they're in now.
-const AT_REST = {lock: ['locked', 'unlocked'], cover: ['closed', 'open'], binary_sensor: ['off', 'on']};
+const AT_REST = {lock: ['locked', 'unlocked'], cover: ['closed', 'open'], binary_sensor: ['off', 'on'], light: ['off', 'on'], fan: ['off', 'on'], switch: ['off', 'on'], media_player: ['off', 'playing']};
 function openedWeek(id, s, from, to) {
   const [rest, act] = AT_REST[id.split('.')[0]], quiet = /smoke|leak|moisture|_co$|carbon|gas/.test(`${id} ${s?.attributes?.device_class || ''}`);
   let seed = [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -25,6 +25,26 @@ function openedWeek(id, s, from, to) {
     out.push({s: act, lu: t / 1000, ...by}, {s: rest, lu: (t + len) / 1000});
   }
   if (s && out[out.length - 1].s !== s.state) out.push({s: s.state, lu: nowAt / 1000});
+  return out;
+}
+// A thermostat's made-up week (item 122): idle most of the time, heating for 15 to 45 minutes every few hours, with a few
+// short cycles the room activity leaves out. Asked with attributes, each row carries `hvac_action`.
+// Motion in bursts (item 122): two to five detections a minute or two apart, every hour or few, so the activity bunches them.
+function motionWeek(id, from, to) {
+  let seed = [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 5);
+  const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32, out = [{s: 'off', lu: from / 1000}];
+  for (let t = from + rnd() * 2 * 36e5; t < to - 10 * 60e3; t += (1 + rnd() * 3) * 36e5) {
+    for (let i = 0, n = 2 + Math.floor(rnd() * 4), at = t; i < n; i++, at += (1 + rnd() * 2) * 60e3) out.push({s: 'on', lu: at / 1000}, {s: 'off', lu: (at + 30e3) / 1000});
+  }
+  return out;
+}
+function heatWeek(id, s, from, to) {
+  let seed = [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 11);
+  const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32, mode = s?.state || 'heat', out = [{s: mode, a: {hvac_action: 'idle'}, lu: from / 1000}];
+  for (let t = from + rnd() * 3 * 36e5; t < to - 60 * 60e3; t += (2 + rnd() * 4) * 36e5) {
+    const len = (rnd() < 0.3 ? 4 : 15 + rnd() * 30) * 60e3;
+    out.push({s: mode, a: {hvac_action: 'heating'}, lu: t / 1000}, {s: mode, a: {hvac_action: 'idle'}, lu: (t + len) / 1000});
+  }
   return out;
 }
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -115,7 +135,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   function play(id, name = queue.get(id)?.name || 'morning', at = 0) {
     const list = QUEUES[name], i = (at + list.length) % list.length, t = list[i];
     queue.set(id, {name, at: i});
-    set(id, 'playing', {media_title: t.title, media_artist: t.artist, entity_picture: t.art, media_duration: t.length, media_position: 0, media_position_updated_at: new Date(clock()).toISOString(),
+    set(id, 'playing', {media_title: t.title, media_artist: t.artist, media_album_name: t.album || null, media_record_label: t.label || null, media_release_year: t.year || null, entity_picture: t.art, media_duration: t.length, media_position: 0, media_position_updated_at: new Date(clock()).toISOString(),
       volume_level: get(id).attributes.volume_level ?? 0.25, is_volume_muted: get(id).attributes.is_volume_muted ?? false});
   }
   const hold = (id, state) => set(id, state, {media_position: position(id), media_position_updated_at: new Date(clock()).toISOString()});
@@ -253,6 +273,8 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
 
   async function callService(domain, service, data = {}) {
     if (domain === 'script' && service === 'pg_dash_find_device') return ringDemo(data);
+    if (domain === 'notify' && hass.services.notify[service]) { sent.push({notify: service, ...data}); return; }   // a message to a phone: kept, nothing is sent
+    if (domain === 'script' && service === 'turn_on' && data.entity_id === 'script.pg_dash_find_device') { await new Promise(go => setTimeout(go, 1200)); return ringDemo(data.variables || {}); }   // a moment, like a real ring starting
     const run = SERVICES[domain]?.[service];
     if (domain === 'unifiprotect' && service === 'ptz_goto_preset') return;   // the drawing can't turn; Home Assistant answers the same
     if (!run) throw new Error(`the demo house has no ${domain}.${service}`);
@@ -267,11 +289,19 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     temperature: [66, 70, 58, 62, 68, 71, 69][i], templow: [48, 51, 47, 45, 49, 52, 50][i], precipitation_probability: [10, 0, 80, 20, 0, 0, 10][i]}));
 
   /** A believable past for a sensor: a daily swing that ends at its reading now. */
+  function trips(id, s, from, to) {
+    const sum = [...id].reduce((x, ch) => x + ch.charCodeAt(0), 0), now = s?.state || 'home', h = 36e5, shift = (sum % 7) * .35 * h, at = t => Math.max(from, to - t - shift) / 1000, n = sum % 3;
+    const day = [[['home', 20 * h], ['not_home', 9 * h], ['Work', 8.6 * h], ['not_home', 1.2 * h]], [['home', 20 * h], ['not_home', 7.5 * h], ['School', 7.2 * h], ['not_home', .8 * h]], [['home', 20 * h], ['not_home', 3 * h], ['home', 1.4 * h]]][n];
+    return [...day.map(([st, t]) => ({s: st, lu: at(t)})), {s: now, lu: at(n === 2 ? 1.4 * h : .5 * h)}];
+  }
   function history({entity_ids: list, start_time, end_time}) {
     const from = Date.parse(start_time), to = Date.parse(end_time), out = {};
     for (const id of list) {
       const s = get(id);
+      if (id.startsWith('person.')) { out[id] = trips(id, s, from, to); continue; }   // Who came and went (3.2.0): a made-up day
       if (USED_AT[id]) { out[id] = usedWeek(USED_AT[id], from, to); continue; }
+      if (id.startsWith('climate.')) { out[id] = heatWeek(id, s, from, to); continue; }
+      if (s?.attributes?.device_class === 'motion') { out[id] = motionWeek(id, from, to); continue; }
       if (AT_REST[id.split('.')[0]] && isNaN(Number(s?.state))) { out[id] = openedWeek(id, s, from, to); continue; }
       const v = Number(s?.state), power = s?.attributes.device_class === 'power', size = s?.attributes.device_class === 'humidity' ? 4 : power ? Math.abs(v) * 0.45 : 2;
       const wave = t => Math.sin((t / 864e5) * 2 * Math.PI) + 0.35 * Math.sin((t / 864e5) * 10 * Math.PI + id.length);
@@ -343,7 +373,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
     // The Energy dashboard's settings: the grid's and the solar panels' power sensors (in two of the shapes Home Assistant has used).
     'energy/get_prefs': () => ({energy_sources: [{type: 'grid', flow_from: [{stat_energy_from: 'sensor.grid_energy'}], power: [{stat_rate: 'sensor.house_grid_power'}]}, {type: 'solar', stat_energy_from: 'sensor.solar_energy', stat_rate: 'sensor.solar_power'}], device_consumption: []}),
     // Who made each change to a lock or garage door: a person for most, the evening lock-up automation for some locks. A door sensor's logbook names no one.
-    'logbook/get_events': ({entity_ids: list, start_time, end_time}) => list.filter(id => /^(lock|cover)\./.test(id)).flatMap(id => (history({entity_ids: [id], start_time, end_time})[id] || []).slice(1).map((r, i) => ({
+    'logbook/get_events': ({entity_ids: list, start_time, end_time}) => list.filter(id => /^(lock|cover|light|fan|switch)\./.test(id)).flatMap(id => (history({entity_ids: [id], start_time, end_time})[id] || []).slice(1).map((r, i) => ({
       when: r.lu, state: r.s, entity_id: id, ...(id.startsWith('lock.') && r.s === 'locked' && i % 3 === 1 ? {context_name: 'Evening lock-up', context_domain: 'automation'} : i % 2 ? {} : {context_user_id: i % 4 ? 'user_alex' : 'user_sam'})}))),
     // Moving a device or an entity to another area (Find a Device and the press-and-hold menu, for admins).
     'config/device_registry/update': ({device_id, area_id}) => {
@@ -362,7 +392,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
       children: LIBRARY.map(x => ({title: x.title, media_content_id: x.id, media_content_type: 'playlist', media_class: x.cls, can_expand: false, can_play: true, thumbnail: x.art}))}),
   };
 
-  // HA-nnounce (announce=1): its speakers are the house's media players, by area; what's sent is only remembered (sent), nothing plays.
+  // HA-nnounce (on in the demo page unless announce=0): its speakers are the house's media players, by area; what's sent is only remembered (sent), nothing plays.
   const annSubs = new Set(), sent = [];
   const TTS_VOICES = {'tts.demo': {'en-US': [{voice_id: 'JennyNeural', name: 'Jenny'}, {voice_id: 'GuyNeural', name: 'Guy'}, {voice_id: 'AriaNeural', name: 'Aria'}], 'en-GB': [{voice_id: 'SoniaNeural', name: 'Sonia'}, {voice_id: 'RyanNeural', name: 'Ryan'}], 'de-DE': [{voice_id: 'KatjaNeural', name: 'Katja'}]},
     'tts.piper': {'en-GB': [{voice_id: 'en_GB-alba-medium', name: 'Alba'}, {voice_id: 'en_GB-northern_english_male-medium', name: 'Northern English male'}], 'en-US': [{voice_id: 'en_US-lessac-medium', name: 'Lessac'}]},
@@ -388,7 +418,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   });
   if (announce) SERVICES.hannounce = {announce: () => {}, replay: () => {}};
 
-  const uploads = new Map([['demophoto', 'clock-photo.svg']]);   // ckphoto=1: Clock Mode's background photo, as if uploaded
+  const uploads = new Map([['demophoto', 'clock-photo.svg'], ['demodev1', 'cam-porch.svg'], ['demodev2', 'clock-photo.svg'], ['demodev3', 'cam-backyard.svg'], ['demobad', 'no-such-photo.jpg']]);   // ckphoto=1: Clock Mode's background photo, as if uploaded; dphoto=1: device photos
   const hass = {
     config: {version: '2026.12.3', allowlist_external_dirs: ['/config/www', '/media'], unit_system: {temperature: '°F', length: 'mi', wind_speed: 'mph', pressure: 'psi', accumulated_precipitation: 'in'}, time_zone: 'America/New_York'},
     states: house.states, themes: {darkMode: dark}, locale: {time_format: '12', language: 'en'}, language: 'en',
@@ -478,7 +508,7 @@ export function mockHomeAssistant(house, {onChange = () => {}, clock = Date.now,
   }
   hass.services = {notify: {mobile_app_sams_phone: {}, mobile_app_alexs_phone: {}, mobile_app_mias_phone: {}, mobile_app_leos_phone: {}, mobile_app_mias_tablet: {}}, script: {pg_dash_find_device: {}}};
 
-  // announce=1 also gives Alarms somewhere to ring besides speakers: a kitchen display's Assist satellite and two phones with the app.
+  // HA-nnounce also gives Alarms somewhere to ring besides speakers: a kitchen display's Assist satellite and two phones with the app.
   if (announce) {
     hass.services = {...hass.services, hannounce: {announce: {}, replay: {}}, notify: {...hass.services.notify, mobile_app_jordans_phone: {}}, assist_satellite: {announce: {}}};
     house.states['assist_satellite.kitchen_display'] = {state: 'idle', last_changed: now.toISOString(), last_updated: now.toISOString(), attributes: {friendly_name: 'Kitchen Display Assist satellite', supported_features: 3}};

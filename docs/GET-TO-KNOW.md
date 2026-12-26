@@ -38,19 +38,23 @@ Everything in PG Dash works with three touches. Learn these and you know the who
 
 > **Why press and hold?** On a wall tablet there's no mouse to hover with and no room for little gear icons on every tile. Hiding the extras behind a hold keeps the screen clean and the buttons big, and means a quick tap never renames or hides something by accident.
 
+> **Why won't something at the very bottom of my phone hold?** The bottom edge of a phone's screen belongs to its own swipes (the home pill, switching apps). So a hold that starts in the last finger's width of the screen, or below a dock at the bottom, opens nothing. A tap there still works, and anything you'd hold is a scroll away.
+
 > **Why does Rename say "On this display only"?** Changes you make in PG Dash are saved for **that display**. Your Home Assistant names, areas and automations are never changed, so nothing else in your home breaks. The one exception is *Move to another room → Also move it in Home Assistant*, which asks first and is only for administrators.
 
 ---
 
 ## Setting up a display
 
-The first time PG Dash opens on a screen, it asks a few questions: what the device is, how big it is, and which room it's in. Then it offers a **starting point**: the whole home, a bedroom, a kids' room or a guest room.
+The first time PG Dash opens on a screen, it asks a few questions: what the device is, how big it is, which room it's in, and whether it should be **Light**, **Dark** or **Auto** (light by day, dark at night). More themes are in **Settings → Appearance**. Then it offers a **starting point**: the whole home, a bedroom, a kids' room or a guest room.
 
 <img src="screenshots/quick-setup.webp" alt="Quick Setup's starting points" width="100%">
 
 **Already set up another screen?** Choose **Sync with another** and pick it. They'll share one set of settings from then on.
 
 > **Why is my phone asking to be set up again?** PG Dash recognizes a display by the browser it's open in. A new browser, or the same phone reaching Home Assistant at a different address (at home, then through Nabu Casa or Tailscale), looks like a new screen at first. Your settings aren't lost: setup asks **Is this the … display?** when it recognizes one, and **Yes, use its settings** brings everything back.
+
+> **Why is the clock an hour off when I'm away?** It shows the time where the device is. To see the house's time instead, set *Use server time zone* in your Home Assistant profile, or choose **Home Assistant** in **Settings → This Device → Time zone** *(3.5.0)*.
 
 > **Why can't two of my displays sync?** Settings are kept in Home Assistant under the **user** that's signed in. Displays signed in as different Home Assistant users keep separate lists.
 
@@ -68,7 +72,8 @@ Home is the page a display opens on. It's built around **this display's room**, 
 - **Around the house**: only what needs you, such as a door left open, lights on elsewhere or something playing. When nothing does, it just says *All secure*.
 - **Shades**, **Energy**, **Shortcuts**, **Up next** and **Family**: cards you can move, collapse or hide.
 - **Home Assistant cards**: any Lovelace card, written in YAML or copied from one of your dashboards, can sit on Home beside PG Dash's own (press and hold an empty part of Home, then **Add a card**).
-- **Tiles**: **Settings → Home Page → Home style → Tiles** swaps the cards for tiles in three sizes, on up to five screens. A bigger tile does more: a Large room tile has a button for each light, fan and switch in the room.
+- **Pages of Home Assistant cards**: **Settings → Layout & Pages → Add a page** makes a page of your own, with a name and an icon, in the navigation with the other pages. Fill it with Lovelace cards the same way as on Home. They come as is: they can be slow on an underpowered display and don't fully follow PG Dash's themes. If one is for something PG Dash doesn't support yet, open an issue on GitHub.
+- **Tiles**: **Settings → Home Page → Home style → Tiles** swaps the cards for tiles in three sizes, on up to five screens. A bigger tile does more: a Large room tile has a button for each light, fan and switch in the room. Family tiles *(3.2.0)* find a person's phone in one tap, show who came and went, today's chores, one person's day, and add to a list or message the family; an Announcements tile has your speaker groups and Announce. *(3.4.0)* Tiles stay where you put them: press and hold a tile, choose **Arrange this screen**, and drag one; a placeholder shows where it lands and only the tiles it covers make way. **Add a card** lets you tap a free place to choose where it goes. **Settings → Home Page → Screen indicator** shows the screens' names, small dots, or nothing.
 
 > **Can a shortcut ask before it runs?** Yes. Press and hold a script, scene, toggle or switch and tick **Ask before running** (**Ask before switching** on a toggle or switch). On that display, a tap asks *Are you sure?* first, which is handy for a panic button or a *Disable automations* script on a wall tablet.
 
@@ -82,7 +87,7 @@ Home is the page a display opens on. It's built around **this display's room**, 
 
 ## Rooms and lights
 
-**Rooms** shows every room, grouped by floor, with what's on in each. Tap one to open it.
+**Rooms** shows every room, grouped by floor, with what's on in each. Tap one to open it. With photo tiles, an open door shows in the corner of a room whose door is open.
 
 <table>
 <tr>
@@ -98,6 +103,12 @@ Home is the page a display opens on. It's built around **this display's room**, 
 - **Tap** a light to turn it on or off.
 - **Slide** across it to dim.
 - **Press and hold** a color bulb, then **Color & effects**, for its colors, whites, effects and saved presets.
+- **Room activity** *(3.7.0)*: the clock button in a room's popup shows what happened there today, yesterday or this week, and who did it when Home Assistant knows.
+- **A room's camera** *(3.7.0)*: in a room with a camera, the camera button opens its live view; closing it goes back to the room. With several *(3.7.1)*, it shows each one's snapshot: tap one for its live view, or hold it for its menu.
+- **All off in a room** *(3.7.1)*: turns off its lights, fans and switches. A refrigerator, freezer, ice maker or other kitchen appliance is left on; hold it and choose **Include in All off** to change that. Hold anything else and choose **Exclude from All off** to keep it on.
+- **Room photos** *(3.7.2)*: choosing **Photos** in Settings → Rooms → Room tiles, or **Photo** in Settings → Home Page → Room photos, turns on both, along with the room's photo in its popup and photos on device tiles and shortcuts.
+- **A device's photo** *(3.7.1)*: an administrator can hold a light, fan, shade, switch or shortcut and choose **Add a photo**. It shows on every display that has photos turned on.
+- **Make it yours** *(3.7.0, Settings → Rooms)*: **Device tiles** (Large, Small, Round or Photo; Round, a photo in a circle, by default since 3.7.1), **Room photo in the popup**, and **Airing tips**, a quiet *Stuffy*, *Warm* or *Humid* when opening a window would help.
 
 > **Why is a light in the wrong room, or missing?** PG Dash uses the room Home Assistant gives the device (or the entity). If it's wrong there, it's wrong here. Fix it for every display by giving it the right area in Home Assistant, or for one display with **press and hold → Move to another room**. Still can't find it? [Find a Device](#when-somethings-missing) tells you why.
 
@@ -145,11 +156,17 @@ Tap a lock, door or sensor's row (not its button) to see its history: when it wa
 
 ## Media
 
-Every speaker and TV, with artwork, progress, volume and a media browser.
+Every speaker and TV, with artwork, progress, volume and a media browser, grouped by room *(3.2.0; Settings → Media → Group by room)*. Press and hold one for its menu, including **Move to another room**.
 
 <img src="screenshots/media.webp" alt="Media: every speaker and TV" width="100%">
 
+**Tap the artwork** of what's playing to see it full screen. The album, label and year show under the artist when the player sends them, and a radio station's *Song - Artist* title is split into the two *(3.7.0)*.
+
 **All media off**, at the top of the page while something's on, turns off every speaker and TV the page lists. One that can't be turned off is stopped or paused instead. To keep one on, such as a TV that doubles as a picture frame, press and hold it and choose **Exclude from All media off**.
+
+**Announcements** *(with HA-nnounce)* plays your voice or a typed message on the speakers you tick. Save speakers you use often as a group. After 15 minutes without a tap the ticks clear, so the next person starts fresh; press and hold a group and turn on **Default group** to have that display tick it again instead *(3.3.0; Settings → Announcements → Start fresh, or Never)*.
+
+**Devices or Rooms** *(3.7.1)*: at the top of the speakers, *Rooms* shows a tile for each room with speakers, with its photo when Settings → Rooms → Room tiles is *Photos*. Tap a room to tick all its speakers.
 
 > **Why does my speaker only show once?** A single speaker often reaches Home Assistant several times: through Cast, AirPlay, Music Assistant, Sonos and more. PG Dash recognizes copies of the same hardware and shows it once. If a duplicate still slips through, press and hold it and choose **Hide**.
 
@@ -168,8 +185,8 @@ Every speaker and TV, with artwork, progress, volume and a media browser.
 </tr>
 </table>
 
-- **Calendar** shows your Home Assistant calendars as a month, a week or a day, with the next events on Home under *Up next*. Where a calendar allows it, **+** adds an event, and an event's popup can edit or delete it.
-- **Family** shows your Home Assistant to-do lists, with who added and finished each item, today's chores by person, who's home, and a coin to flip. Check things off from the wall: a shared display asks who you are with everyone's photos. Tap a person, then **Ring device**, to make a lost phone ring.
+- **Calendar** shows your Home Assistant calendars as a month, a week or a day, with the next events on Home under *Up next* (with the date after the weekday if you like, *3.3.0*: Settings → Calendar → Date in Up next). Where a calendar allows it, **+** adds an event, and an event's popup can edit or delete it.
+- **Family** shows your Home Assistant to-do lists, with who added and finished each item, today's chores by person, who's home, and a coin to flip. Check things off from the wall: a shared display asks who you are with everyone's photos. Tap a person, then **Ring device**, to make a lost phone ring: a wheel turns while Home Assistant starts it, then it says **Now ringing**.
 - **Weather**: its page has the conditions now, a chart and the hours of the next day, and the week ahead. Its dock button shows the temperature outside. Tap *Outside* on Home for the basics, and **Show More** for the page.
 - **Alerts** collects what needs attention: doors left open, low batteries, offline devices, updates, failed backups and Home Assistant repairs, grouped by room. A red dot on the Alerts button means there's something new.
 
@@ -232,6 +249,10 @@ Everything in **Settings** is for **this display**. The most useful places to st
 **Settings → Find a Device** searches everything in Home Assistant, not just what's on the dashboard. It tells you **where** a device is on this display, or **why it isn't** (no area, hidden, part of a car, and so on), and can add it to a room or to Home right there. It also suggests things you use often that aren't on this display yet.
 
 > **Why does PG Dash leave some things out?** Home Assistant has many entities that aren't really "devices" you control: diagnostic sensors, firmware switches, duplicate copies. Putting all of them on a wall tablet would bury what matters. Find a Device is the way to bring back anything it left out.
+
+> **How do I find what I just added?** Under the search in **Settings → Find a Device**, tap **New devices** for what Home Assistant added in the last 30 days (or since **Mark all as seen**). **On only** and the kinds, such as **Lights**, narrow the list too *(3.7.0)*.
+
+> **How do I add several sensors at once?** In **Settings → Find a Device**, tap **Select several**, tick each one (search again to pick from other devices; the ticks stay), then **Add to a room**. Number entities, such as a probe's alarm setting, can go in a room too, as a line in its panel *(3.6.0)*.
 
 ---
 

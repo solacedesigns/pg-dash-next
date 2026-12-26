@@ -36,11 +36,11 @@ const part = (html, key) => html.split(`data-key="${key}"`)[1]?.split('</section
 
 test('a display saved before 2.42.0 keeps its Home: all three cards start hidden, once; a new one hides only the camera', () => {
   const old = normalizeProfile({id: 'a', room: 'den', hidden: {'home-cards': ['card.sc']}});
-  assert.deepEqual(old.hidden['home-cards'], ['card.sc', 'card.media', 'card.camera', 'card.sports']);
-  assert.equal(old.homeV, 1);
+  assert.deepEqual(old.hidden['home-cards'], ['card.sc', 'card.media', 'card.camera', 'card.sports', 'card.chores', 'card.todo']);
+  assert.equal(old.homeV, 2);
   const shown = normalizeProfile({...old, ...hidePatch(old, HOME_CARDS, 'card.media', false)});
   assert.ok(!shown.hidden['home-cards'].includes('card.media'), 'after that, their choice stands');
-  assert.deepEqual(prof().hidden, {'home-cards': ['card.camera']});
+  assert.deepEqual(prof().hidden, {'home-cards': ['card.camera', 'card.chores', 'card.todo']});
   const html = renderHome({...ctx(), p: normalizeProfile({...old, roomPlayers: {den: ['media_player.den_tv']}})});
   assert.match(part(html, 'room'), /media_player\.den_tv/, 'the players stay in the room card');
   assert.equal(part(html, 'media'), '');
@@ -51,7 +51,7 @@ test('Speakers & TVs: the room’s players on a card of their own, below the roo
   assert.match(part(html, 'media'), /media_player\.den_tv[\s\S]*media_player\.den_radio/);
   assert.doesNotMatch(part(html, 'room'), /media_player\./);
   assert.match(part(html, 'room'), /light\.den_lamp/);
-  assert.deepEqual(homeArrangement(prof(), 'wide')[1], ['room', 'media']);
+  assert.deepEqual(homeArrangement(prof(), 'wide')[1], ['room', 'media', 'chores', 'todo']);
   assert.match(part(html, 'media'), /2 playing[\s\S]*data-act="media-pause-all"/, 'two playing: Pause all');
   const hidden = renderHome(ctx(hidePatch(prof(), HOME_CARDS, 'card.media', true)));
   assert.match(part(hidden, 'room'), /media_player\.den_tv/);
@@ -109,7 +109,7 @@ test('Sports: TeamTracker’s sensors only; on now first, then the next game, th
 test('Sports settings say PG Dash only reads TeamTracker, with or without it', () => {
   const page = renderSettings({...ctx(), section: 'sports', version: '9.9.9'});
   // 3.0.0: the Sports scores card is only its switches; where the scores come from is said once, at the bottom.
-  assert.match(page, /Sports scores[\s\S]*sportsLogos[\s\S]*data-act="sports-team" data-v="sensor.herons"[\s\S]*sportsWhen[\s\S]*data-key="sports-about"[\s\S]*Good to know[\s\S]*PG Dash only reads them[\s\S]*ha-teamtracker[\s\S]*ha-wresting-tracker/);
+  assert.match(page, /Sports scores[\s\S]*sportsLogos[\s\S]*data-act="sports-team" data-v="sensor.herons"[\s\S]*sportsWhen[\s\S]*data-key="sports-about"[\s\S]*Good to know[\s\S]*PG Dash only reads them[\s\S]*ha-teamtracker[\s\S]*ha-wrestling-tracker/);
   assert.doesNotMatch(page.slice(0, page.indexOf('sports-about')), /only reads/);
   // Home's card is switched in Home Page (punch list 60); Sports links there.
   assert.match(page, /Sports card on Home[\s\S]*data-act="set-open" data-v="home"/);

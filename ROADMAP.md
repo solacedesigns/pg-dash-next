@@ -6,6 +6,15 @@ Version 2.0 is out: see the [changelog](CHANGELOG.md) for everything in it.
 
 ## January 2027
 
+### Doorbell popup (priority)
+
+When someone rings, the doorbell's camera appears over whatever is on the display, live, with a picture straight away while the video starts. It closes by itself after a while, and a pin keeps it open.
+
+- **Buttons you choose.** Add the actions that go with answering the door, such as unlocking the front door, opening the gate or turning on the porch light. Unlocking asks first, as it does everywhere else in PG Dash.
+- **Every display or only some.** Choose which displays pop it up, for example the kitchen tablet but not the bedroom clock.
+- **Talk back, where the doorbell allows it.** Two-way audio, using the display's microphone, for doorbells whose Home Assistant integration supports it. Displays and doorbells that can't will still show the picture and the buttons.
+- On Kiosk Satellite displays, its own UniFi Protect support covers UniFi doorbells in the meantime.
+
 ### Shared Family Info
 
 One place for the household, the same on every phone and display:
@@ -18,16 +27,21 @@ Add or check off an item on your phone, and everyone sees it. A summary sits on 
 
 ### Better family location
 
-We're looking at a richer family map built into PG Dash, using your existing Home Assistant connection and nothing extra to install. The idea is a list of people beside a large map: pick someone to see them on the map, and each person's home or away status and battery are clear at a glance. What's included depends on what we find.
+We're looking at a richer family map built into PG Dash, using your existing Home Assistant connection and nothing extra to install. The idea is a list of people beside a large map: pick someone to see them on the map, and each person's home or away status and battery are clear at a glance. What's included depends on what we find. A **mini map on the large Family tile**, with each person as a pin, is part of it ([issue 30](https://github.com/power-geek-tech/pg-dash-next/issues/30)).
 
 ## Next up
 
-- **Doorbell popup.** When someone rings, their picture appears over whatever is on the display, with buttons to talk back and unlock the door. It isn't built yet. On Kiosk Satellite displays, its own UniFi Protect support covers this for UniFi doorbells in the meantime.
-- **More languages, starting with Italian.** PG Dash's own text in Italian, with the aim of following the language set in your Home Assistant profile. It's in American English today; units and the clock format can already be set for each display. Other languages can follow the same way. Requested in [issue 9](https://github.com/power-geek-tech/pg-dash-next/issues/9). **Norwegian** is planned next, asked for in [issue 22](https://github.com/power-geek-tech/pg-dash-next/issues/22).
+- **Localization: PG Dash in your language.** PG Dash's own text is in American English today. This project makes it ready for any language, then adds languages one at a time:
+  - **Ready for translation first.** All of PG Dash's text moves into one list that can be translated, with plurals and word order handled properly. English stays exactly as it is.
+  - **Dates and times in your language.** Day and month names and the way dates are written follow the language. Units, the clock format and the time zone can still be set for each display.
+  - **Follows your Home Assistant profile.** PG Dash uses the language set in your Home Assistant profile, with a choice for each display, and falls back to English for a language it doesn't have yet.
+  - **The first languages: Italian, Norwegian and Dutch,** asked for in [issue 9](https://github.com/power-geek-tech/pg-dash-next/issues/9), [issue 22](https://github.com/power-geek-tech/pg-dash-next/issues/22) and [issue 37](https://github.com/power-geek-tech/pg-dash-next/issues/37). Each one will be checked by people who speak it before it ships. More can follow the same way, and help with translations is welcome.
 
 ## Later
 
 Ideas without a date:
+
+- **An Energy page.** A page of its own for the house's energy, built on Home Assistant's Energy dashboard: today's use and solar against other days, the grid, solar and battery flow, cost where Home Assistant has prices, and the devices using the most. Home's Energy card stays as the quick look. Ideas for what it should show are welcome in [Issues](https://github.com/power-geek-tech/pg-dash-next/issues).
 
 - **A remote for TVs and streaming boxes.** A pad with arrows, OK, Home and Back, plus volume, for Apple TV, Roku, Fire TV and the others Home Assistant can control, so a phone or tablet can drive the TV. Suggested in [issue #10](https://github.com/power-geek-tech/pg-dash-next/issues/10).
 - **Tap a day for its full forecast.** Each day in the weather popup opens its own details, such as hour by hour, rain and wind. The Weather page itself came in 3.1.0; tapping a day for its details is still to come. Suggested in [issue #10](https://github.com/power-geek-tech/pg-dash-next/issues/10).

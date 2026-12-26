@@ -24,6 +24,9 @@ export function allRingDevices(services, devices = []) {
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** A watch with the app (Wear OS, Apple Watch) isn't rung: it's on the wrist, and it can't play the alarm sound. */
+const isWatch = d => /watch|wear ?os/i.test(`${d?.model || ''} ${d?.name || ''} ${d?.name_by_user || ''}`);
+
 /**
  * A person's own phones, never by guessing names: their device trackers from the app (platform mobile_app) → each
  * tracker's device → that device's notify service (by the device's original name, else the tracker's object id).
@@ -33,11 +36,14 @@ export function personRingDevices(personId, {states = {}, registry = new Map(), 
   const a = states[personId]?.attributes || {}, notify = services?.notify || {};
   const trackers = (Array.isArray(a.device_trackers) ? a.device_trackers : []).filter(id => registry.get(id)?.platform === 'mobile_app');
   if (a.source && trackers.includes(a.source)) trackers.sort((x, y) => (y === a.source) - (x === a.source));
-  const byId = new Map((devices || []).map(d => [d.id, d])), out = [];
+  const byId = new Map((devices || []).map(d => [d.id, d])), out = [], names = new Map();
+  for (const d of devices || []) if (d.name) names.set(alarmSlug(d.name), (names.get(alarmSlug(d.name)) || 0) + 1);
   for (const t of trackers) {
-    const d = byId.get(registry.get(t)?.device_id);
-    const service = [d?.name && `mobile_app_${alarmSlug(d.name)}`, `mobile_app_${t.split('.')[1]}`, d?.name_by_user && `mobile_app_${alarmSlug(d.name_by_user)}`].find(s => s && SERVICE.test(s) && notify[s]);
-    if (!service || out.some(x => x.service === service)) continue;
+    const d = byId.get(registry.get(t)?.device_id), byName = d?.name && `mobile_app_${alarmSlug(d.name)}`, byTracker = `mobile_app_${t.split('.')[1]}`;
+    // Two devices with one name (two "Pixel 8"s) share that name's service, which may be the other one's: the tracker's own id goes first then (3.2.0).
+    const shared = d?.name && names.get(alarmSlug(d.name)) > 1;
+    const service = [shared ? byTracker : byName, shared ? null : byTracker, d?.name_by_user && `mobile_app_${alarmSlug(d.name_by_user)}`].find(s => s && SERVICE.test(s) && notify[s]);
+    if (!service || out.some(x => x.service === service) || isWatch(d)) continue;
     out.push({service, name: d?.name_by_user || d?.name || states[t]?.attributes?.friendly_name || service.slice(11), platform: platformOf(d), tracker: t});
   }
   return out;
@@ -103,18 +109,28 @@ export function ringScript() {
   };
 }
 
-/** The script call that starts or stops a ring. */
+/**
+ * The script call that starts or stops a ring. A ring goes through script.turn_on (3.2.0), which Home Assistant answers
+ * as soon as the script is running and has sent its first ring; calling script.<id> itself waits until the ring ends.
+ * Stop is quick either way. Nothing tells a display when the phone itself rings, so "Now ringing" means Home Assistant
+ * started the ring.
+ */
 export function ringCall(dev, who, action = 'ring') {
-  return ['script', RING_SCRIPT_ID, {service: dev.service, platform: dev.platform === 'ios' ? 'ios' : 'android', who: String(who || 'Someone').slice(0, 40), tag: ringTag(dev.service), action}];
+  const v = {service: dev.service, platform: dev.platform === 'ios' ? 'ios' : 'android', who: String(who || 'Someone').slice(0, 40), tag: ringTag(dev.service), action};
+  return action === 'stop' ? ['script', RING_SCRIPT_ID, v] : ['script', 'turn_on', {entity_id: RING_SCRIPT, variables: v}];
 }
 
+/** How long a display waits for Home Assistant to start a ring before saying it didn't answer. */
+export const RING_WAIT_MS = 15000;
+
 /**
- * A ring this display started: 'ringing' while the script runs and it's under RING_MAX_S old; then 'timeout' (it ran
+ * A ring this display started: 'calling' while Home Assistant is asked (3.2.0); 'ringing' while the script runs and it's under RING_MAX_S old; then 'timeout' (it ran
  * the full time) or 'ended' (Found it, a swipe, or Stop); null when there's none.
  */
 export function ringPhase(rings, service, states, now = Date.now()) {
   const r = rings?.[service];
   if (!r) return null;
+  if (r.calling) return 'calling';
   if (r.stopped) return 'ended';
   if (now - r.at >= RING_MAX_S * 1000) return 'timeout';
   // The script turns on a moment after the call; until then (or if it never shows) count it as ringing for a few seconds.

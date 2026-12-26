@@ -10,7 +10,10 @@ import {TODO} from '../core/actions.js';
 import {dealBlocks, padColumns, isStacked} from '../core/pagelayout.js';
 import {pageGrid} from './pagegrid.js';
 import {TODO_NOTE, readNote, choreBoard, choreDays, choresListId, familyListIds, familyPeople, loginPerson} from '../core/family.js';
-import {usDate} from '../core/time.js';
+import {dayOf, usDate} from '../core/time.js';
+import {cardHold} from './cards.js';
+import {ringBlock} from './person.js';
+import {zDate, zDay, zMonth, zWeekday, zYear} from '../core/zone.js';
 
 const FAM_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -24,9 +27,9 @@ export function face(x, hassUrl, cls = '') {
 /** When a list item is due, as Tasks said it: Overdue, Due today, Due tomorrow, Due Mon, Dec 28. */
 function famDue(due, now) {
   if (!due) return '';
-  const d = new Date(due.length <= 10 ? `${due}T00:00:00` : due);
+  const d = (due.length <= 10 ? dayOf(due) : new Date(due));
   if (Number.isNaN(+d)) return '';
-  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+  const days = Math.round((zDate(zYear(d), zMonth(d), zDay(d)) - zDate(zYear(now), zMonth(now), zDay(now))) / 864e5);
   return days < 0 ? 'Overdue' : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `Due ${usDate(d, {weekday: 'short', month: 'short', day: 'numeric'})}`;
 }
 const famTime = (d, use24) => usDate(d, {hour: 'numeric', minute: '2-digit', hourCycle: use24 ? 'h23' : 'h12'}).replace(':00 ', ' ');
@@ -55,7 +58,7 @@ function choresCard(ctx, fam) {
   const board = choreBoard(items || [], ctx.now, fam.people), all = board.flatMap(g => g.rows), done = all.filter(r => r.done).length;
   const group = g => `<div class="fam-group"><div class="fam-who">${g.person ? face(g.person, ctx.hassUrl, 'lg') : `<span class="fam-face lg any">${icon('people')}</span>`}<b>${esc(g.person?.short || 'Anyone')}</b><small>${g.rows.filter(r => r.done).length} of ${g.rows.length}</small></div>
     ${g.rows.map(r => row(ctx, list, (items || []).find(i => i.uid === r.uid), {who: r.done ? r.by : null, done: r.done, late: r.late,
-      sub: esc(r.done ? (r.byName ? `Done by ${r.byName}` : 'Done') : r.late ? `Overdue · ${FAM_DAYS[new Date(`${r.day}T12:00:00`).getDay()]}` : r.at ? `By ${famTime(r.at, ctx.use24)}` : '')})).join('')}</div>`;
+      sub: esc(r.done ? (r.byName ? `Done by ${r.byName}` : 'Done') : r.late ? `Overdue · ${FAM_DAYS[zWeekday(dayOf(r.day))]}` : r.at ? `By ${famTime(r.at, ctx.use24)}` : '')})).join('')}</div>`;
   return `<section class="card fam-chores scroll" data-key="fam-chores"><div class="card-h"><h3>Today’s chores</h3><span class="sub">${items ? (all.length ? `${done} of ${all.length} done` : 'None today') : ''}</span>${edit}</div>
     ${!items ? '<div class="empty">Loading…</div>' : board.length ? board.map(group).join('') : `<div class="empty">Nothing to do today.${admin ? '' : ''}</div>`}</section>`;
 }
@@ -78,6 +81,22 @@ function famListCard(ctx, fam, id) {
 }
 
 /** The coin: it spins and lands (transform only), or fades to its side with motion off. `ctx.coin` is {side, n}. */
+/**
+ * Classic Home's Today's chores and To-do list cards (3.2.0): the Family page's own cards, held like any Home card. The to-do card is
+ * the first list on this display's Family page.
+ */
+export function homeFamCard(ctx, id) {
+  const fam = ctx.fam || famInfo(ctx), html = id === 'chores' ? choresCard(ctx, fam) : fam.lists[0] ? famListCard(ctx, fam, fam.lists[0]) : '';
+  return html.replace(/^<section class="card ([^"]*)" data-key="([^"]*)"/, (_, cls, key) => `<section class="card ${cls} h-fam" data-key="home-${key}"${cardHold(ctx, id)}`);
+}
+
+/** Find a phone (3.2.0), from Classic's Family card: each person this login may ring, with their Ring button. */
+export function findSheet(ctx) {
+  const rows = ctx.m.people.map(x => [x, ctx.ringFor(x.id)]).filter(([, r]) => r?.can && r.ready && r.list.length);
+  return `<div class="sheet-h"><span class="iconbtn" style="background:rgba(var(--glow),.2);color:var(--accent)">${icon('phone')}</span><div><h2>Find a phone</h2><span>Rings until it’s found, Stop, or 10 minutes</span></div><span class="end">${closeX}</span></div>
+    <div class="find-list">${rows.map(([x, r]) => `<div class="find-who">${face(x, ctx.hassUrl, 'lg')}<b>${esc(x.name)}</b></div>${ringBlock(x, r)}`).join('') || '<div class="empty">Nobody here has a phone to ring.</div>'}</div>`;
+}
+
 export function coinCard(ctx) {
   const c = ctx.coin || {side: 'heads', n: 0}, go = c.n > 0;
   return `<section class="card fam-coin" data-key="fam-coin"><div class="card-h"><h3>Coin flip</h3></div>
@@ -158,7 +177,7 @@ export function choresSheet(ctx, s) {
   }
   const names = Object.fromEntries(fam.people.map(x => [x.id, x.short]));
   const rows = (s.chores || []).map(c => `<div class="al-row"><button class="al-main" data-act="chore-edit" data-id="${esc(c.id)}">${face(fam.people.find(x => x.id === c.who), ctx.hassUrl, 'lg') || `<span class="fam-face lg any">${icon('people')}</span>`}
-    <span><b>${esc(c.name)}</b><small>${esc([c.who ? names[c.who] || 'Someone' : 'Anyone', choreDays(c.days), c.time ? `by ${famTime(new Date(`2000-01-01T${c.time}:00`), ctx.use24)}` : ''].filter(Boolean).join(' · '))}</small></span></button></div>`).join('');
+    <span><b>${esc(c.name)}</b><small>${esc([c.who ? names[c.who] || 'Someone' : 'Anyone', choreDays(c.days), c.time ? `by ${famTime(zDate(2000, 0, 1, ...c.time.split(':').map(Number)), ctx.use24)}` : ''].filter(Boolean).join(' · '))}</small></span></button></div>`).join('');
   return `${head}${s.error ? `<p class="hint cv-err">${icon('alert')} ${esc(s.error)}</p>` : ''}
     <div class="al-list">${s.loading ? '' : rows || '<div class="empty">No chores yet.</div>'}</div>
     <div class="sheet-actions"><button class="btn primary" data-act="chore-new" ${s.loading ? 'disabled' : ''}>${icon('plus')}New chore</button></div>
@@ -211,6 +230,7 @@ function ringCard(ctx, setCard) {
 }
 
 export const FAMILY_CSS = `
+.fam-find{height:30px;padding:0 12px;margin-left:auto;margin-right:6px}.find-who{display:flex;align-items:center;gap:10px;margin:4px 0 8px}.find-who b{font-size:15px}.find-list .pring+.find-who,.find-list .pring-devs+.find-who{margin-top:14px}
 .fam{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:var(--gap,16px);align-items:start}
 .fam>*{min-width:0}
 .fam-home,.fam-coin{grid-column:1/-1}

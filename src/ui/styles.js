@@ -86,6 +86,16 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .media .art.ph{display:grid;place-items:center;color:var(--ink3)}.media .art.ph svg.i{width:40%;height:40%}
 .bigplayer .bg{background-size:cover;background-position:center}
 .bigplayer .art:not(.ph){background:var(--track) center/contain no-repeat}
+.bigplayer .art-open{border:0;padding:0;cursor:zoom-in;font:inherit}
+.bigplayer .bp-rel{margin-top:6px;color:var(--ink2);font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sheet-root .sheet.s-artwork{width:min(720px,calc(100% - 40px));height:min(800px,calc(100% - 40px));max-height:none;display:flex;flex-direction:column;align-items:center;gap:14px;padding:18px}
+.s-artwork .art-big{display:block;flex:1 1 0;min-height:0;width:100%;object-fit:contain;border-radius:18px}
+.s-artwork .art-cap{text-align:center;min-width:0;max-width:100%}
+.s-artwork .art-cap b{display:block;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s-artwork .art-cap span{color:var(--ink2);font-size:14px}
+.s-artwork .art-x{position:absolute;top:10px;right:10px;z-index:1}
+.pg[data-layout=phone] #sheet-root .sheet.s-artwork{height:auto;padding-top:56px}
+.pg[data-layout=phone] .s-artwork .art-big{flex:none;height:auto;max-height:calc(100vh - 200px);aspect-ratio:1}
 .bp-empty{flex:1;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;color:var(--ink2);font-size:16px;font-weight:550}
 .bp-empty>svg.i{width:48px;height:48px;color:var(--ink3)}
 .volpct{width:44px;text-align:right;font-size:13px;color:var(--ink2);font-weight:600}
@@ -93,6 +103,14 @@ ha-icon{--mdc-icon-size:20px;display:grid;place-items:center}
 .player.picked{border-color:rgba(var(--glow),.55);background:rgba(var(--glow),.12)}
 .month button.picked:not(.today){background:var(--tile);color:var(--ink);box-shadow:inset 0 0 0 1px var(--stroke-hi)}
 .cam .nofeed{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.18)}.cam .nofeed svg.i{width:44px;height:44px}
+/* A room's cameras (item 124, 3.7.1): snapshot tiles to pick from, still pictures (no slow zoom) */
+/* Announcements' Devices / Rooms (3.7.1): room tiles as on the Rooms page, ticked as a whole */
+.seg.ann-view{display:flex;width:-moz-fit-content;width:fit-content;max-width:100%;margin:4px 0 12px}   /* just around its two buttons */
+.ann-rooms{margin-top:2px}.ann-rc .row{justify-content:space-between}.ann-rc .ann-box{position:relative;z-index:2}
+.ann-rc.sel{outline:2px solid var(--accent);outline-offset:-2px}.ann-rc[disabled]{opacity:.5}
+.room-cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px}
+.room-cams .cam{min-height:0!important;aspect-ratio:16/9;width:100%;height:auto!important;grid-column:auto!important;grid-row:auto!important;padding:0;color:inherit;font:inherit}
+.room-cams .cam img.feed{width:100%;height:100%;object-fit:cover;animation:none}
 .tlist .card-h{min-height:34px}
 /* tabs on small screens */
 .climate>*,.media>*,.security>*,.cal>*,.tasks>*{min-width:0}
@@ -224,6 +242,7 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .menu-id{display:block;margin:12px auto 0;max-width:100%;padding:4px 8px;background:none;border:0;border-radius:8px;font:inherit;font-size:12px;line-height:1.3;color:var(--ink2);text-align:center;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;cursor:copy}
 .row-id{flex:1 1 0;min-width:0;max-width:42%;contain:inline-size;text-align:right;font:400 11px/1.3 ui-monospace,Menlo,Consolas,monospace;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-user-select:text;user-select:text}
 .gpick>.row-id{grid-column:2/-1;max-width:none;margin:2px 0 0;text-align:left}.hidden-list .gn>.row-id~button{margin-left:12px}
+.pick>span:has(>.row-id){flex:1 1 auto;min-width:0}.pick>span>.row-id{display:block;max-width:none;margin-top:2px;text-align:left;white-space:normal!important;overflow-wrap:anywhere}
 .rs-lines .page-row{flex-wrap:wrap}.rs-lines .page-row>.row-id{order:9;flex-basis:100%;max-width:none;margin:0;text-align:left}
 [data-layout=phone] .pick,[data-layout=mini] .pick,[data-tiny] .pick,[data-layout=phone] .hidden-list .gn,[data-layout=mini] .hidden-list .gn,[data-tiny] .hidden-list .gn{flex-wrap:wrap}
 [data-layout=phone] .pick>.row-id,[data-layout=mini] .pick>.row-id,[data-tiny] .pick>.row-id{order:9;flex-basis:100%;max-width:none;margin:-4px 0 0 50px;text-align:left}
@@ -250,6 +269,8 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 .rc .rc-line i{font-style:normal}
 .rc .rc-open{font-weight:650;white-space:nowrap}.rc .rc-open svg.i{width:1.15em;height:1.15em;vertical-align:-.2em;margin-right:3px}
 .rc .rc-open.bad{color:var(--bad)}.rc .rc-open.warn{color:var(--warn)}
+.rc .rc-open.tip{font-weight:600;color:var(--ink2);white-space:normal}
+.rs-title .rs-tip{display:block;margin-top:2px;font-size:13px;color:var(--ink2)}.rs-tip svg.i{width:1.1em;height:1.1em;vertical-align:-.2em;margin-right:4px}
 /* Appearance → Accent-colored light sliders: lights fill in the accent; the bulb's color stays on its icon and color button */
 .pg[data-sliders=accent] .lt{--tglow:var(--glow)!important}
 .pg[data-sliders=accent] .tile.lt.on .ic{color:rgb(var(--bulb))}
@@ -504,6 +525,13 @@ button.alarm{width:100%;text-align:left;color:inherit;font:inherit;transition:tr
 /* An arrangement of one's own (Home layout, landscape): any cards can share a column, so each keeps a usable height and a full column scrolls. */
 .home.own .col{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;margin:-12px;padding:12px}
 .home.own .col>.card{flex-shrink:0!important}
+/* 2.42.0: with more cards, a standard wide column scrolls too once it's full, instead of drawing one card over another. Shortcuts and the room still give up their space first. */
+.pg[data-layout=wide] .home:not(.own) .col{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;margin:-12px;padding:12px}
+.pg[data-layout=wide] .home .col>.a-status{flex-shrink:0}
+/* Classic's chores and to-do cards (3.2.0): at most 360px each, scrolling inside; the room card keeps its full height beside them, and the column scrolls */
+.pg[data-layout=wide] .home .col:has(>.h-fam)>:not(.h-fam){flex-shrink:0}.pg[data-layout=wide] .home .col:has(>.h-fam)>.a-room{flex:1 0 auto}.pg[data-layout=wide] .home .col>.h-fam{flex:0 0 auto;max-height:360px}
+.home.own .roomcard:not(.folded){min-height:330px}
+
 .home.own .roomcard[data-key=house]:not(.folded){min-height:330px}
 .home.own .a-agenda:not(.folded){min-height:220px}
 .home.own .a-sc:not(.folded,.none){min-height:230px}
@@ -664,6 +692,7 @@ button.artwork-open{cursor:zoom-in;padding:0;border:0}
 .set-col .card>.set-row:last-child{padding-bottom:0}
 .set-col .card-h+.set-row{padding-top:2px}
 .set-row.inline{flex-wrap:nowrap}.set-row.inline>div:first-child{min-width:0}
+.set-row.ce-allday{border-top:0}   /* 3.7.1: no line under the calendar choices in New event */
 .sched-rule{margin:4px 0 10px;padding:2px 0 10px 14px;border-left:2px solid var(--stroke)}.sched-rule.on{border-left-color:var(--accent)}   /* Theme schedule: one rule; today's has the accent */
 .sched-tools{display:flex;gap:6px;flex:none}.sched-tools .chip{width:40px;padding:0;justify-content:center}.sched-tools .chip:disabled{opacity:.35}
 .sched-tools.txt{flex-wrap:wrap;justify-content:flex-end}.sched-tools.txt .chip{width:auto;padding:0 14px;white-space:nowrap}
@@ -681,6 +710,9 @@ button.artwork-open{cursor:zoom-in;padding:0;border:0}
 .find-list .pick .st{background:none;color:var(--ink3)}.find-list .find-on .st{color:var(--good)}.find-list .find-add .st{color:var(--accent)}
 .find-why{margin-top:0}.find-often{margin:2px 0 4px}
 .find-by{margin:0 0 10px}.find-by>[data-v=""]{flex:0 0 44px}.find-bh{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:40px;padding:0}.find-bh .n{margin-left:auto}.find-bh svg{width:16px;height:16px;flex:none}.find-minor{margin-top:14px}
+.find-filters{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;margin:0 0 10px;padding-bottom:2px}.find-filters::-webkit-scrollbar{display:none}.find-filters>.chip{flex:none;white-space:nowrap}.find-filters .chip[aria-pressed=true]{background:rgba(var(--glow),.2);border-color:rgba(var(--glow),.6);color:var(--accent)}.find-filters .n{margin-left:6px;opacity:.7;font-variant-numeric:tabular-nums}.find-fsep{flex:none;width:1px;align-self:stretch;margin:6px 2px;background:var(--track)}.find-newnote{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}.find-newnote small{color:var(--ink3);flex:1 1 220px}
+.find-seltools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}.find-seltools small{color:var(--ink3);flex:1 1 220px}.find-seltools .primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.find-list .find-pick .st{border:1.5px solid var(--ink3);border-radius:6px;width:22px;height:22px}.find-list .find-pick.sel .st{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.find-cant{opacity:.5}.find-list .find-cant .st{visibility:hidden}
+.find-selbar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border-radius:14px;background:var(--glass-solid);border:1px solid var(--stroke-hi)}.find-selbar>span{flex:1;font-weight:600}.find-selbar .btn svg{width:18px;height:18px;margin-right:6px;vertical-align:-3px}
 .page-row.two .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding-left:6px}.page-row.two .t>*{padding:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .page-row.two>b.num{flex:none;font-size:16px;font-weight:600;padding-right:6px}
 .rs-lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:8px}.rs-lines .page-row{position:relative;min-width:0}.rs-lines .page-row small{color:var(--ink2);font-size:14px}.rs-lines .page-row.lit small{color:var(--accent);font-weight:600}
@@ -808,6 +840,28 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .room-panel .rscenes{margin-top:0;padding-top:0}
 .room-panel .np{margin-top:0}
 .room-panel .more-off{margin-top:10px;height:40px}
+/* Room photo in the popup (item 120): the room's picture behind the heading only, out to the popup's edges (the sheet clips it, so no
+   sideways scrolling), under a fixed scrim; drawn once, no blend or filter. Its text and buttons go white on dark glass in every theme. */
+#sheet-root .sheet.s-room{overflow-x:hidden}
+#sheet-root .s-room::before{z-index:3}
+.sheet-h.rs-ph{position:relative;--ink:#fff;--ink2:rgba(255,255,255,.86);--ink3:rgba(255,255,255,.7);color:#fff;text-shadow:0 1px 5px rgba(0,0,0,.6)}
+.sheet-h.rs-ph>.tt-rph{position:absolute;left:-60px;right:-60px;top:-60px;bottom:-10px;z-index:0;pointer-events:none;display:block;overflow:hidden;background:#2a2d33}
+.sheet-h.rs-ph>.tt-rph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.sheet-h.rs-ph>.tt-rph::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.5),rgba(0,0,0,.62))}
+.sheet-h.rs-ph>:not(.tt-rph){position:relative;z-index:1}
+.sheet-h.rs-ph h2,.sheet-h.rs-ph span,.sheet-h.rs-ph .rs-read button{color:#fff}
+.sheet-h.rs-ph .rs-title>span,.sheet-h.rs-ph .rs-h{color:rgba(255,255,255,.86)}
+.sheet-h.rs-ph :is(.iconbtn,.chip){background:rgba(18,20,24,.55)!important;color:#fff!important;border-color:transparent!important;box-shadow:none;text-shadow:none}
+.pg #sheet-root .sheet-h.rs-ph{margin-bottom:22px}
+/* Room activity (item 122): rows under a heading per day */
+.ra-body{display:flex;flex-direction:column;gap:6px;max-height:min(56vh,460px);overflow-y:auto;overscroll-behavior:contain}
+.ra-day{margin:8px 0 2px}.ra-day:first-child{margin-top:0}
+.ra-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ra-row{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:center;gap:10px;padding:9px 12px;border-radius:14px;background:var(--tile)}
+.ra-ic{display:flex;color:var(--ink2)}.ra-ic svg{width:18px;height:18px}
+.ra-t{font-size:13px;color:var(--ink2);white-space:nowrap}
+.ra-w{font-size:14px;min-width:0;overflow-wrap:anywhere}.ra-w b{font-weight:650}.ra-w>span{color:var(--ink2)}
+.s-room-activity .more-off{margin-top:10px}
 .tile .ic{flex:none}
 /* Home's room card holds every device: compact tiles past six, and the tile area scrolls when they don't fit */
 .roomcard{min-height:0}
@@ -847,17 +901,17 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 /* Landscape: as many columns as keep a tile about as wide as it is in portrait */
 .pg:is([data-layout=wide],[data-layout=compact],[data-layout=mini]:not([data-tiny])) .roomcard .tiles{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))!important}
 /* Room panels with Settings → Rooms → Room tiles on Short: the same short tiles as Home's room card, on every layout */
-.room-panel[data-tiles=short] .tiles{grid-auto-rows:max-content!important}
-.room-panel[data-tiles=short] .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b b" "ic s pct";align-items:center;align-content:center;column-gap:10px;row-gap:2px;min-height:68px;padding:10px 12px}
-.room-panel[data-tiles=short] .tile>.top,.room-panel[data-tiles=short] .tile>span:last-child{display:contents}
-.room-panel[data-tiles=short] .tile .ic{grid-area:ic;width:36px;height:36px}
-.room-panel[data-tiles=short] .tile .ic svg.i{width:20px;height:20px}
-.room-panel[data-tiles=short] .tile b{grid-area:b;margin:0;font-size:15px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-.room-panel[data-tiles=short] .tile small{grid-area:s;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.room-panel[data-tiles=short] .tile .pct{grid-area:pct;margin:0;font-size:15px;font-weight:650}
-.room-panel[data-tiles=short] .tile:is(.lvl,.dragging) small{display:none}
-.room-panel[data-tiles=short] .tile:is(.lvl,.dragging) .pct{grid-column:2/4;grid-row:2;justify-self:start}
-.room-panel[data-tiles=short] .tile.fan:not(.dragging) .pct{display:none}
+.pg .tiles.dt-s{grid-auto-rows:max-content!important}
+.pg .tiles.dt-s .tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"ic b b" "ic s pct";align-items:center;align-content:center;column-gap:10px;row-gap:2px;min-height:68px;padding:10px 12px}
+.pg .tiles.dt-s .tile>.top,.pg .tiles.dt-s .tile>span:last-child{display:contents}
+.pg .tiles.dt-s .tile .ic{grid-area:ic;width:36px;height:36px}
+.pg .tiles.dt-s .tile .ic svg.i{width:20px;height:20px}
+.pg .tiles.dt-s .tile b{grid-area:b;margin:0;font-size:15px;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.pg .tiles.dt-s .tile small{grid-area:s;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg .tiles.dt-s .tile .pct{grid-area:pct;margin:0;font-size:15px;font-weight:650}
+.pg .tiles.dt-s .tile:is(.lvl,.dragging) small{display:none}
+.pg .tiles.dt-s .tile:is(.lvl,.dragging) .pct{grid-column:2/4;grid-row:2;justify-self:start}
+.pg .tiles.dt-s .tile.fan:not(.dragging) .pct{display:none}
 /* Players on Home and in room panels: transport, then volume and Browse along the bottom */
 .home-media{display:flex;flex-direction:column;gap:8px;flex:none}
 .home-media.none{margin-top:12px}
@@ -999,6 +1053,9 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .pring>div{flex:1;min-width:0}.pring b{display:block;font-size:14px;font-weight:600}.pring span{font-size:12.5px;color:var(--ink2)}
 .pring .btn,.pring .chip{flex:none}.pring.on{box-shadow:inset 0 0 0 2px var(--accent)}
 .pring-devs{flex:none;display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px}
+.players.by-room .pl-room{margin:8px 2px -2px}.players.by-room .pl-room:first-child{margin-top:0}
+.ring-spin{display:inline-block;width:16px;height:16px;flex:none;border-radius:50%;border:2.5px solid currentColor;border-right-color:transparent;opacity:.8;animation:ringspin .8s linear infinite}@keyframes ringspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ring-spin{animation:none;border-right-color:currentColor;opacity:.5}}
 .phint{flex:none;display:flex;gap:8px;align-items:flex-start;margin:-4px 0 12px;font-size:12.5px;color:var(--ink2)}
 .phint svg.i{width:15px;height:15px;flex:none;color:var(--warn);margin-top:1px}
 .phint b{color:var(--ink);font-weight:600}
@@ -1039,8 +1096,8 @@ select.field option,select.field optgroup{background:var(--glass-solid);color:va
 .hr b{font-size:14px;color:var(--ink);font-weight:600}
 .hr small{font-size:11.5px;color:var(--cool);min-height:14px}
 .hr.now time{color:var(--accent);font-weight:650}
-.wdays{display:flex;flex-direction:column;gap:2px;border-radius:18px;background:var(--tile);padding:6px 14px}
-.wday{display:grid;grid-template-columns:minmax(90px,1.1fr) 26px minmax(80px,1fr) 44px 40px minmax(90px,2fr) 40px;gap:10px;align-items:center;min-height:42px;font-size:14px}
+.wdays{display:flex;flex-direction:column;gap:2px;border-radius:18px;background:var(--tile);padding:6px 14px;container-type:inline-size}
+.wday{display:grid;grid-template-columns:minmax(64px,1.1fr) 26px minmax(0,1fr) 48px 40px minmax(40px,2fr) 40px;gap:10px;align-items:center;min-height:42px;font-size:14px}
 .wday b{font-weight:600}
 button.wday{width:100%;text-align:left;border-radius:10px;padding:0 6px;margin:0 -6px;box-sizing:content-box;color:inherit;font:inherit;cursor:pointer}
 button.wday:active{background:var(--track)}
@@ -1049,6 +1106,15 @@ button.wday:active{background:var(--track)}
 .wxd-top .wt{font-size:44px;font-weight:600;letter-spacing:-.03em;line-height:1}
 .wxd-top .wt small{font-size:22px;color:var(--ink2);font-weight:500}
 .wxd-top .wc{color:var(--ink2);font-size:15px;margin-top:4px}
+.wxd-sum{margin:0 0 12px;font-size:15px;line-height:1.45;color:var(--ink)}
+.wxd-warns{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.wxd-warn{--sev:var(--ink2);border-radius:12px;border:1px solid color-mix(in srgb,var(--sev) 45%,var(--stroke));background:color-mix(in srgb,var(--sev) 10%,var(--tile))}
+.wxd-warn.sev-extreme,.wxd-warn.sev-severe{--sev:var(--bad)}.wxd-warn.sev-moderate{--sev:var(--warn)}
+.wxd-warn-h{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.wxd-warn-h>svg.i{width:20px;height:20px;flex:none;color:var(--sev)}.wxd-warn-h>svg.i:last-child{width:16px;height:16px;color:var(--ink2);margin-left:auto}
+.wxd-warn-h span{display:flex;flex-direction:column;min-width:0}.wxd-warn-h b{font-weight:650}.wxd-warn-h small{color:var(--ink2);font-size:12.5px}
+.wxd-warn-b{padding:0 14px 12px;font-size:13.5px;line-height:1.5}.wxd-warn-b p{margin:0 0 8px}.wxd-warn-b .sect-t{margin-top:10px}
+.wxd-warn-b .src{color:var(--ink2);font-size:12.5px;margin:6px 0 0}.wxd-warn-b a{color:var(--accent)}
 .wxd-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-bottom:6px}
 .wxd-facts>div{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--track);font-size:13.5px;min-width:0}
 .wxd-facts svg.i{width:18px;height:18px;color:var(--ink2);flex:none}
@@ -1056,7 +1122,10 @@ button.wday:active{background:var(--track)}
 .wxd-facts b{margin-left:auto;font-weight:650;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wday .ic svg.i{width:22px;height:22px}
 .wday .lab{color:var(--ink2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wday .wet{color:var(--cool);font-size:12.5px;text-align:right}
+.wday .wet{color:var(--cool);font-size:12.5px;text-align:right;white-space:nowrap}
+/* GitHub #25: a narrow card drops the condition's word, then the rain amount, so the high always shows (the icon and the popup keep both). */
+@container (max-width:460px){.wday{grid-template-columns:minmax(64px,1fr) 26px 48px 36px minmax(40px,2fr) 36px;gap:8px}.wday .lab{display:none}}
+@container (max-width:320px){.wday{grid-template-columns:minmax(56px,1fr) 24px 34px minmax(30px,2fr) 34px}.wday .wet{display:none}}
 .wday .lo{color:var(--ink3);text-align:right}
 .wday .hi{text-align:right}
 .wday .range{position:relative;height:6px;border-radius:3px;background:var(--track)}
@@ -1315,10 +1384,16 @@ button.wday:active{background:var(--track)}
 .spin{width:24px;height:24px;border-radius:50%;border:3px solid var(--track);border-top-color:var(--accent);animation:spin 1s linear infinite}
 .pg[data-layout=phone] .sheet-h>.rs-read{flex:none}
 .pg[data-layout=phone] .sheet-h .rs-t{font-size:20px}
-/* A phone's room panel header keeps the name and readings on one line: no room icon, All off as an icon button. */
-.pg[data-layout=phone] .room-sheet .sheet-h{flex-wrap:nowrap}
+/* A phone's room panel header (3.7.1): the name and its buttons on top, never cut off (a long name wraps), the readings on a line of
+   their own under it; no room icon, All off as an icon button. */
+.pg[data-layout=phone] .room-sheet .sheet-h{flex-wrap:wrap;row-gap:6px}
 .pg[data-layout=phone] .room-sheet .sheet-h>.iconbtn:first-child{display:none}
-.pg[data-layout=phone] .room-sheet .rs-title h2,.pg[data-layout=phone] .room-sheet .rs-title span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg[data-layout=phone] .room-sheet .rs-title{flex:1 1 0;min-width:0}
+.pg[data-layout=phone] .room-sheet .rs-title h2{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+.pg[data-layout=phone] .room-sheet .rs-title span{display:block;white-space:normal}
+.pg[data-layout=phone] .room-sheet .sheet-h>.end{order:1;margin-left:0}
+.pg[data-layout=phone] .room-sheet .sheet-h>.rs-read{order:2;flex:1 0 100%;margin-left:0;flex-direction:row;align-items:baseline;justify-content:flex-start;gap:12px;text-align:left}
+.pg[data-layout=phone] .room-sheet .sheet-h>.rs-read button{text-align:left;min-width:0}
 .pg[data-layout=phone] .room-sheet .rs-off{width:44px;height:44px;padding:0;justify-content:center;border-radius:22px}
 .pg[data-layout=phone] .room-sheet .rs-off .lbl{display:none}
 .pg[data-layout=phone] .hstats{grid-template-columns:repeat(2,minmax(0,1fr))}

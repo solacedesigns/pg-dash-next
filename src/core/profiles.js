@@ -11,6 +11,7 @@ import {ISSUE_KEY} from './health.js';
 import {normalizeHomeLayout} from './homelayout.js';
 import {normalizePageLayouts} from './pagelayout.js';
 import {defaultClock, normalizeClock, isUploadedPhoto} from './clock.js';
+import {cleanTilePhotos, cleanDeviceTiles} from './tilephotos.js';
 import {CONTACT_KINDS} from './model.js';
 import {VEHICLE_KINDS} from './vehicles.js';
 import {cleanCarFold, cleanCarCard} from './cars.js';
@@ -25,11 +26,12 @@ import {normalizeThemeOpts, OVER_FLAT_SKINS} from './themefile.js';
 import {cleanPgButton, PG_CLOCK} from './pgbutton.js';
 import {cleanTicker, TICKER_OFF} from './ticker.js';
 import {cleanSaver, defaultSaver} from './saver.js';
-import {cleanChoice, cleanVoice, cleanSets} from './announce.js';
+import {cleanChoice, cleanVoice, cleanSets, cleanAnnClear, ANN_CLEAR_DEFAULT} from './announce.js';
 import {cleanAlarms} from './alarms.js';
 import {cleanCalView} from './calmonth.js';
 import {cleanProtect} from './protect.js';
-import {cleanHaCards} from './hacards.js';
+import {cleanHaCards, cleanHaPages, haPageKey, haPageOf} from './hacards.js';
+import {TIME_ZONES, zHour} from './zone.js';
 
 /** How many shortcuts the Climate page holds: a light, switch, fan or shade each. */
 export const CLIMATE_SC_MAX = 8;
@@ -41,9 +43,10 @@ export const SERVICES = ['rooms', 'climate', 'weather', 'covers', 'media', 'secu
  * the camera, until one is chosen. After that, their choice stands.
  */
 function withNewCards(hidden, v) {
-  if (v >= 1) return hidden;
+  if (v >= 2) return hidden;
   const cards = hidden['home-cards'] || [];
-  return {...hidden, 'home-cards': [...new Set([...cards, 'card.media', 'card.camera', 'card.sports'])]};
+  // Today's chores and the to-do list (3.2.0, homeV 2) start hidden on every display, new or not, until added from Add a card.
+  return {...hidden, 'home-cards': [...new Set([...cards, ...(v >= 1 ? [] : ['card.media', 'card.camera', 'card.sports']), 'card.chores', 'card.todo'])]};
 }
 function withoutOldCards({'home-cards': cards = [], ...rest}) {
   const left = cards.filter(id => id !== 'card.house');
@@ -56,6 +59,8 @@ export const PAGES = [['home', 'Home', 'home'], ['rooms', 'Rooms', 'grid'], ['cl
 export const COVER_NAMES = {shades: ['Shades', 'shade'], blinds: ['Blinds', 'blinds'], covers: ['Covers', 'covers'], drapes: ['Drapes', 'drapes']};
 /** A page's [id, label, icon] on this display: only the coverings page goes by the display's own name for it. */
 export function pageEntry(k, profile) {
+  const own = haPageOf(profile || {}, k);   // a page of Home Assistant cards (item 119)
+  if (own) return [k, own.name, own.icon];
   if (k === 'covers') return ['covers', ...(COVER_NAMES[profile?.coversName] || COVER_NAMES.shades)];
   return PAGES.find(([id]) => id === k);
 }
@@ -83,8 +88,8 @@ export const PRESETS = {
 };
 
 export function defaultProfile(id, room = null) {
-  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], nowPlaying: {compact: true, overlay: false, vinylAlignment: 'group', media: false}, nowPlayingOpen: true, nowPlayingIdleOpen: false, sportsTeams: null, sportsPageTeams: null, sportsColumns: 3, climateShortcuts: [], allOffSkip: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
-    hideSidebar: false, navV: 6, homeV: 1, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
+  return {id, name: 'New display', os: null, deviceType: null, deviceSize: null, room, preset: null, rooms: 'all', roomsOff: [], services: [...SERVICES], pageOrder: [], shortcuts: [], nowPlaying: {compact: true, overlay: false, vinylAlignment: 'group', media: false}, nowPlayingOpen: true, nowPlayingIdleOpen: false, sportsTeams: null, sportsPageTeams: null, sportsColumns: 3, climateShortcuts: [], allOffSkip: [], allOffKeep: [], lightsIgnored: [], secureIgnored: [], askFirst: [], roomPlayers: {}, mediaAdded: [], placed: {}, roomSensors: {}, contactKinds: {}, vehicleKinds: {}, volumeFrom: {}, aliases: {}, hidden: {'home-cards': ['card.camera', 'card.chores', 'card.todo']}, order: {}, liveCameras: [], camCols: 'auto', ptzPresets: {}, homeCamera: null, sportsOff: [], wrShows: [], sportsWhen: 'always', sportsLogos: true, sportsTeamTracker: true, sportsWrestling: true, announceMode: 'voice', announceLast: null, announceVoice: null, announceClear: ANN_CLEAR_DEFAULT, announceDefault: null, alarm: null, energy: 'auto', timer: null, timersOn: true, weather: null, inside: null, alarmPanel: null, protect: {ids: null, arm: 'armed_away'}, confirmSecurity: true, showIds: true, statusCard: true, statusOpen: true, statusAuto: true, agendaOpen: true, shortcutsOpen: true, houseOpen: true, peopleOpen: true, energyOpen: true, shadesOpen: true, mediaOpen: true, mediaByRoom: true, cameraOpen: true, sportsOpen: true, climateOpen: false, homeLayout: {}, pageLayouts: {}, person: null, calendarsOff: [], calView: 'month', upNextDate: 'off', calExtras: {...CAL_EXTRAS_NEW}, calPageOff: [], ticker: {...TICKER_OFF}, saver: defaultSaver(), ignored: [],
+    hideSidebar: false, navV: 6, homeV: 2, coversName: 'shades', coverSwipe: 'across', mediaAdd: true, layout: 'auto', dock: 'bottom', dockWide: 'left', dockPhone: 'bottom', dockPhoneWide: null, navScroll: true, pgButton: PG_CLOCK, defaultPage: 'home', pageHelper: null, idleHome: DEFAULT_IDLE_HOME, unitTemp: 'auto', timeFormat: 'auto', timeZone: 'auto', unitMeasure: 'auto', tempStep: 'auto', locked: false, learned: false, skin: 'flat', themeOpts: {}, themeSchedule: {on: false, rules: defaultRules(), helper: null}, themeHold: null, birthdays: {on: true, list: [], calendar: null}, theme: 'auto', accent: 'blue', tint: 'auto', motion: 'auto', animations: true, accentSliders: false, weatherFx: true, fxV: 1, motionV: 1, flatColor: 'neutral', flatPhoto: null, roomTiles: 'large', deviceTiles: 'smallphoto', roomsGray: false, roomPopPhoto: true, roomsV: 1, roomActivity: true, airTips: false, roomCamera: true, annView: 'devices', photoLinkV: 1, findSeen: null, roomsNoName: [], tilePhotos: {}, homeStyle: 'classic', tiles: null, watch: null, carLow: 15, carHide: [], carFold: {}, secFold: [], carCard: {}, carStart: {}, allSecure: 'chip', choresList: null, familyWho: 'auto', sounds: true, ringAnyone: false, spaces: [], haPages: [], haCards: [], updateNotice: true, updateLater: null, clock: defaultClock(), seen: null, usedAt: null, deviceName: null, devices: {}, updatedAt: 0};
 }
 
 export const DOCKS = ['top', 'bottom', 'left', 'right'];
@@ -131,7 +136,26 @@ function unknownFields(p, d) {
 }
 
 /** Cleans a profile read from storage or an import. Unknown fields are kept untouched; bad values fall back. */
+/**
+ * Room photos, linked (3.7.1): Settings → Rooms → Room tiles *Photos* and Settings → Home Page → *Room photos* (Tiles' room tiles and
+ * Classic's Inside reading) are one choice. Turning it on also turns on the room's photo in its popup and photos on device tiles and
+ * shortcuts (Round, unless Photo is chosen); turning it off sets Rooms back to Large and Home back to Plain, and leaves the rest.
+ */
+export function photoLinkPatch(p, on) {
+  const t = cleanTiles(p?.tiles);
+  if (!on) return {roomTiles: p?.roomTiles === 'photos' ? 'large' : p?.roomTiles || 'large', tiles: {...t, roomPhoto: 'plain'}};
+  return {roomTiles: 'photos', tiles: {...t, roomPhoto: 'photo'}, roomPopPhoto: true, deviceTiles: ['smallphoto', 'photo'].includes(p?.deviceTiles) ? p.deviceTiles : 'smallphoto'};
+}
+/** Is either room photo choice on (a display saved before they were linked may have just one). */
+export const roomPhotosOn = p => p?.roomTiles === 'photos' || cleanTiles(p?.tiles).roomPhoto === 'photo';
+
 export function normalizeProfile(p, id = p?.id) {
+  const out = normalizeProfileFields(p, id);
+  // Displays saved before the link (no photoLinkV) with either photo choice on get the whole set, once.
+  return p && typeof p === 'object' && !(p.photoLinkV >= 1) && roomPhotosOn(out) ? {...out, ...photoLinkPatch(out, true)} : out;
+}
+
+function normalizeProfileFields(p, id = p?.id) {
   const d = defaultProfile(String(id || 'display'));
   if (!p || typeof p !== 'object') return d;
   const str = (v, fb) => (typeof v === 'string' ? v.slice(0, 120) : fb);
@@ -150,7 +174,7 @@ export function normalizeProfile(p, id = p?.id) {
     // The Custom Home room: a space this display names and fills (src/core/spaces.js). Home shows it only with no Home room.
     spaces: normalizeSpaces(p.spaces),
     // Home Assistant cards on Home (3.1.0): {id, name, yaml}, the YAML as typed (src/core/hacards.js).
-    haCards: cleanHaCards(p.haCards),
+    haPages: cleanHaPages(p.haPages), haCards: cleanHaCards(p.haCards, cleanHaPages(p.haPages).map(x => x.id)),
     // The Quick Setup preset this display last started from. Only a label: the settings it suggested are saved on their own.
     preset: Object.keys(PRESETS).includes(p.preset) ? p.preset : null,
     // The rooms this display shows: 'all' of them except roomsOff (a new room shows until switched off), or only those listed. The Home room always counts.
@@ -167,9 +191,10 @@ export function normalizeProfile(p, id = p?.id) {
       Array.isArray(p.services) && !(p.navV >= 6) && p.services.includes('climate') ? ['weather'] : [])
       .filter((s, i, a) => a.indexOf(s) === i).sort((x, y) => SERVICES.indexOf(x) - SERVICES.indexOf(y)),
     navV: 6,
-    homeV: 1,
+    homeV: 2,
     shortcuts: (list(p.shortcuts) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)).slice(0, 24),
-    allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover|media_player)\.[\w]+$/.test(s)))],   // held out of every All off (3.0.0); players out of All Media Off (3.1.0)
+    allOffSkip: [...new Set((list(p.allOffSkip) || []).filter(s => /^(light|fan|cover|media_player|switch)\.[\w]+$/.test(s)))],
+    allOffKeep: [...new Set((list(p.allOffKeep) || []).filter(s => /^(fan|switch)\.[\w]+$/.test(s)))],   // 3.7.1: appliances put back in All off   // held out of every All off (3.0.0); players out of All Media Off (3.1.0)
     lightsIgnored: [...new Set((list(p.lightsIgnored) || []).filter(s => /^light\.[\w]+$/.test(s)))],   // left out of Around the house's lights on (3.0.6)
     secureIgnored: [...new Set((list(p.secureIgnored) || []).filter(s => /^(lock|cover)\.[\w]+$/.test(s)))],
     askFirst: [...new Set((list(p.askFirst) || []).filter(s => /^[a-z_]+\.[\w]+$/.test(s)))].slice(0, 200),   // scripts, scenes and switches that ask before a tap runs them (3.1.0)   // left out of Around the house's Locks & garage line (3.1.0)
@@ -179,7 +204,7 @@ export function normalizeProfile(p, id = p?.id) {
     // Players added by hand in Settings → Media: ones PG Dash wouldn't show by itself, or folds into another.
     mediaAdded: cleanPlayers(p.mediaAdded, MAX_ADDED_PLAYERS),
     // Devices added by hand in Settings → Find a Device, each with the room it goes in on this display ('' for none).
-    placed: cleanMap(p.placed, (id, room) => ITEM_ID.test(id) && !id.startsWith('media_player.') && /^[\w-]*$/.test(room)),
+    placed: cleanMap(p.placed, (id, room) => ITEM_ID.test(id) && /^[\w-]*$/.test(room)),
     // The sensor chosen for a room's temperature or humidity, and what a door or window sensor was set to. Anything not in here is automatic.
     roomSensors: cleanMap(p.roomSensors, (key, id) => /^[\w-]+\|(temperature|humidity)$/.test(key) && /^sensor\.\w+$/.test(id)),
     contactKinds: cleanMap(p.contactKinds, (id, kind) => /^binary_sensor\.\w+$/.test(id) && CONTACT_KINDS.includes(kind)),
@@ -214,6 +239,7 @@ export function normalizeProfile(p, id = p?.id) {
     // Ask "Are you sure?" before unlocking, opening the garage, or arming or disarming the alarm. On unless switched off.
     protect: cleanProtect(p.protect),   // Protect This House (3.1.0): ids null = the house locks, garage doors and gates
     confirmSecurity: p.confirmSecurity !== false,
+    mediaByRoom: p.mediaByRoom !== false,   // 3.2.0: on for new and existing displays alike (asked for)
     // The entity ID at the bottom of the press-and-hold menu (2.12.3). On unless switched off.
     showIds: p.showIds !== false,
     // Home's Around the house card (called Status before it took in the lights and music): shown unless switched off, and open unless collapsed. Two settings, so hiding the card keeps how it was left.
@@ -250,6 +276,8 @@ export function normalizeProfile(p, id = p?.id) {
     announceLast: cleanChoice(p.announceLast),
     // The voice typed messages are read in on this display (3.1.0), until changed here; null: HA-nnounce's own (the house voice).
     announceVoice: cleanVoice(p.announceVoice),
+    announceClear: cleanAnnClear(p.announceClear),
+    announceDefault: typeof p.announceDefault === 'string' && /^[\w-]{1,40}$/.test(p.announceDefault) ? p.announceDefault : null,
     // Climate on Phone and Mini: the modes and fan row under More, closed until opened (2.14.5).
     climateOpen: p.climateOpen === true,
     // Where Home's cards sit, for each kind of layout that was rearranged (see homelayout.js).
@@ -262,6 +290,7 @@ export function normalizeProfile(p, id = p?.id) {
     // Calendars this display leaves out (Calendar page and Home's Up next). New calendars show until switched off.
     calendarsOff: (list(p.calendarsOff) || []).filter(s => /^calendar\.[\w]+$/.test(s)).slice(0, 100),
     calView: cleanCalView(p.calView),   // the Calendar page's Day, Week or Month (3.0.7); Month until chosen
+    upNextDate: ['md', 'dm'].includes(p.upNextDate) ? p.upNextDate : 'off',   // GitHub #24: the date after the weekday in Up next
     // The Calendar page's to-dos and forecast (3.1.0, item 85), off for a display saved before them; calendars hidden by its chips.
     calExtras: cleanCalExtras(p.calExtras),
     calPageOff: cleanCalPageOff(p.calPageOff),
@@ -278,15 +307,16 @@ export function normalizeProfile(p, id = p?.id) {
     // A phone's page buttons slide when they don't all fit (2.15.6, on for every display), or the first four stay put and the rest go under More.
     navScroll: p.navScroll !== false,
     hideSidebar: p.hideSidebar === true,
-    pageOrder: cleanPageOrder(Array.isArray(p.pageOrder) ? p.pageOrder.map(k => k === 'custom-sports' ? 'sports' : k) : p.pageOrder),
+    pageOrder: cleanPageOrder(Array.isArray(p.pageOrder) ? p.pageOrder.map(k => k === 'custom-sports' ? 'sports' : k) : p.pageOrder, cleanHaPages(p.haPages).map(x => haPageKey(x.id))),
     // The page this display opens on and returns to. Kept while that page is switched off; startPage() says what applies.
-    defaultPage: p.defaultPage === 'custom-sports' ? 'sports' : PAGES.some(([k]) => k === p.defaultPage) ? p.defaultPage : 'home',
+    defaultPage: p.defaultPage === 'custom-sports' ? 'sports' : PAGES.some(([k]) => k === p.defaultPage) || cleanHaPages(p.haPages).some(x => haPageKey(x.id) === p.defaultPage) ? p.defaultPage : 'home',
     // An input_select or input_text an automation sets to a page's name, so this display opens it (punch list 54).
     pageHelper: typeof p.pageHelper === 'string' && /^input_(select|text)\.\w+$/.test(p.pageHelper) ? p.pageHelper : null,
     idleHome: IDLE_CHOICES.includes(+p.idleHome) ? +p.idleHome : DEFAULT_IDLE_HOME,
     // Regional formats (units.js). 'auto' follows Home Assistant.
     unitTemp: TEMP_UNITS.includes(p.unitTemp) ? p.unitTemp : 'auto',
     timeFormat: TIME_FORMATS.includes(p.timeFormat) ? p.timeFormat : 'auto',
+    timeZone: TIME_ZONES.includes(p.timeZone) ? p.timeZone : 'auto',   // 3.5.0, GitHub #38
     unitMeasure: MEASURES.includes(p.unitMeasure) ? p.unitMeasure : 'auto',
     tempStep: TEMP_STEPS.includes(p.tempStep) ? p.tempStep : 'auto',
     pgButton: cleanPgButton(p.pgButton, PAGES.map(([k]) => k)),   // the rail's PG button: Clock Mode, a page or a device (3.0.0)   // Temperature steps: 'auto' follows each thermostat
@@ -329,6 +359,21 @@ export function normalizeProfile(p, id = p?.id) {
     flatPhoto: isUploadedPhoto(p.flatPhoto) ? p.flatPhoto : null,
     // Rooms page tiles: large (as before 2.14.1), short (about half as tall), or photos (rooms with a Home Assistant photo stay large and show it).
     roomTiles: ['large', 'short', 'photos'].includes(p.roomTiles) ? p.roomTiles : 'large',
+    roomsGray: p.roomsGray === true,   // GitHub #26
+    // Room photo in the popup: on by default since 3.7.1, and turned on once for displays saved before (no roomsV); after that, their choice stands.
+    roomPopPhoto: p.roomsV >= 1 ? p.roomPopPhoto === true : true,
+    roomActivity: p.roomActivity !== false,   // item 122: on unless turned off
+    airTips: p.airTips === true,
+    roomCamera: p.roomCamera !== false,
+    annView: p.annView === 'rooms' ? 'rooms' : 'devices',   // 3.7.1: Announcements' speakers by device or by room   // item 124: the room popup's camera button, on unless turned off   // item 123: airing tips, off unless turned on
+    findSeen: Number.isFinite(+p.findSeen) && +p.findSeen > 0 ? +p.findSeen : null,   // item 121: Find a Device's New devices, marked seen (seconds)   // item 120: the room's picture behind the room popup's heading
+    // Device tiles (3.7.0, item 111): auto, large, small, smallphoto or photo; one saved before keeps its look (cleanDeviceTiles).
+    // Round by default since 3.7.1 (small tiles, a device's photo in a circle): displays saved before (no roomsV) move to it once, unless on Photo.
+    deviceTiles: (v => (p.roomsV >= 1 || v === 'photo' ? v : 'smallphoto'))(cleanDeviceTiles(p.deviceTiles, p.roomTiles)),
+    roomsV: 1,
+    photoLinkV: 1,   // 3.7.1: room photo choices linked (photoLinkPatch)
+    tilePhotos: cleanTilePhotos(p.tilePhotos),   // shortcut tiles' photos on this display (3.7.0, item 110)
+    roomsNoName: [...new Set((list(p.roomsNoName) || []).filter(s => typeof s === 'string' && s))].slice(0, 300),   // photo tiles shown without their name (3.7.0)
     // Tiles (3.0): Home's style, Classic until someone picks Tiles; its screens per class of size (tileset.js), kept while Classic shows.
     homeStyle: p.homeStyle === 'tiles' ? 'tiles' : 'classic',
     tiles: p.tiles && typeof p.tiles === 'object' && !Array.isArray(p.tiles) ? cleanTiles(p.tiles) : null,
@@ -440,11 +485,14 @@ export function applyPreset(profile, key) {
 export function canReachRoom(profile, roomId) {
   return roomId === profile.room || (Array.isArray(profile.rooms) ? profile.rooms.includes(roomId) : !profile.roomsOff?.includes(roomId));
 }
-export function hasService(profile, service) { return profile.services.includes(service); }
+export function hasService(profile, service) {
+  const own = haPageOf(profile, service);
+  return own ? !own.off : profile.services.includes(service);
+}
 /** A saved page order: every page once, with ones it doesn't know about last. Empty when it's the standard order. */
 const PAGE_AFTER = {weather: 'climate'};
-function cleanPageOrder(v) {
-  const all = PAGES.map(([k]) => k), own = [...new Set((Array.isArray(v) ? v : []).filter(k => all.includes(k) || (typeof k === 'string' && /^custom-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(k))))];
+function cleanPageOrder(v, extra = []) {
+  const all = PAGES.map(([k]) => k), own = [...new Set((Array.isArray(v) ? v : []).filter(k => all.includes(k) || extra.includes(k) || (typeof k === 'string' && /^custom-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(k))))];
   const order = [...own, ...all.filter(k => !own.includes(k) && !PAGE_AFTER[k])];
   // Weather (3.1.0) was split from Climate, so an order saved before it gets it right after Climate rather than last.
   for (const [k, after] of Object.entries(PAGE_AFTER)) if (!own.includes(k)) order.splice(order.indexOf(after) + 1, 0, k);
@@ -452,10 +500,10 @@ function cleanPageOrder(v) {
 }
 /** Every page, on or off, in this display's order. */
 export function orderedPages(profile, custom = []) {
-  const pages = [...PAGES.slice(0, -1), ...custom, PAGES.at(-1)];
-  const order = profile.pageOrder || [];
-  const byId = new Map(pages.map(page => [page[0], pageEntry(page[0], profile) || page]));
-  return [...new Set([...(order.length ? order : pages.map(([k]) => k)), ...pages.map(([k]) => k)])].map(k => byId.get(k)).filter(Boolean);
+  const order = profile.pageOrder || [], own = (profile.haPages || []).map(x => haPageKey(x.id));
+  const keys = order.length ? order : PAGES.map(([k]) => k);
+  const customById = new Map(custom.map(page => [page[0], page]));
+  return [...new Set([...keys, ...own, ...custom.map(([k]) => k)])].map(k => pageEntry(k, profile) || customById.get(k)).filter(Boolean);
 }
 /** The full page order after the dock's icons were dragged: the dock's pages take the dock's new order, in the places dock pages held; the rest stay where they were. */
 export function dockOrder(all, moved) {
@@ -514,7 +562,9 @@ export function normalizeHousehold(h) {
   const ringDevice = cleanMap(h?.ringDevice, (id, svc) => /^person\.\w+$/.test(id) && /^mobile_app_[a-z0-9_]+$/.test(svc));
   // A person's photo for a calendar (3.1.0, item 85): calendar → person, in place of its color dot.
   const calPeople = cleanMap(h?.calPeople, (id, who) => /^calendar\.\w+$/.test(id) && /^person\.\w+$/.test(who));
-  return {hidden, carPhotos, calColors, calPeople, watchCleared, camShortcuts, announceSets, alarms, ringDevice, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
+  // Shortcut tiles' photos an admin turned on for every display (3.7.0, item 110).
+  const tilePhotos = cleanTilePhotos(h?.tilePhotos);
+  return {hidden, carPhotos, tilePhotos, calColors, calPeople, watchCleared, camShortcuts, announceSets, alarms, ringDevice, updatedAt: Number.isFinite(+h?.updatedAt) ? +h.updatedAt : 0};
 }
 
 /** How many of today's settings a saved copy has. An older PG Dash writes a copy back without the ones it doesn't know. */
@@ -569,7 +619,7 @@ export function startLook(p, {states, tz, names, prefersDark = true, now = new D
   return {
     skin: OVER_FLAT_SKINS.includes(shown) ? 'flat' : shown,
     theme: !MODE_SKINS.includes(shown) ? 'dark' : modeNow(p?.theme || 'auto', states, !!prefersDark),
-    accent: p?.accent || 'blue', tint: p?.tint || 'auto', palette: p?.flatColor || 'neutral', phase: phaseOf(now.getHours()),
+    accent: p?.accent || 'blue', tint: p?.tint || 'auto', palette: p?.flatColor || 'neutral', phase: phaseOf(zHour(now)),
   };
 }
 
@@ -642,6 +692,12 @@ export function createProfileStore({connection, local = globalThis.localStorage,
       return writeRemote();
     },
     /** A calendar's color for every display, or null for the automatic one. */
+    /** Shortcut tiles' photos for every display (3.7.0, item 110): the whole map. */
+    async setTilePhotos(map) {
+      household = normalizeHousehold({...household, tilePhotos: map, updatedAt: now()});
+      writeLocal();
+      return writeRemote();
+    },
     /** Watching's Got it (3.0): clears one finished cycle on every display. */
     async setWatchCleared(patch) {
       household = normalizeHousehold({...household, ...patch, updatedAt: now()});

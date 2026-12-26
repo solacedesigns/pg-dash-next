@@ -1,7 +1,7 @@
 // Settings → Find a Device, and the panels that correct what PG Dash worked out by itself: a room's sensor, and what a door sensor is on.
 import {icon, guessIcon} from './icons.js';
 import {esc, menuIdLine, rowId, menuSwitch} from './html.js';
-import {findDevices, browseGroups, whereIs, leftWords, PLACEABLE, SHORTCUTTABLE, kindName, CONTACT_WORDS, CONTACT_SECTIONS} from '../core/finder.js';
+import {findDevices, browseGroups, whereIs, leftWords, PLACEABLE, SHORTCUTTABLE, kindName, CONTACT_WORDS, CONTACT_SECTIONS, findKinds, newDeviceCount, filterOn} from '../core/finder.js';
 import {frequentDevices, USAGE_DAYS} from '../core/usage.js';
 import {floorRooms} from '../core/quick.js';
 import {reading} from './history.js';
@@ -21,12 +21,23 @@ export function findPage(ctx) {
       <div class="find-list" data-find-list>${findList(ctx, ctx.findQ)}</div></section>`;
 }
 
+const PLURAL = {Switch: 'Switches', 'Speaker or TV': 'Speakers & TVs', Person: 'People', 'Date or time': 'Dates & times', Weather: 'Weather', Text: 'Text'};
+const kindsWord = k => PLURAL[k] || (k.endsWith('s') ? k : `${k}s`);
+
+/** Filters (item 121): On only, New devices, then a chip per kind the house has, in one row that scrolls sideways. */
+function findFilters(ctx) {
+  const f = ctx.findF || {}, kinds = findKinds(ctx.find), fresh = newDeviceCount(ctx.find), on = new Set(f.kinds || []);
+  const chip = (act, v, label, pressed, n = null) => `<button class="chip" data-act="${act}"${v ? ` data-v="${esc(v)}"` : ''} aria-pressed="${pressed}">${esc(label)}${n != null ? `<span class="n">${n}</span>` : ''}</button>`;
+  return `<div class="find-filters" role="group" aria-label="Filter" data-key="find-filters">${chip('find-on', '', 'On only', !!f.on)}${chip('find-new', '', 'New devices', !!f.fresh, fresh)}<span class="find-fsep" aria-hidden="true"></span>${kinds.map(k => chip('find-kind', k.name, kindsWord(k.name), on.has(k.name), k.n)).join('')}${filterOn(f) ? `<button class="chip" data-act="find-fclear">${icon('x')}Clear</button>` : ''}</div>
+    ${f.fresh ? `<div class="find-newnote"><small>Devices Home Assistant added ${ctx.p.findSeen ? 'since you last marked them seen on this display' : 'in the past 30 days'}. Helpers and other entities without a device aren’t dated, so they don’t show here.</small>${fresh ? '<button class="chip" data-act="find-seen">' + icon('check') + 'Mark all as seen</button>' : ''}</div>` : ''}`;
+}
+
 /** Rows shown at a time in an opened Browse group; Show more adds as many again. */
 export const BROWSE_PAGE = 80;
 
 /** Browse everything (GitHub #4): By room or By kind, each group folded until it's opened. `b`: {by, open, more, minor}. */
 function browseList(ctx, b, row) {
-  const {groups, skipped} = browseGroups(ctx.find, b.by, {minor: b.minor});
+  const {groups, skipped} = browseGroups(ctx.find, b.by, {minor: b.minor, f: ctx.findF});
   const seg = `<div class="seg find-by" role="group" aria-label="Browse">${[['room', 'By room'], ['kind', 'By kind']].map(([k, n]) => `<button data-act="find-browse" data-v="${k}" aria-pressed="${b.by === k}">${n}</button>`).join('')}<button data-act="find-browse" data-v="" aria-label="Stop browsing">${icon('x')}</button></div>`;
   const group = g => {
     const open = b.open === g.key, n = open ? (b.more || BROWSE_PAGE) : 0;
@@ -43,16 +54,39 @@ function browseList(ctx, b, row) {
  * nothing missing is used much), the controls that aren't on this display instead.
  */
 export function findList(ctx, query) {
-  const q = (query || '').trim(), usage = ctx.usage;
-  const row = i => { const w = whereIs(ctx.find, i.id); return `<button class="pick find-${w.state}${i.uses ? ' say' : ''}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} · ${esc(w.text)}${i.uses ? ` · used ${i.uses} times in ${USAGE_DAYS} days` : ''}</small></span>${rowId(i.id, ctx.p.showIds)}<span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
-  if (!q && ctx.findBrowse?.by) return browseList(ctx, ctx.findBrowse, row);
+  const q = (query || '').trim(), usage = ctx.usage, sel = ctx.findSel;
+  const row = i => { const w = whereIs(ctx.find, i.id); if (sel) return pickedRow(ctx, i, w, sel); return `<button class="pick find-${w.state}${i.uses ? ' say' : ''}" data-act="find-open" data-id="${esc(i.id)}" data-key="fd-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} · ${esc(w.text)}${i.uses ? ` · used ${i.uses} times in ${USAGE_DAYS} days` : ''}</small></span>${rowId(i.id, ctx.p.showIds)}<span class="st">${icon(w.state === 'on' ? 'check' : w.state === 'no' ? 'info' : w.state === 'off' ? 'eyeoff' : 'plus')}</span></button>`; };
+  const f = filterOn(ctx.findF) ? ctx.findF : null, tools = `${selectTools(sel)}${findFilters(ctx)}`;
+  if (!q && ctx.findBrowse?.by) return `${tools}${browseList(ctx, ctx.findBrowse, row)}${selectBar(sel)}`;
   const browse = q ? '' : '<div class="seg find-by" role="group" aria-label="Browse everything"><button data-act="find-browse" data-v="room">Browse by room</button><button data-act="find-browse" data-v="kind">Browse by kind</button></div>';
-  if (!q && usage?.status === 'loading') return '<div class="empty" role="status">Checking what’s used most in your home…</div>';
-  const often = !q && usage?.status === 'ok' ? frequentDevices(ctx.find, usage.uses) : [];
-  const {groups, rows, total} = often.length ? {groups: often, rows: 0, total: 0} : findDevices(ctx.find, q);
-  if (!groups.length) return `${browse}<div class="empty">${q ? `Nothing in Home Assistant matches “${esc(q)}”. If the device is new, check that it’s set up in Home Assistant first.` : 'Every light, fan, switch, shade, lock and thermostat is on this display. Search to see where something is.'}</div>`;
-  return `${browse}${q ? '' : often.length ? '<div class="sect-t">Frequently Used</div><p class="set-note find-often">Used often in your home, by anyone, a remote or an automation, and not on this display.</p>' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
-    ${total > rows ? `<p class="set-note">${total - rows} more. Type a little more of the name to narrow it down.</p>` : ''}`;
+  if (!q && !f && usage?.status === 'loading') return `${tools}<div class="empty" role="status">Checking what’s used most in your home…</div>`;
+  const often = !q && !f && usage?.status === 'ok' ? frequentDevices(ctx.find, usage.uses) : [];
+  const {groups, rows, total} = often.length ? {groups: often, rows: 0, total: 0} : findDevices(ctx.find, q, {f});
+  if (!groups.length && f) return `${tools}${browse}<div class="empty">${f.fresh && !f.on && !f.kinds?.length && !q ? 'Nothing new since you last looked.' : `Nothing${q ? ` matching “${esc(q)}”` : ''} with these filters.`}</div>${selectBar(sel)}`;
+  if (!groups.length) return `${tools}${browse}<div class="empty">${q ? `Nothing in Home Assistant matches “${esc(q)}”. If the device is new, check that it’s set up in Home Assistant first.` : 'Every light, fan, switch, shade, lock and thermostat is on this display. Search to see where something is.'}</div>`;
+  return `${tools}${browse}${q ? '' : f ? `<div class="sect-t">${rows < total ? `${rows} of ${total}` : total} found</div>` : often.length ? '<div class="sect-t">Frequently Used</div><p class="set-note find-often">Used often in your home, by anyone, a remote or an automation, and not on this display.</p>' : '<div class="sect-t">Not on this display</div>'}${groups.map(g => `<div class="find-dev" data-key="fg-${esc(g.key)}">${g.items.length > 1 || g.name !== g.items[0].name ? `<div class="sect-t">${esc(g.name)}${g.room ? `<span class="n">${esc(g.room)}</span>` : ''}</div>` : ''}<div class="players-pick">${g.items.map(row).join('')}</div></div>`).join('')}
+    ${total > rows ? `<p class="set-note">${total - rows} more. ${f && !q ? 'Search, or pick another filter, to narrow it down.' : 'Type a little more of the name to narrow it down.'}</p>` : ''}${selectBar(sel)}`;
+}
+
+/** Whether an entity can be picked to add to a room with others (GitHub #39). */
+export const canPickMany = (find, id) => PLACEABLE.has(id.split('.')[0]) && whereIs(find, id).state !== 'no';
+
+/** Select several (GitHub #39): the switch into it, or out of it, with a word on what it's for. */
+function selectTools(sel) {
+  return `<div class="find-seltools"><button class="chip" data-act="find-select" aria-pressed="${!!sel}">${icon(sel ? 'x' : 'check')}${sel ? 'Stop selecting' : 'Select several'}</button>${sel?.length ? `<button class="chip primary" data-act="place-open-many">${icon('grid')}Add ${sel.length} to a room</button>` : ''}${sel ? '<small>Tap each one to add, then choose their room. Search again to pick from other devices: what’s selected stays selected.</small>' : ''}</div>`;
+}
+
+/** The bar under the list while selecting: how many, and Add to a room. */
+function selectBar(sel) {
+  if (!sel) return '';
+  const n = sel.length;
+  return `<div class="find-selbar" data-key="find-selbar"><span>${n ? `${n} selected` : 'None selected'}</span>${n ? '<button class="chip" data-act="find-sel-clear">Clear</button>' : ''}<button class="btn primary" data-act="place-open-many" ${n ? '' : 'disabled'}>${icon('grid')}Add to a room</button></div>`;
+}
+
+/** A row while selecting: a tick box for what can go in a room, and the rest grayed out. */
+function pickedRow(ctx, i, w, sel) {
+  const ok = PLACEABLE.has(i.domain || i.id.split('.')[0]) && w.state !== 'no', on = ok && sel.includes(i.id);
+  return `<button class="pick find-pick${on ? ' sel' : ''}${ok ? '' : ' find-cant'}" ${ok ? `data-act="find-pick" data-id="${esc(i.id)}" aria-pressed="${on}"` : 'disabled'} data-key="fp-${esc(i.id)}"><span class="ic">${icon(iconFor(i.id, i.name))}</span><span class="t"><b>${esc(i.name)}</b><small>${esc(i.kind)} · ${esc(ok ? w.text : 'Can’t go in a room')}</small></span>${rowId(i.id, ctx.p.showIds)}<span class="st">${on ? icon('check') : ''}</span></button>`;
 }
 
 /** One entity: where it is, why, and everything that can be done about it on this display. */
@@ -90,7 +124,8 @@ export function foundSheet(ctx, id) {
  * also move it in Home Assistant (`s.ha`), which asks first (`s.ask`, the room) and, when its device has other entities, whether to move them too.
  * `move`: what the move would touch in Home Assistant ({device, others, own}), from `moveInfo()`.
  */
-export function pickRoomSheet({m, p, admin = false, move = null}, {id, kind = null, ha = false, ask = null, busy = false}) {
+export function pickRoomSheet({m, p, admin = false, move = null}, {id, ids = null, kind = null, ha = false, ask = null, busy = false}) {
+  if (ids) return pickRoomManySheet({m, p}, ids);
   const name = p.aliases[id] || m.entities[id]?.name || m.sensors?.[id]?.name || m.readings?.[id]?.name || id, now = kind ? null : p.placed?.[id] ?? m.entities[id]?.room;
   if (ask && !kind && m.rooms[ask]) return askMoveSheet(name, m.rooms[ask].name, move, busy);
   const row = r => pickRow(`data-act="${kind ? 'reading-set' : 'place'}" data-id="${esc(id)}" data-room="${esc(r)}" ${kind ? `data-k="${kind}"` : ''} data-key="pr-${esc(r)}"`, kind ? p.roomSensors?.[`${r}|${kind}`] === id : now === r, roomIcon(m.rooms[r].name), m.rooms[r].name, '');
@@ -99,6 +134,15 @@ export function pickRoomSheet({m, p, admin = false, move = null}, {id, kind = nu
     ? `<div class="actions-list place-ha">${menuSwitch('place-ha', 'home', 'Also move it in Home Assistant', 'Changes its room in Home Assistant itself, so every dashboard, automation and voice assistant that uses rooms sees the change', ha, `data-id="${esc(id)}"`)}</div>`
     : '<p class="set-note place-ha">Moving it in Home Assistant itself needs an administrator. Ask yours to do it.</p>';
   return `${headOf('grid', kind ? `Whose ${kind} is it?` : 'Which room?', `${name} · ${ha && !kind ? 'in Home Assistant too' : 'on this display only'}`)}${where}
+    <div class="players-pick">${floors.length ? floors.map(([, title, rs]) => `<div class="sect-t">${esc(title)}</div>${rs.map(row).join('')}`).join('') : '<div class="empty">Home Assistant has no areas yet. Add some there first.</div>'}</div>`;
+}
+
+/** Which room several entities go in, at once (GitHub #39). On this display only: a move in Home Assistant is one at a time, after asking. */
+function pickRoomManySheet({m, p}, ids) {
+  const rooms = new Set(ids.map(i => p.placed?.[i] ?? m.entities[i]?.room ?? m.readings?.[i]?.room));
+  const now = rooms.size === 1 ? [...rooms][0] : null, floors = floorRooms(m);
+  const row = r => pickRow(`data-act="place" data-room="${esc(r)}" data-key="prm-${esc(r)}"`, now === r, roomIcon(m.rooms[r].name), m.rooms[r].name, '');
+  return `${headOf('grid', 'Which room?', `${ids.length} selected · on this display only`)}
     <div class="players-pick">${floors.length ? floors.map(([, title, rs]) => `<div class="sect-t">${esc(title)}</div>${rs.map(row).join('')}`).join('') : '<div class="empty">Home Assistant has no areas yet. Add some there first.</div>'}</div>`;
 }
 

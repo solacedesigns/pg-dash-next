@@ -3,11 +3,13 @@
 // picture is drawn by TILE_VIEWS in src/ui/tiles.js, under the same id. test/tiles-cards.test.js fails the build when a page, a Home card or
 // a device domain has no card, when a kind has no picture for one of its sizes, or when it names a popup or an action that doesn't exist.
 import {hasService} from './profiles.js';
+import {choresListId} from './family.js';
 import {packTiles, tileClass} from './tiles.js';
 import {homeSpace, spaceKey, roomOf} from './spaces.js';
 import {shownGames} from './sports.js';
 import {energyParts} from './energy.js';
-import {haKey, haConfig, haCardName, haCardOf} from './hacards.js';
+import {haKey, haConfig, haCardName, haCardOf, homeHaCards} from './hacards.js';
+import {RR, roomReadings} from './roomclimate.js';
 
 /** The groups of the Add panel, in its order. */
 export const CARD_KINDS = ['House', 'Weather & climate', 'Lights, fans, shades', 'Scenes', 'Scripts', 'Automations', 'Helpers', 'Speakers & TVs', 'Cameras', 'Doors & security', 'Vehicles', 'Appliances & plugs', 'Rooms', 'People', 'Calendar & to-dos', 'Sports', 'Other'];
@@ -37,11 +39,16 @@ export const CARD_REG = [
   {id: 'status', name: 'Around the house', icon: 'home', sizes: 'wl', kind: 'House', open: 'alerts', menu: 'tile-card', match: id => id === 'status', items: () => one('status', 'Around the house', 'What needs attention, lights on, what’s playing')},
   {id: 'sc', name: 'Shortcuts', icon: 'grid', sizes: 'wl', kind: 'House', open: 'tiles-open', menu: 'tile-card', match: id => id === 'sc', available: ({p}) => p.shortcuts.length > 0, items: () => one('sc', 'Shortcuts', 'Scripts, scenes and more')},
   {id: 'energy', name: 'Energy', icon: 'bolt', sizes: 'swl', kind: 'House', open: 'tiles-open', menu: 'tile-card', match: id => id === 'energy', available: ({p, energy, states}) => !!energyParts(p.energy ? p : {...p, energy: 'auto'}, energy?.rates, states), items: () => one('energy', 'Energy', 'Power now and the last six hours')},
+  // Announcements (3.2.0): the saved speaker groups to pick from and Announce, for displays with HA-nnounce and the page on.
+  {id: 'announce', name: 'Announcements', icon: 'megaphone', sizes: 'swl', kind: 'House', open: 'nav', page: 'announce', menu: 'tile-card', match: id => id === 'announce', available: ({p, annInstalled}) => !!annInstalled && hasService(p, 'announce'), items: () => one('announce', 'Announcements', 'Speaker groups and Announce')},
   {id: 'timers', name: 'Timers', icon: 'clock', sizes: 'sw', kind: 'House', open: 'timer-open', menu: 'tile-card', match: id => id === 'timers', items: () => one('timers', 'Timers', 'Start one with a tap')},
   {id: 'weather', name: 'Outside', icon: 'cloudsun', sizes: 'swl', kind: 'Weather & climate', open: 'weather', menu: 'source', match: id => id === 'weather', available: ({m}) => m.weather.length > 0, items: () => one('weather', 'Outside', 'Temperature, high and low')},
   {id: 'climate', name: 'Thermostat', icon: 'thermo', sizes: 'sw', kind: 'Weather & climate', open: 'tiles-open', menu: 'item', match: id => id.startsWith('climate.'), items: ({m}) => ents(m, ofKind('climate')).map(thing(m))},
   {id: 'reading', name: 'Room reading', icon: 'thermo', sizes: 'sw', kind: 'Weather & climate', open: 'tiles-open', menu: 'item', match: (id, m) => !!(m?.sensors?.[id] || m?.readings?.[id]),
     items: ({m}) => [...Object.values(m.sensors || {}).filter(s => !s.left), ...Object.values(m.readings || {})].map(s => ({id: s.id, name: s.name, sub: roomName(m, s)})).sort((a, b) => a.name.localeCompare(b.name))},
+  // Room climate (3.7.0, item 109): one room's picture and its readings; its hold menu shows or hides each one on this display.
+  {id: 'roomclimate', name: 'Room climate', icon: 'thermo', sizes: 'swl', kind: 'Weather & climate', open: 'tiles-open', menu: 'tile-card', match: id => id.startsWith(RR),
+    items: ({m}) => Object.values(m.rooms).filter(r => roomReadings(m, r.id).length).sort((a, b) => a.name.localeCompare(b.name)).map(r => ({id: `${RR}${r.id}`, name: r.name, sub: `Room climate · ${roomReadings(m, r.id).map(x => x.name).join(', ')}`}))},
   {id: 'light', name: 'Light', icon: 'bulb', sizes: 'sw', kind: 'Lights, fans, shades', open: 'toggle', menu: 'light', match: id => id.startsWith('light.'), items: ({m}) => ents(m, ofKind('light')).map(thing(m))},
   {id: 'fan', name: 'Fan', icon: 'fan', sizes: 's', kind: 'Lights, fans, shades', open: 'toggle', menu: 'fan', match: (id, m) => m?.entities[id]?.kind === 'fan', items: ({m}) => ents(m, ofKind('fan')).map(thing(m))},
   {id: 'shade', name: 'Shade', icon: 'shade', sizes: 's', kind: 'Lights, fans, shades', open: 'toggle', menu: 'cover', match: (id, m) => !!m?.entities[id] && shade(m.entities[id]), items: ({m}) => ents(m, shade).map(thing(m))},
@@ -69,10 +76,19 @@ export const CARD_REG = [
   {id: 'switch', name: 'Switch or plug', icon: 'plug', sizes: 's', kind: 'Appliances & plugs', open: 'toggle', menu: 'item', match: (id, m) => m?.entities[id]?.kind === 'switch', items: ({m}) => ents(m, ofKind('switch')).map(thing(m))},
   {id: 'room', name: 'Room', icon: 'sofa', sizes: (id, ctx) => (id === homeRoomCard(ctx) ? 'wl' : 'sw'), kind: 'Rooms', open: 'open-room', menu: 'item', match: id => id.startsWith('area.') || id.startsWith('pg~'),
     items: ctx => { const s = homeSpace(ctx); return [...(s ? [{id: spaceKey(s), name: roomOf(ctx, spaceKey(s)).name, sub: 'Custom Home room'}] : []), ...Object.values(ctx.m.rooms).sort((a, b) => a.name.localeCompare(b.name)).map(r => ({id: `area.${r.id}`, name: r.name, sub: r.id === ctx.p.room ? 'Home room' : ''}))]; }},
-  {id: 'people', name: 'Family', icon: 'people', sizes: 'sw', kind: 'People', open: 'tiles-open', menu: 'tile-card', match: id => id === 'people', available: ({m}) => m.people.length > 0, items: () => one('people', 'Family', 'Who’s home')},
-  {id: 'person', name: 'Person', icon: 'people', sizes: 's', kind: 'People', open: 'person', menu: 'item', match: id => id.startsWith('person.'), items: ({m}) => m.people.map(x => ({id: x.id, name: x.name, sub: x.label || ''}))},
+  {id: 'people', name: 'Family', icon: 'people', sizes: 'swl', kind: 'People', open: 'tiles-open', menu: 'tile-card', match: id => id === 'people', available: ({m}) => m.people.length > 0, items: () => one('people', 'Family', 'Who’s home')},
+  // Family on Home (3.2.0): Find rings a person's phone at a tap (Ring device), or one particular phone of theirs; chores is today's board.
+  {id: 'find', name: 'Find a phone', icon: 'phone', sizes: 'sw', kind: 'People', open: 'ring-go', menu: 'tile-card', match: id => id.startsWith('find~'), available: ({m, ringFor}) => !!ringFor && m.people.length > 0,
+    items: ({m, ringFor}) => m.people.flatMap(x => { const r = ringFor(x.id), first = x.name.split(' ')[0]; if (!r?.can || !r.list.length) return [];
+      return [{id: `find~${x.id}`, name: `Find ${first}`, sub: `Rings ${r.pick?.name || 'their phone'}`}, ...(r.list.length > 1 ? r.list.map(d => ({id: `find~${x.id}~${d.service}`, name: `Ring ${d.name}`, sub: x.name})) : [])]; })},
+  {id: 'chores', name: 'Today’s chores', icon: 'tasks', sizes: 'wl', kind: 'Calendar & to-dos', open: 'nav', page: 'tasks', menu: 'tile-card', match: id => id === 'chores', available: ({m, p}) => hasService(p, 'tasks') && !!choresListId(m, p), items: () => one('chores', 'Today’s chores', 'Who does what today, ticked off here')},
+  {id: 'comings', name: 'Who came and went', icon: 'people', sizes: 'wl', kind: 'People', open: 'nav', page: 'tasks', menu: 'tile-card', match: id => id === 'comings', available: ({m}) => m.people.length > 0, items: () => one('comings', 'Who came and went', 'Arrivals and departures today')},
+  {id: 'message', name: 'Message the family', icon: 'talk', sizes: 'wl', kind: 'People', open: 'nav', page: 'tasks', menu: 'tile-card', match: id => id === 'message', available: ({m, ringFor}) => !!ringFor && m.people.some(x => (r => r?.can && r.list.length)(ringFor(x.id))), items: () => one('message', 'Message the family', 'A note to their phones')},
+  {id: 'today', name: 'Today for one person', icon: 'calendar', sizes: 'wl', kind: 'People', open: 'person', menu: 'tile-card', match: id => id.startsWith('today~'), items: ({m}) => m.people.map(x => ({id: `today~${x.id}`, name: `Today for ${x.name.split(' ')[0]}`, sub: 'Their events and chores'}))},
+  {id: 'person', name: 'Person', icon: 'people', sizes: 'sw', kind: 'People', open: 'person', menu: 'item', match: id => id.startsWith('person.'), items: ({m}) => m.people.map(x => ({id: x.id, name: x.name, sub: x.label || ''}))},
   {id: 'agenda', name: 'Up next', icon: 'calendar', sizes: 'swl', kind: 'Calendar & to-dos', open: 'tiles-open', menu: 'tile-card', match: id => id === 'agenda', available: ({m, p}) => hasService(p, 'calendar') && m.calendars.length > 0, items: () => one('agenda', 'Up next', 'The next events')},
   {id: 'month', name: 'Month', icon: 'calendar', sizes: 'l', kind: 'Calendar & to-dos', open: 'nav', page: 'calendar', menu: 'tile-card', match: id => id === 'month', available: ({m, p}) => hasService(p, 'calendar') && m.calendars.length > 0, items: () => one('month', 'Month', 'This month, with its events')},
+  {id: 'quickadd', name: 'Quick add to a list', icon: 'plus', sizes: 'wl', kind: 'Calendar & to-dos', open: 'nav', page: 'tasks', menu: 'tile-card', match: id => id.startsWith('add~'), available: ({p}) => hasService(p, 'tasks'), items: ({m}) => ents(m, e => e.kind === 'todo' && e.features & 1).map(e => ({id: `add~${e.id}`, name: `Add to ${e.fullName || e.name}`, sub: 'Type and add, in one step'}))},
   {id: 'todo', name: 'To-do list', icon: 'tasks', sizes: 'swl', kind: 'Calendar & to-dos', open: 'nav', page: 'tasks', menu: 'item', match: id => id.startsWith('todo.'), available: ({p}) => hasService(p, 'tasks'), items: ({m}) => ents(m, ofKind('todo')).map(thing(m))},
   {id: 'sports', name: 'All games', icon: 'trophy', sizes: 'sw', kind: 'Sports', open: 'team-open', menu: 'tile-card', match: id => id === 'sports', available: ({p, states, now}) => hasService(p, 'sports') && shownGames(states, p, now || new Date()).length > 0, items: () => one('sports', 'All games', 'Live scores first')},
   {id: 'team', name: 'Team', icon: 'trophy', sizes: 'sw', kind: 'Sports', open: 'team-open', menu: 'team-menu', match: id => id.startsWith('team:'), available: ({p}) => hasService(p, 'sports'),
@@ -80,13 +96,13 @@ export const CARD_REG = [
   // A Lovelace card the user wrote in YAML (3.1.0): its id is ha~<id>. A tap is the card's own; its menu has Edit (`open`). The Add
   // panel's *New Home Assistant card* isn't one of these: tileAddList() puts it first in Other.
   {id: 'hacard', name: 'Home Assistant card', icon: 'layout', sizes: 'swl', kind: 'Other', open: 'hacard-edit', menu: 'tile-card', match: id => id.startsWith('ha~'),
-    items: ({p}) => (p.haCards || []).map(c => ({id: haKey(c.id), name: haCardName(c, haConfig(c.yaml).config), sub: 'Home Assistant card'}))},
+    items: ({p}) => homeHaCards(p).map(c => ({id: haKey(c.id), name: haCardName(c, haConfig(c.yaml).config), sub: 'Home Assistant card'}))},
 ];
 /** Anything else that can be switched or read: name, state, a tap only where that's safe, and a hold for its menu. */
 export const PLAIN_CARD = {id: 'plain', name: 'Device', icon: 'power', sizes: 's', kind: 'Appliances & plugs', open: 'state-history', menu: 'item', match: () => true, items: () => []};
 
 /** The Home cards Classic has, and the Tiles card each becomes. Weather & climate is two cards here, Outside and a thermostat. */
-export const HOME_CARD_TILES = {clock: 'clock', glance: 'weather', agenda: 'agenda', people: 'people', room: 'room', status: 'status', energy: 'energy', shades: 'shade', media: 'player', camera: 'camera', sports: 'sports', sc: 'sc', nowplaying: 'nowplaying', hacards: 'hacard'};
+export const HOME_CARD_TILES = {clock: 'clock', glance: 'weather', agenda: 'agenda', people: 'people', room: 'room', status: 'status', energy: 'energy', shades: 'shade', media: 'player', camera: 'camera', sports: 'sports', sc: 'sc', hacards: 'hacard', chores: 'chores', todo: 'todo', nowplaying: 'nowplaying'};
 /** The pages, and the Tiles card that brings each to Home. */
 export const PAGE_TILES = {home: 'clock', rooms: 'room', climate: 'climate', weather: 'weather', covers: 'shade', media: 'player', security: 'locks', calendar: 'agenda', tasks: 'todo', vehicles: 'car', sports: 'team', announce: 'player', alerts: 'status'};   // Announcements: the speakers' card, until it has a tile of its own
 
@@ -112,7 +128,11 @@ export function cardExists(id, ctx) {
   if (c.id === 'appliance') return (ctx.m.laundry || []).some(a => `wash.${a.id}` === id);
   if (c.id === 'team') return c.items(ctx).some(x => x.id === id);
   if (c.id === 'reading') return !!(ctx.m.sensors?.[id] || ctx.m.readings?.[id]);
+  if (c.id === 'roomclimate') return roomReadings(ctx.m, id.slice(RR.length)).length > 0;
   if (c.id === 'person') return ctx.m.people.some(x => x.id === id);
+  if (c.id === 'today') return ctx.m.people.some(x => `today~${x.id}` === id);
+  if (c.id === 'quickadd') return !!ctx.m.entities[id.slice(4)];
+  if (c.id === 'find') { const [, pid, svc] = id.split('~'), r = ctx.m.people.some(x => x.id === pid) && ctx.ringFor?.(pid); return !!r && (!svc || r.list.some(d => d.service === svc)); }
   if (c.id === 'hacard') return !!haCardOf(ctx.p, id);
   if (isSingle(c)) return true;
   return !!ctx.m.entities[id];
