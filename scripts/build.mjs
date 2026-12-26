@@ -29,7 +29,11 @@ function visit(file, trail = []) {
 visit(entry);
 
 const owners = new Map();
+// Modules are concatenated into one scope. Shadowing these browser globals
+// breaks unrelated modules only in the distributed bundle.
+const browserGlobals = new Set(['URL', 'URLSearchParams', 'AbortController', 'fetch']);
 for (const {file, code} of order) for (const [, name] of code.matchAll(DECL)) {
+  if (browserGlobals.has(name)) throw new Error(`Top-level name "${name}" in ${path.relative(root, file)} shadows a browser global`);
   if (owners.has(name)) throw new Error(`Top-level name "${name}" is declared in both ${owners.get(name)} and ${path.relative(root, file)}`);
   owners.set(name, path.relative(root, file));
 }

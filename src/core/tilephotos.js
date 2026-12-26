@@ -10,10 +10,10 @@ export const PHOTO_DOMAINS = ['scene', 'script', 'automation', 'input_button', '
 export const TILE_PHOTO_MAX = 100;
 
 const ID = /^(scene|script|automation|input_button|light|switch|fan|cover)\.\w{1,120}$/;
-const URL = /^\/api\/image\/serve\/[\w-]{1,64}\/512x512$/;
+const TILE_PHOTO_URL_PATTERN = /^\/api\/image\/serve\/[\w-]{1,64}\/512x512$/;
 
 export const photoable = id => typeof id === 'string' && ID.test(id);
-export const isTilePhoto = url => typeof url === 'string' && URL.test(url);
+export const isTilePhoto = url => typeof url === 'string' && TILE_PHOTO_URL_PATTERN.test(url);
 
 /** A saved map of entity → photo address, cleaned: only shortcut entities, only Home Assistant's own pictures, at most TILE_PHOTO_MAX. */
 export function cleanTilePhotos(v) {
